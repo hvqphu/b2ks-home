@@ -3000,35 +3000,50 @@ export function drawNeighborhoodMinimap(
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Soccer pitch with field markings
+  // Soccer pitch with field markings (only if visible)
   const soccerLoc = locations.find((l) => l.id === 'soccer');
-  const sPitchX = soccerLoc ? soccerLoc.x : 2060;
-  const sPitchY = soccerLoc ? soccerLoc.y : 1400;
-  ctx.fillStyle = '#15803D';
-  ctx.fillRect(sPitchX - 170, sPitchY - 105, 340, 210);
-  ctx.strokeStyle = 'rgba(255,255,255,0.82)';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(sPitchX - 156, sPitchY - 92, 312, 184);
-  ctx.beginPath();
-  ctx.moveTo(sPitchX, sPitchY - 92);
-  ctx.lineTo(sPitchX, sPitchY + 92);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(sPitchX, sPitchY, 34, 0, Math.PI * 2);
-  ctx.stroke();
+  if (soccerLoc) {
+    const sPitchX = soccerLoc.x;
+    const sPitchY = soccerLoc.y;
+    ctx.fillStyle = '#15803D';
+    ctx.fillRect(sPitchX - 170, sPitchY - 105, 340, 210);
+    ctx.strokeStyle = 'rgba(255,255,255,0.82)';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(sPitchX - 156, sPitchY - 92, 312, 184);
+    ctx.beginPath();
+    ctx.moveTo(sPitchX, sPitchY - 92);
+    ctx.lineTo(sPitchX, sPitchY + 92);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(sPitchX, sPitchY, 34, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 
-  // Central Fountain Plaza
+  // Central Fountain Plaza (only if visible)
   const plazaLoc = locations.find((l) => l.id === 'fountain_plaza');
-  const plazaX = plazaLoc ? plazaLoc.x : 280;
-  const plazaY = plazaLoc ? plazaLoc.y : 1420;
-  ctx.fillStyle = '#E2E8F0';
-  ctx.beginPath();
-  ctx.arc(plazaX, plazaY, 85, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#38BDF8';
-  ctx.beginPath();
-  ctx.arc(plazaX, plazaY, 44, 0, Math.PI * 2);
-  ctx.fill();
+  if (plazaLoc) {
+    const plazaX = plazaLoc.x;
+    const plazaY = plazaLoc.y;
+    ctx.fillStyle = '#E2E8F0';
+    ctx.beginPath();
+    ctx.arc(plazaX, plazaY, 85, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#38BDF8';
+    ctx.beginPath();
+    ctx.arc(plazaX, plazaY, 44, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Decorative building footprints on minimap
+  if (Array.isArray(state.decorativeBuildings)) {
+    state.decorativeBuildings.forEach((db) => {
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
+      ctx.strokeStyle = 'rgba(51, 65, 85, 0.65)';
+      ctx.lineWidth = 5;
+      ctx.fillRect(db.x - 46, db.y - 34, 92, 68);
+      ctx.strokeRect(db.x - 46, db.y - 34, 92, 68);
+    });
+  }
 
   // Central Leader Board & LED Billboard footprints
   ctx.fillStyle = '#7C4D2B';

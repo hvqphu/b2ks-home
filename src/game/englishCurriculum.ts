@@ -1,17 +1,18 @@
 import { EnglishQuestion } from '../types/b2ks';
+import { CURRICULUM_GRADES_4_5 } from './englishData45';
 import { CURRICULUM_GRADES_6_7, RawUnitCurriculum } from './englishData67';
 import { CURRICULUM_GRADES_8_9 } from './englishData89';
 
-export const CURRICULUM_BANK_VERSION = 2; // Global Success 6-9 (1920 items)
+export const CURRICULUM_BANK_VERSION = 3; // Global Success 4-9 (2880 items)
 
 export interface GlobalSuccessUnitMeta {
-  grade: 6 | 7 | 8 | 9;
+  grade: 4 | 5 | 6 | 7 | 8 | 9;
   unit: number;
   title: string;
   grammarFocus: string;
 }
 
-const ALL_RAW_UNITS: RawUnitCurriculum[] = [...CURRICULUM_GRADES_6_7, ...CURRICULUM_GRADES_8_9];
+const ALL_RAW_UNITS: RawUnitCurriculum[] = [...CURRICULUM_GRADES_4_5, ...CURRICULUM_GRADES_6_7, ...CURRICULUM_GRADES_8_9];
 
 export const GLOBAL_SUCCESS_UNITS: GlobalSuccessUnitMeta[] = ALL_RAW_UNITS.map((u) => ({
   grade: u.grade,
@@ -275,7 +276,7 @@ export function parseEnglishBankCsv(csvText: string): { questions: EnglishQuesti
     }
 
     const gradeNum = Number((cells[colIdx.grade] || '6').trim());
-    const grade = (gradeNum === 7 || gradeNum === 8 || gradeNum === 9 ? gradeNum : 6) as 6 | 7 | 8 | 9;
+    const grade = (gradeNum === 4 || gradeNum === 5 || gradeNum === 7 || gradeNum === 8 || gradeNum === 9 ? gradeNum : 6) as 4 | 5 | 6 | 7 | 8 | 9;
     const unitNum = Math.max(1, Math.min(12, Math.round(Number((cells[colIdx.unit] || '1').trim()) || 1)));
     const catRaw = String(cells[colIdx.cat] || 'vocab').trim().toLowerCase();
     const cat: 'grammar' | 'vocab' = catRaw === 'grammar' || catRaw === 'ngữ pháp' ? 'grammar' : 'vocab';

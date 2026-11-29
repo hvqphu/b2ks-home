@@ -47,7 +47,7 @@ export interface EnglishQuizRecord {
   total: number;
   stars: number;
   ts: number;
-  grade?: 6 | 7 | 8 | 9;
+  grade?: 4 | 5 | 6 | 7 | 8 | 9;
   unit?: number;
 }
 
@@ -132,6 +132,57 @@ export interface BuildingLayoutOverride {
   x: number;
   y: number;
   shape?: BuildingShape;
+  hidden?: boolean;
+}
+
+export type DecorativeBuildingVariant =
+  | 'apt_tall'
+  | 'cafe'
+  | 'studio_glass'
+  | 'bakery_shop'
+  | 'market_corner'
+  | 'cottage'
+  | 'flower_shop'
+  | 'clock_tower'
+  | 'gazebo'
+  | 'playground'
+  | 'lotus_pond';
+
+export interface DecorativeBuildingPalette {
+  id: string;
+  label: string;
+  wall: string;
+  accent: string;
+  roof: string;
+}
+
+export interface DecorativeBuildingTemplate {
+  id: DecorativeBuildingVariant;
+  name: string;
+  icon: string;
+  desc: string;
+  defaultFloors: number;
+  defaultPaletteId: string;
+}
+
+export interface DecorativeBuildingItem {
+  id: string;
+  name: string;
+  icon: string;
+  variant: DecorativeBuildingVariant;
+  paletteId: string;
+  x: number;
+  y: number;
+  rotY?: number;
+  floors?: number;
+}
+
+export interface AdminAnnouncementConfig {
+  enabled: boolean;
+  title: string;
+  content: string;
+  updatedAt: number;
+  updatedBy?: string;
 }
 
 export interface NavDestination {
@@ -143,6 +194,7 @@ export interface NavDestination {
   y: number;
   color: string;
   shape?: BuildingShape;
+  hidden?: boolean;
 }
 
 export type BgmThemeId =
@@ -179,6 +231,8 @@ export interface WeatherInfo {
   label: string;
   icon: string;
   tempC: number;
+  feelsLikeC?: number;
+  humidity?: number;
   windKmh: number;
   locationLabel: string;
   isDay: boolean;
@@ -528,7 +582,7 @@ export interface ActivityConfigItem {
 export interface EnglishQuestion {
   id: string;
   cat: 'grammar' | 'vocab';
-  grade?: 6 | 7 | 8 | 9;
+  grade?: 4 | 5 | 6 | 7 | 8 | 9;
   unit?: number;
   unitTitle?: string;
   q: string;
@@ -603,6 +657,9 @@ export interface B2KSState {
   houseUpdatedAt?: number;
   buildingLayouts?: Record<string, BuildingLayoutOverride>;
   buildingLayoutsUpdatedAt?: number;
+  decorativeBuildings?: DecorativeBuildingItem[];
+  decorativeBuildingsInitialized?: boolean;
+  decorativeBuildingsUpdatedAt?: number;
   billboardText?: string;
   billboardUpdatedAt?: number;
   billboards?: BillboardSettings;
@@ -668,7 +725,8 @@ export type ActiveReactModal =
   | 'admin_panel'
   | 'achievements'
   | 'speaking_practice'
-  | 'church_bible';
+  | 'church_bible'
+  | 'admin_announcement';
 
 export interface B2KSBridge {
   getState: () => B2KSState;
@@ -710,9 +768,11 @@ export interface B2KSBridge {
   claimComicReadReward?: (comicId: string, comicTitle: string) => { ok: boolean; awarded: number; msg: string };
   getFamilyName?: () => string;
   setFamilyName?: (name: string) => { ok: boolean; msg: string };
-  getResolvedLocations?: () => NavDestination[];
+  getResolvedLocations?: (includeHidden?: boolean) => NavDestination[];
   setBuildingLayouts?: (layouts: Record<string, BuildingLayoutOverride>) => void;
   resetBuildingLayouts?: () => void;
+  setDecorativeBuildings?: (items: DecorativeBuildingItem[]) => void;
+  resetDecorativeBuildings?: () => void;
   getBillboardText?: () => string;
   setBillboardText?: (nextText: string) => { ok: boolean; msg: string };
   getBillboardSettings?: () => BillboardSettings;
@@ -806,6 +866,10 @@ export interface B2KSBridge {
     slug: string,
     payload: { dailyParentAllowance?: number; maxParentPoints?: number; parentPoints?: Record<string, number> }
   ) => Promise<{ ok: boolean; msg: string }>;
+  getAdminAnnouncement?: () => AdminAnnouncementConfig;
+  setAdminAnnouncement?: (cfg: { enabled: boolean; title: string; content: string }) => Promise<{ ok: boolean; msg: string }>;
+  markAdminAnnouncementSeen?: () => void;
+  hasUnreadAdminAnnouncement?: () => boolean;
   subscribe: (fn: () => void) => () => void;
 }
 

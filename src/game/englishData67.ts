@@ -2,7 +2,7 @@ export type RawVocabTuple = [string, string, string]; // [word, viMeaning, sente
 export type RawGrammarTuple = [string, [string, string, string, string], number, string]; // [q, opts, ans, exp]
 
 export interface RawUnitCurriculum {
-  grade: 6 | 7 | 8 | 9;
+  grade: 4 | 5 | 6 | 7 | 8 | 9;
   unit: number;
   title: string;
   grammarFocus: string;

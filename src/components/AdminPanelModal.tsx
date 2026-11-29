@@ -5,6 +5,7 @@ import {
   Coins,
   Download,
   KeyRound,
+  Megaphone,
   Package,
   Palette,
   PawPrint,
@@ -32,10 +33,16 @@ interface Props {
 }
 
 export const AdminPanelModal: React.FC<Props> = ({ bridge, onClose }) => {
-  const [tab, setTab] = useState<'neighborhoods' | 'parent_points' | 'assets' | 'pet_codex' | 'export_zip'>('neighborhoods');
+  const [tab, setTab] = useState<'neighborhoods' | 'parent_points' | 'announcement' | 'assets' | 'pet_codex' | 'export_zip'>('neighborhoods');
   const [downloadingZip, setDownloadingZip] = useState(false);
   const [records, setRecords] = useState<AdminNeighborhoodRecord[]>([]);
   const [loading, setLoading] = useState(false);
+
+  // Global Admin Announcement drafts
+  const [annEnabled, setAnnEnabled] = useState<boolean>(() => Boolean(bridge.getAdminAnnouncement?.()?.enabled));
+  const [annTitle, setAnnTitle] = useState<string>(() => bridge.getAdminAnnouncement?.()?.title || 'Thông Báo Mới Từ Admin');
+  const [annContent, setAnnContent] = useState<string>(() => bridge.getAdminAnnouncement?.()?.content || '');
+  const [savingAnn, setSavingAnn] = useState(false);
 
   // Create Neighborhood form
   const [newFamilyName, setNewFamilyName] = useState('');
@@ -81,6 +88,12 @@ export const AdminPanelModal: React.FC<Props> = ({ bridge, onClose }) => {
   useEffect(() => {
     if (isAuthorized) {
       loadNeighborhoods();
+      const latestAnn = bridge.getAdminAnnouncement?.();
+      if (latestAnn) {
+        setAnnEnabled(Boolean(latestAnn.enabled));
+        setAnnTitle(latestAnn.title || 'Thông Báo Mới Từ Admin');
+        setAnnContent(latestAnn.content || '');
+      }
     }
   }, [isAuthorized]);
 
@@ -207,6 +220,29 @@ export const AdminPanelModal: React.FC<Props> = ({ bridge, onClose }) => {
       famMap[parentId] = String(Math.max(0, curVal + delta));
       return { ...prev, [slug]: famMap };
     });
+  };
+
+  const handleSaveAdminAnnouncement = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!bridge.setAdminAnnouncement || savingAnn) return;
+    if (annEnabled && !annContent.trim()) {
+      bridge.playError();
+      bridge.showToast('⚠️ Vui lòng nhập nội dung thông báo trước khi bật!');
+      return;
+    }
+    setSavingAnn(true);
+    try {
+      const res = await bridge.setAdminAnnouncement({
+        enabled: annEnabled,
+        title: annTitle.trim() || 'Thông Báo Từ Quản Trị Viên',
+        content: annContent.trim(),
+      });
+      bridge.showToast(res.msg);
+      if (res.ok) bridge.playSuccess();
+      else bridge.playError();
+    } finally {
+      setSavingAnn(false);
+    }
   };
 
   const handleDownloadGithubZip = async () => {
@@ -349,6 +385,24 @@ export const AdminPanelModal: React.FC<Props> = ({ bridge, onClose }) => {
               type="button"
               onClick={() => {
                 bridge.playClick();
+                setTab('announcement');
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
+                tab === 'announcement' ? 'bg-[#DC2626] text-white shadow' : 'bg-white text-[#2C3E50]'
+              }`}
+            >
+              <Megaphone className="w-3.5 h-3.5" />
+              <span>Thông báo Admin</span>
+              {annEnabled && (
+                <span className="px-1.5 py-0.2 rounded-full bg-amber-300 text-slate-900 text-[9.5px] font-extrabold">
+                  ON
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                bridge.playClick();
                 setTab('assets');
               }}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
@@ -385,7 +439,7 @@ export const AdminPanelModal: React.FC<Props> = ({ bridge, onClose }) => {
               <span>Xuất ZIP</span>
             </button>
           </div>
-          {tab !== 'assets' && tab !== 'pet_codex' && tab !== 'export_zip' && (
+          {tab !== 'assets' && tab !== 'pet_codex' && tab !== 'export_zip' && tab !== 'announcement' && (
             <button
               type="button"
               disabled={loading}
@@ -710,6 +764,98 @@ export const AdminPanelModal: React.FC<Props> = ({ bridge, onClose }) => {
                 );
               })}
             </div>
+          )}
+
+          {tab === 'announcement' && (
+            <form onSubmit={handleSaveAdminAnnouncement} className="space-y-4">
+              <div className="rounded-xl border-2 border-[#2C3E50] bg-orange-50 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-extrabold text-sm text-orange-950 flex items-center gap-1.5">
+                      <Megaphone className="w-4 h-4 text-orange-600" />
+                      <span>Thông Báo Admin Toàn Hệ Thống (Tất Cả Các Khu Phố)</span>
+                    </h3>
+                    <p className="text-xs text-orange-900 mt-0.5">
+                      Khi bật chế độ này, nút <b>📢 THÔNG BÁO</b> (kèm dấu chấm than đỏ <b>!!</b> nếu người chơi chưa mở xem) sẽ hiện ở thanh trên cùng màn hình của tất cả thành viên ở mọi khu phố.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      bridge.playClick();
+                      setAnnEnabled((v) => !v);
+                    }}
+                    className={`px-3.5 py-2 rounded-xl border-2 text-xs font-extrabold cursor-pointer transition ${
+                      annEnabled
+                        ? 'bg-emerald-600 border-emerald-800 text-white shadow'
+                        : 'bg-slate-200 border-slate-400 text-slate-700'
+                    }`}
+                  >
+                    {annEnabled ? '✅ Đang BẬT hiển thị' : '⏸️ Đang TẮT'}
+                  </button>
+                </div>
+
+                {/* Live HUD Button Preview */}
+                <div className="rounded-xl border border-orange-300 bg-white p-3 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-600">
+                    Xem trước nút hiển thị trên màn hình người chơi:
+                  </span>
+                  {annEnabled ? (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-orange-600 to-red-600 text-white border-2 border-orange-950 text-xs font-extrabold relative shadow">
+                      <span>📢</span>
+                      <span>THÔNG BÁO</span>
+                      <span className="px-1.5 rounded-full bg-red-500 border border-white text-[9.5px] font-extrabold">
+                        !!
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="text-xs italic text-slate-400">(Nút đang ẩn vì chưa bật)</span>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-extrabold text-slate-800">
+                    Tiêu đề thông báo:
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={annTitle}
+                    onChange={(e) => setAnnTitle(e.target.value)}
+                    placeholder="VD: Thông báo cập nhật mới / Bảo trì / Sự kiện..."
+                    className="w-full px-3 py-2 rounded-lg border-2 border-[#2C3E50] bg-white text-sm font-bold"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-extrabold text-slate-800">
+                    Nội dung thông báo chi tiết:
+                  </label>
+                  <textarea
+                    rows={5}
+                    maxLength={1500}
+                    value={annContent}
+                    onChange={(e) => setAnnContent(e.target.value)}
+                    placeholder="Nhập nội dung Admin muốn gửi tới tất cả gia đình trong mọi khu phố..."
+                    className="w-full px-3 py-2 rounded-lg border-2 border-[#2C3E50] bg-white text-sm font-medium leading-relaxed"
+                  />
+                  <div className="text-[11px] text-slate-500 text-right tabular-nums">
+                    {annContent.length}/1500 ký tự
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                  <button
+                    type="submit"
+                    disabled={savingAnn}
+                    className="btn btn-primary disabled:opacity-60"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>{savingAnn ? 'Đang phát...' : 'Lưu & Phát Thông Báo Toàn Hệ Thống'}</span>
+                  </button>
+                </div>
+              </div>
+            </form>
           )}
 
           {tab === 'assets' && <AssetLibraryTab bridge={bridge} />}

@@ -2380,6 +2380,156 @@ function buildDecorativeBuilding3D(THREE, mats, def, isNight) {
     [-2.1, 0, 2.1].forEach((wx) => addFramedWindow3D(THREE, mats, g, wx, 3.85, D / 2 - 0.32, 1.1, 1.05, frameMat, pickWinMat()));
     addRecessedDoor3D(THREE, mats, g, 0, 1.32, D / 2 - 0.32, 1.5, 2.05, frameMat, accentMat);
     [-2.25, 2.25].forEach((wx) => addFramedWindow3D(THREE, mats, g, wx, 1.55, D / 2 - 0.32, 1.5, 1.3, frameMat, winLitMat));
+  } else if (variant === 'flower_shop') {
+    const W = 7.4;
+    const D = 4.8;
+    const H = 3.9;
+    const baseWall = makeBox(THREE, W, 1.35, D, wallMat);
+    baseWall.position.set(0, 0.8, -0.35);
+    const glassHouse = makeBox(THREE, W - 0.35, H - 1.1, D - 0.35, winLitMat);
+    glassHouse.position.set(0, 2.75, -0.35);
+    const roofCap = makeBox(THREE, W + 0.4, 0.28, D + 0.4, accentMat);
+    roofCap.position.set(0, 4.25, -0.35);
+    g.add(baseWall, glassHouse, roofCap);
+    for (let i = 0; i < 6; i++) {
+      const awning = makeBox(THREE, 1.18, 0.2, 1.15, mats.get(i % 2 === 0 ? pal.accent : '#FFFFFF', { roughness: 0.5 }));
+      awning.position.set(-2.95 + i * 1.18, 2.35, D / 2 + 0.05);
+      awning.rotation.x = 0.25;
+      g.add(awning);
+    }
+    const flowerCols = ['#F43F5E', '#FACC15', '#EC4899', '#A855F7'];
+    [-2.7, -1.6, 1.6, 2.7].forEach((fx, fi) => {
+      const pot = makeBox(THREE, 0.85, 0.45, 0.65, mats.get('#9A3412', { roughness: 0.75 }));
+      pot.position.set(fx, 0.35, D / 2 + 0.45);
+      const bush = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.45, 0),
+        mats.get(flowerCols[fi % flowerCols.length], { roughness: 0.55 })
+      );
+      bush.position.set(fx, 0.75, D / 2 + 0.45);
+      g.add(pot, bush);
+    });
+    addRecessedDoor3D(THREE, mats, g, 0, 1.25, D / 2 - 0.35, 1.4, 1.95, darkTrimMat, winLitMat);
+  } else if (variant === 'clock_tower') {
+    const base = makeBox(THREE, 5.4, 1.6, 5.4, mats.get('#64748B', { roughness: 0.72 }));
+    base.position.set(0, 0.9, -0.2);
+    const shaft = makeBox(THREE, 3.8, 7.6, 3.8, wallMat);
+    shaft.position.set(0, 5.3, -0.2);
+    const band = makeBox(THREE, 4.2, 0.45, 4.2, accentMat);
+    band.position.set(0, 9.2, -0.2);
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(3.2, 3.4, 4), roofMat);
+    spire.rotation.y = Math.PI / 4;
+    spire.position.set(0, 11.1, -0.2);
+    spire.castShadow = true;
+    g.add(base, shaft, band, spire);
+    const clockFaceMat = mats.get(isNight ? '#FEF9C3' : '#FFFFFF', {
+      roughness: 0.25,
+      emissive: isNight ? '#FDE047' : null,
+      emissiveIntensity: isNight ? 1.55 : 0,
+    });
+    [
+      [0, 7.6, 1.78, 0],
+      [0, 7.6, -2.18, Math.PI],
+      [1.98, 7.6, -0.2, Math.PI / 2],
+      [-1.98, 7.6, -0.2, -Math.PI / 2],
+    ].forEach(([cx, cy, cz, ry]) => {
+      const face = makeCyl(THREE, 0.95, 0.95, 0.14, 16, clockFaceMat);
+      face.rotation.x = Math.PI / 2;
+      face.rotation.z = ry;
+      face.position.set(cx, cy, cz);
+      const rim = makeBox(THREE, 2.05, 2.05, 0.08, darkTrimMat);
+      rim.rotation.y = ry;
+      rim.position.set(cx, cy, cz);
+      g.add(rim, face);
+    });
+    addRecessedDoor3D(THREE, mats, g, 0, 1.05, 2.52, 1.35, 1.75, darkTrimMat, accentMat);
+  } else if (variant === 'gazebo') {
+    const deck = makeCyl(THREE, 3.8, 4.1, 0.42, 6, mats.get('#CBD5E1', { roughness: 0.72 }));
+    deck.position.set(0, 0.32, 0);
+    g.add(deck);
+    const pillarMat = mats.get('#FFFFFF', { roughness: 0.55 });
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      const pil = makeCyl(THREE, 0.16, 0.2, 3.2, 8, pillarMat);
+      pil.position.set(Math.cos(a) * 3.1, 2.05, Math.sin(a) * 3.1);
+      g.add(pil);
+    }
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(4.5, 2.4, 6), roofMat);
+    roof.position.set(0, 4.85, 0);
+    roof.castShadow = true;
+    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), accentMat);
+    finial.position.set(0, 6.1, 0);
+    const lantern = new THREE.Mesh(
+      new THREE.SphereGeometry(0.45, 10, 8),
+      mats.get(isNight ? '#FEF08A' : '#FDE68A', {
+        roughness: 0.2,
+        emissive: isNight ? '#FBBF24' : '#F59E0B',
+        emissiveIntensity: isNight ? 2.2 : 0.35,
+      })
+    );
+    lantern.position.set(0, 3.35, 0);
+    const bench = makeCyl(THREE, 1.2, 1.2, 0.45, 6, mats.get('#D97706', { roughness: 0.7 }));
+    bench.position.set(0, 0.75, 0);
+    g.add(roof, finial, lantern, bench);
+  } else if (variant === 'playground') {
+    const turf = makeBox(THREE, 8.8, 0.16, 6.0, mats.get('#4ADE80', { roughness: 0.88 }), false, true);
+    turf.position.set(0, 0.22, 0.25);
+    const tower = makeBox(THREE, 2.4, 3.1, 2.4, mats.get('#F59E0B', { roughness: 0.55 }));
+    tower.position.set(-2.0, 1.8, -0.6);
+    const towerRoof = new THREE.Mesh(new THREE.ConeGeometry(2.1, 1.6, 4), accentMat);
+    towerRoof.rotation.y = Math.PI / 4;
+    towerRoof.position.set(-2.0, 4.15, -0.6);
+    const slide = makeBox(THREE, 1.15, 0.18, 3.4, mats.get('#EF4444', { roughness: 0.35 }));
+    slide.position.set(-2.0, 1.35, 1.45);
+    slide.rotation.x = 0.58;
+    const swingTop = makeBox(THREE, 3.8, 0.22, 0.22, roofMat);
+    swingTop.position.set(2.1, 3.25, -0.2);
+    [-1.6, 1.6].forEach((dx) => {
+      const legA = makeBox(THREE, 0.18, 3.3, 0.18, roofMat);
+      legA.position.set(2.1 + dx, 1.65, -0.8);
+      legA.rotation.x = 0.24;
+      const legB = makeBox(THREE, 0.18, 3.3, 0.18, roofMat);
+      legB.position.set(2.1 + dx, 1.65, 0.4);
+      legB.rotation.x = -0.24;
+      g.add(legA, legB);
+    });
+    [-0.65, 0.65].forEach((sx) => {
+      const seat = makeBox(THREE, 0.75, 0.12, 0.45, mats.get('#38BDF8', { roughness: 0.45 }));
+      seat.position.set(2.1 + sx, 1.1, -0.2);
+      g.add(seat);
+    });
+    g.add(turf, tower, towerRoof, slide, swingTop);
+  } else if (variant === 'lotus_pond') {
+    const stoneRim = makeCyl(THREE, 4.2, 4.4, 0.36, 18, mats.get('#94A3B8', { roughness: 0.78 }));
+    stoneRim.position.set(0, 0.24, 0.2);
+    const water = makeCyl(THREE, 3.85, 3.85, 0.4, 18, mats.get(isNight ? '#0284C7' : '#38BDF8', {
+      roughness: 0.12,
+      metalness: 0.25,
+      emissive: isNight ? '#0369A1' : null,
+      emissiveIntensity: isNight ? 0.55 : 0,
+    }));
+    water.position.set(0, 0.25, 0.2);
+    const bridge = makeBox(THREE, 1.4, 0.22, 4.6, mats.get('#9A3412', { roughness: 0.75 }));
+    bridge.position.set(0, 0.62, 0.2);
+    g.add(stoneRim, water, bridge);
+    const padMat = mats.get('#16A34A', { roughness: 0.65 });
+    const lotusMat = mats.get('#F472B6', {
+      roughness: 0.4,
+      emissive: isNight ? '#EC4899' : null,
+      emissiveIntensity: isNight ? 0.8 : 0,
+    });
+    [
+      [-1.8, -0.6], [-2.2, 1.2], [1.9, -0.9], [2.1, 1.3], [-1.3, 2.0], [1.5, 0.4],
+    ].forEach(([lx, lz], idx) => {
+      const leaf = makeCyl(THREE, 0.48, 0.48, 0.06, 10, padMat);
+      leaf.position.set(lx, 0.48, lz + 0.2);
+      g.add(leaf);
+      if (idx % 2 === 0) {
+        const flower = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.32, 6), lotusMat);
+        flower.rotation.x = Math.PI;
+        flower.position.set(lx, 0.66, lz + 0.2);
+        g.add(flower);
+      }
+    });
   } else {
     // Cozy Residential Cottage
     const W = 7.2;
@@ -6301,22 +6451,23 @@ export async function createScene3D(canvasEl) {
       { x: 470, y: 236, hw: 170, hd: 55 }, // Left Northern Fence Grand Billboard (shifted clear of house)
       { x: 2165, y: 236, hw: 170, hd: 55 }, // Right Northern Fence Grand Billboard
     ];
+    const houseVisible = byId.has('house');
     const houseOv = state.buildingLayouts?.house;
     plots.forEach((p, idx) => {
       occupiedBoxes.push({ x: p.x, y: p.y, hw: 155, hd: 120 });
-      if (idx === state.house.plotIndex && !houseOv) {
+      if (houseVisible && idx === state.house.plotIndex && !houseOv) {
         const house3d = buildTownhouse3D(THREE, mats, p.x * WORLD_SCALE, p.y * WORLD_SCALE, state.house.style, 'classic', lighting.isNight);
         grp.add(house3d);
         nightBuildingAnchors.push({ x: p.x * WORLD_SCALE, y: 4.0, z: p.y * WORLD_SCALE + 3.2, color: '#FDE68A', intensity: 18 });
         labelTargets.push({ x: p.x * WORLD_SCALE, y: 12.2, z: p.y * WORLD_SCALE, text: `🏡 Nhà Phố ${brand}`, kind: 'building' });
-      } else if (!(houseOv && idx === state.house.plotIndex)) {
+      } else if (!(houseVisible && houseOv && idx === state.house.plotIndex)) {
         const lot = makeBox(THREE, 8.0, 0.08, 4.8, mats.get('#ECFDF5', { roughness: 0.9 }), false, true);
         lot.position.set(p.x * WORLD_SCALE, 0.04, p.y * WORLD_SCALE);
         grp.add(lot);
         labelTargets.push({ x: p.x * WORLD_SCALE, y: 1.8, z: p.y * WORLD_SCALE, text: `🌱 ${p.label}`, kind: 'building' });
       }
     });
-    if (houseOv) {
+    if (houseVisible && houseOv) {
       const hLoc = getLoc('house', 860, 425);
       const hy = hLoc.y - 85;
       occupiedBoxes.push({ x: hLoc.x, y: hy, hw: 155, hd: 120 });
@@ -6341,6 +6492,7 @@ export async function createScene3D(canvasEl) {
       { id: 'zoo', fx: 820, fy: 1485, type: 'zoo', title: `🦁 Sở Thú Ảo ${brand} Zoo`, lightCol: '#FCD34D' },
     ];
     shopDefs.forEach((sd) => {
+      if (!byId.has(sd.id)) return;
       const loc = getLoc(sd.id, sd.fx, sd.fy);
       const bx = loc.x;
       const by = loc.y - 65;
@@ -6358,7 +6510,7 @@ export async function createScene3D(canvasEl) {
     });
 
     // Live Arcade Banner
-    if (arcadeRoom && (arcadeRoom.status === 'lobby' || arcadeRoom.status === 'playing')) {
+    if (byId.has('arcade') && arcadeRoom && (arcadeRoom.status === 'lobby' || arcadeRoom.status === 'playing')) {
       const arc = getLoc('arcade', 950, 790);
       const cat = arcadeCatalog?.[arcadeRoom.gameType];
       const txt =
@@ -6375,138 +6527,145 @@ export async function createScene3D(canvasEl) {
     }
 
     // 4 Outdoor Landmarks
-    const engPark = getLoc('eng_park', 175, 425);
-    occupiedBoxes.push({ x: engPark.x, y: engPark.y - 70, hw: 145, hd: 120 });
-    const engParkMesh = buildOutdoorLandmark3D(THREE, mats, 'eng_park', engPark.x * WORLD_SCALE, (engPark.y - 70) * WORLD_SCALE, lighting.isNight);
-    grp.add(engParkMesh);
-    animatedProps.push(engParkMesh);
-    nightBuildingAnchors.push({ x: engPark.x * WORLD_SCALE, y: 3.4, z: (engPark.y - 70) * WORLD_SCALE, color: '#FDE047', intensity: 15 });
-    labelTargets.push({ x: engPark.x * WORLD_SCALE, y: 4.1, z: (engPark.y - 70) * WORLD_SCALE, text: '💬 Công Viên Tiếng Anh', kind: 'building' });
-
-    const plaza = getLoc('fountain_plaza', 280, 1420);
-    occupiedBoxes.push({ x: plaza.x, y: plaza.y, hw: 145, hd: 145 });
-    const plazaMesh = buildOutdoorLandmark3D(THREE, mats, 'fountain_plaza', plaza.x * WORLD_SCALE, plaza.y * WORLD_SCALE, lighting.isNight);
-    grp.add(plazaMesh);
-    animatedProps.push(plazaMesh);
-    nightBuildingAnchors.push({ x: plaza.x * WORLD_SCALE, y: 3.6, z: plaza.y * WORLD_SCALE, color: '#7DD3FC', intensity: 16 });
-    labelTargets.push({ x: plaza.x * WORLD_SCALE, y: 4.2, z: plaza.y * WORLD_SCALE, text: `⛲ Quảng Trường ${brand}`, kind: 'building' });
-
-    const reading = getLoc('reading_corner', 1540, 1400);
-    occupiedBoxes.push({ x: reading.x, y: reading.y, hw: 140, hd: 115 });
-    grp.add(buildOutdoorLandmark3D(THREE, mats, 'reading_corner', reading.x * WORLD_SCALE, reading.y * WORLD_SCALE, lighting.isNight));
-    nightBuildingAnchors.push({ x: reading.x * WORLD_SCALE, y: 3.4, z: reading.y * WORLD_SCALE, color: '#FDE68A', intensity: 15 });
-    labelTargets.push({ x: reading.x * WORLD_SCALE, y: 3.8, z: reading.y * WORLD_SCALE, text: '📚 Góc Đọc Sách', kind: 'building' });
-
-    const soccer = getLoc('soccer', 2060, 1400);
-    occupiedBoxes.push({ x: soccer.x, y: soccer.y, hw: 230, hd: 160 });
-    const soccerMesh = buildOutdoorLandmark3D(THREE, mats, 'soccer', soccer.x * WORLD_SCALE, soccer.y * WORLD_SCALE, lighting.isNight);
-    grp.add(soccerMesh);
-    animatedProps.push(soccerMesh);
-    nightBuildingAnchors.push({ x: soccer.x * WORLD_SCALE, y: 5.5, z: soccer.y * WORLD_SCALE, color: '#E0F2FE', intensity: 18 });
-    labelTargets.push({ x: soccer.x * WORLD_SCALE, y: 3.5, z: (soccer.y - 110) * WORLD_SCALE, text: `⚽ Sân Bóng Đá ${brand} (Miễn phí)`, kind: 'building' });
-
-    if (soccerRoom && (soccerRoom.status === 'playing' || soccerRoom.status === 'lobby')) {
-      const isLive = soccerRoom.status === 'playing';
-      labelTargets.push({
-        x: soccer.x * WORLD_SCALE,
-        y: 5.2,
-        z: (soccer.y - 110) * WORLD_SCALE,
-        text: isLive
-          ? `🔴 LIVE 1v1: ${soccerRoom.p1Name} ${soccerRoom.p1Goals}-${soccerRoom.p2Goals} ${soccerRoom.p2Name || '?'}`
-          : `🟡 CHỜ ĐẤU 2P: ${soccerRoom.p1Name}`,
-        kind: isLive ? 'live' : 'lobby',
-      });
+    if (byId.has('eng_park')) {
+      const engPark = getLoc('eng_park', 175, 425);
+      occupiedBoxes.push({ x: engPark.x, y: engPark.y - 70, hw: 145, hd: 120 });
+      const engParkMesh = buildOutdoorLandmark3D(THREE, mats, 'eng_park', engPark.x * WORLD_SCALE, (engPark.y - 70) * WORLD_SCALE, lighting.isNight);
+      grp.add(engParkMesh);
+      animatedProps.push(engParkMesh);
+      nightBuildingAnchors.push({ x: engPark.x * WORLD_SCALE, y: 3.4, z: (engPark.y - 70) * WORLD_SCALE, color: '#FDE047', intensity: 15 });
+      labelTargets.push({ x: engPark.x * WORLD_SCALE, y: 4.1, z: (engPark.y - 70) * WORLD_SCALE, text: '💬 Công Viên Tiếng Anh', kind: 'building' });
     }
 
-    // Dynamic Decorative City Buildings (auto-swap/relocate whenever parents move any functional building!)
-    const DECOR_PALETTES = [
-      { wall: '#F8FAFC', accent: '#0EA5E9', roof: '#334155' },
-      { wall: '#FFF7ED', accent: '#F97316', roof: '#9A3412' },
-      { wall: '#F1F5F9', accent: '#6366F1', roof: '#312E81' },
-      { wall: '#ECFDF5', accent: '#10B981', roof: '#065F46' },
-      { wall: '#FEFCE8', accent: '#EAB308', roof: '#854D0E' },
-      { wall: '#FDF2F8', accent: '#EC4899', roof: '#831843' },
-    ];
-    const DECOR_VARIANTS = ['apt_tall', 'cafe', 'studio_glass', 'bakery_shop', 'cottage', 'market_corner'];
-    const DECOR_CANDIDATE_SLOTS = [
-      // Expanded East District (x = 2820..3060)
-      { x: 2820, y: 345, rotY: 0, floors: 4 },
-      { x: 3045, y: 345, rotY: 0, floors: 3 },
-      { x: 2820, y: 730, rotY: Math.PI, floors: 5 },
-      { x: 3045, y: 730, rotY: Math.PI, floors: 3 },
-      { x: 2820, y: 905, rotY: 0, floors: 4 },
-      { x: 3045, y: 905, rotY: 0, floors: 4 },
-      { x: 2820, y: 1295, rotY: Math.PI, floors: 3 },
-      { x: 3045, y: 1295, rotY: Math.PI, floors: 5 },
-      { x: 2820, y: 1510, rotY: 0, floors: 4 },
-      { x: 3045, y: 1510, rotY: 0, floors: 3 },
-      // Expanded Far South Boulevard (y = 1915, facing Avenue 3)
-      { x: 215, y: 1915, rotY: Math.PI, floors: 3 },
-      { x: 475, y: 1915, rotY: Math.PI, floors: 4 },
-      { x: 735, y: 1915, rotY: Math.PI, floors: 5 },
-      { x: 995, y: 1915, rotY: Math.PI, floors: 3 },
-      { x: 1485, y: 1915, rotY: Math.PI, floors: 4 },
-      { x: 1745, y: 1915, rotY: Math.PI, floors: 5 },
-      { x: 2005, y: 1915, rotY: Math.PI, floors: 3 },
-      { x: 2290, y: 1915, rotY: Math.PI, floors: 4 },
-      { x: 2820, y: 1915, rotY: Math.PI, floors: 4 },
-      { x: 3045, y: 1915, rotY: Math.PI, floors: 3 },
-      // Mid-city open pockets
-      { x: 220, y: 730, rotY: Math.PI, floors: 3 },
-      { x: 2260, y: 725, rotY: Math.PI, floors: 4 },
-      { x: 560, y: 1295, rotY: Math.PI, floors: 3 },
-      { x: 1020, y: 1295, rotY: Math.PI, floors: 4 },
-      // Dynamic swap-in fallback slots (occupied normally by movable functional buildings, auto-filled when moved!)
-      { x: 1560, y: 345, rotY: 0, floors: 4 },
-      { x: 1980, y: 345, rotY: 0, floors: 3 },
-      { x: 2345, y: 345, rotY: 0, floors: 4 },
-      { x: 950, y: 725, rotY: Math.PI, floors: 4 },
-      { x: 1540, y: 725, rotY: Math.PI, floors: 3 },
-      { x: 1980, y: 725, rotY: Math.PI, floors: 4 },
-      { x: 250, y: 860, rotY: 0, floors: 3 },
-      { x: 600, y: 880, rotY: 0, floors: 4 },
-      { x: 1760, y: 910, rotY: 0, floors: 3 },
-      { x: 2345, y: 890, rotY: 0, floors: 4 },
-    ];
-    const placedDecorBoxes = [];
-    const maxDecorCount = 22;
-    let decorPlaced = 0;
-    for (let i = 0; i < DECOR_CANDIDATE_SLOTS.length && decorPlaced < maxDecorCount; i++) {
-      const slot = DECOR_CANDIDATE_SLOTS[i];
-      // Reject if overlapping any road + sidewalk strip
-      const hitsRoad =
-        hRoads.some((r) => slot.y > r.swTop - 85 && slot.y < r.swBot + 135) ||
-        vRoads.some((vr) => slot.x > vr.swLeft - 85 && slot.x < vr.swRight + 135);
-      if (hitsRoad) continue;
-      // Reject if overlapping any functional building / plot / landmark at its current layout
-      const hitsFunctional = occupiedBoxes.some(
-        (ob) => Math.abs(slot.x - ob.x) < ob.hw + 82 && Math.abs(slot.y - ob.y) < ob.hd + 68
-      );
-      if (hitsFunctional) continue;
-      // Reject if overlapping another placed decorative building
-      const hitsDecor = placedDecorBoxes.some(
-        (db) => Math.abs(slot.x - db.x) < 180 && Math.abs(slot.y - db.y) < 140
-      );
-      if (hitsDecor) continue;
+    if (byId.has('fountain_plaza')) {
+      const plaza = getLoc('fountain_plaza', 280, 1420);
+      occupiedBoxes.push({ x: plaza.x, y: plaza.y, hw: 145, hd: 145 });
+      const plazaMesh = buildOutdoorLandmark3D(THREE, mats, 'fountain_plaza', plaza.x * WORLD_SCALE, plaza.y * WORLD_SCALE, lighting.isNight);
+      grp.add(plazaMesh);
+      animatedProps.push(plazaMesh);
+      nightBuildingAnchors.push({ x: plaza.x * WORLD_SCALE, y: 3.6, z: plaza.y * WORLD_SCALE, color: '#7DD3FC', intensity: 16 });
+      labelTargets.push({ x: plaza.x * WORLD_SCALE, y: 4.2, z: plaza.y * WORLD_SCALE, text: `⛲ Quảng Trường ${brand}`, kind: 'building' });
+    }
 
-      placedDecorBoxes.push({ x: slot.x, y: slot.y });
-      const bDecor = buildDecorativeBuilding3D(
-        THREE,
-        mats,
-        {
-          x: slot.x,
-          y: slot.y,
-          rotY: slot.rotY,
-          floors: slot.floors,
-          variant: DECOR_VARIANTS[(i + decorPlaced) % DECOR_VARIANTS.length],
-          palette: DECOR_PALETTES[(i * 3 + 1) % DECOR_PALETTES.length],
-          seed: 700 + i * 37,
-        },
-        lighting.isNight
-      );
-      grp.add(bDecor);
-      nightBuildingAnchors.push({ x: slot.x * WORLD_SCALE, y: 3.4, z: slot.y * WORLD_SCALE + 2.4, color: '#FBBF24', intensity: 14 });
-      decorPlaced += 1;
+    if (byId.has('reading_corner')) {
+      const reading = getLoc('reading_corner', 1540, 1400);
+      occupiedBoxes.push({ x: reading.x, y: reading.y, hw: 140, hd: 115 });
+      grp.add(buildOutdoorLandmark3D(THREE, mats, 'reading_corner', reading.x * WORLD_SCALE, reading.y * WORLD_SCALE, lighting.isNight));
+      nightBuildingAnchors.push({ x: reading.x * WORLD_SCALE, y: 3.4, z: reading.y * WORLD_SCALE, color: '#FDE68A', intensity: 15 });
+      labelTargets.push({ x: reading.x * WORLD_SCALE, y: 3.8, z: reading.y * WORLD_SCALE, text: '📚 Góc Đọc Sách', kind: 'building' });
+    }
+
+    if (byId.has('soccer')) {
+      const soccer = getLoc('soccer', 2060, 1400);
+      occupiedBoxes.push({ x: soccer.x, y: soccer.y, hw: 230, hd: 160 });
+      const soccerMesh = buildOutdoorLandmark3D(THREE, mats, 'soccer', soccer.x * WORLD_SCALE, soccer.y * WORLD_SCALE, lighting.isNight);
+      grp.add(soccerMesh);
+      animatedProps.push(soccerMesh);
+      nightBuildingAnchors.push({ x: soccer.x * WORLD_SCALE, y: 5.5, z: soccer.y * WORLD_SCALE, color: '#E0F2FE', intensity: 18 });
+      labelTargets.push({ x: soccer.x * WORLD_SCALE, y: 3.5, z: (soccer.y - 110) * WORLD_SCALE, text: `⚽ Sân Bóng Đá ${brand} (Miễn phí)`, kind: 'building' });
+
+      if (soccerRoom && (soccerRoom.status === 'playing' || soccerRoom.status === 'lobby')) {
+        const isLive = soccerRoom.status === 'playing';
+        labelTargets.push({
+          x: soccer.x * WORLD_SCALE,
+          y: 5.2,
+          z: (soccer.y - 110) * WORLD_SCALE,
+          text: isLive
+            ? `🔴 LIVE 1v1: ${soccerRoom.p1Name} ${soccerRoom.p1Goals}-${soccerRoom.p2Goals} ${soccerRoom.p2Name || '?'}`
+            : `🟡 CHỜ ĐẤU 2P: ${soccerRoom.p1Name}`,
+          kind: isLive ? 'live' : 'lobby',
+        });
+      }
+    }
+
+    // Parent-Managed Decorative City Buildings & Architecture Library (with auto-fallback for legacy states)
+    const DECOR_PALETTE_MAP = {
+      sky: { wall: '#F8FAFC', accent: '#0EA5E9', roof: '#334155' },
+      sunset: { wall: '#FFF7ED', accent: '#F97316', roof: '#9A3412' },
+      indigo: { wall: '#F1F5F9', accent: '#6366F1', roof: '#312E81' },
+      emerald: { wall: '#ECFDF5', accent: '#10B981', roof: '#065F46' },
+      amber: { wall: '#FEFCE8', accent: '#EAB308', roof: '#854D0E' },
+      rose: { wall: '#FDF2F8', accent: '#EC4899', roof: '#831843' },
+      stone: { wall: '#F5F5F4', accent: '#78716C', roof: '#44403C' },
+    };
+    const DECOR_PALETTES = Object.values(DECOR_PALETTE_MAP);
+    if (Array.isArray(state.decorativeBuildings)) {
+      state.decorativeBuildings.forEach((db, idx) => {
+        const pal = DECOR_PALETTE_MAP[db.paletteId] || DECOR_PALETTES[idx % DECOR_PALETTES.length];
+        const bDecor = buildDecorativeBuilding3D(
+          THREE,
+          mats,
+          {
+            x: db.x,
+            y: db.y,
+            rotY: db.rotY || 0,
+            floors: db.floors || 3,
+            variant: db.variant || 'apt_tall',
+            palette: pal,
+            seed: 500 + idx * 41,
+          },
+          lighting.isNight
+        );
+        grp.add(bDecor);
+        nightBuildingAnchors.push({ x: db.x * WORLD_SCALE, y: 3.4, z: db.y * WORLD_SCALE + 2.4, color: '#FBBF24', intensity: 14 });
+      });
+    } else {
+      const DECOR_VARIANTS = ['apt_tall', 'cafe', 'studio_glass', 'bakery_shop', 'cottage', 'market_corner'];
+      const DECOR_CANDIDATE_SLOTS = [
+        { x: 2820, y: 345, rotY: 0, floors: 4 },
+        { x: 3045, y: 345, rotY: 0, floors: 3 },
+        { x: 2820, y: 730, rotY: Math.PI, floors: 5 },
+        { x: 3045, y: 730, rotY: Math.PI, floors: 3 },
+        { x: 2820, y: 905, rotY: 0, floors: 4 },
+        { x: 3045, y: 905, rotY: 0, floors: 4 },
+        { x: 2820, y: 1295, rotY: Math.PI, floors: 3 },
+        { x: 3045, y: 1295, rotY: Math.PI, floors: 5 },
+        { x: 2820, y: 1510, rotY: 0, floors: 4 },
+        { x: 3045, y: 1510, rotY: 0, floors: 3 },
+        { x: 215, y: 1915, rotY: Math.PI, floors: 3 },
+        { x: 475, y: 1915, rotY: Math.PI, floors: 4 },
+        { x: 735, y: 1915, rotY: Math.PI, floors: 5 },
+        { x: 995, y: 1915, rotY: Math.PI, floors: 3 },
+        { x: 1485, y: 1915, rotY: Math.PI, floors: 4 },
+        { x: 1745, y: 1915, rotY: Math.PI, floors: 5 },
+        { x: 2005, y: 1915, rotY: Math.PI, floors: 3 },
+        { x: 2820, y: 1915, rotY: Math.PI, floors: 4 },
+      ];
+      const placedDecorBoxes = [];
+      let decorPlaced = 0;
+      for (let i = 0; i < DECOR_CANDIDATE_SLOTS.length && decorPlaced < 22; i++) {
+        const slot = DECOR_CANDIDATE_SLOTS[i];
+        const hitsRoad =
+          hRoads.some((r) => slot.y > r.swTop - 85 && slot.y < r.swBot + 135) ||
+          vRoads.some((vr) => slot.x > vr.swLeft - 85 && slot.x < vr.swRight + 135);
+        if (hitsRoad) continue;
+        const hitsFunctional = occupiedBoxes.some(
+          (ob) => Math.abs(slot.x - ob.x) < ob.hw + 82 && Math.abs(slot.y - ob.y) < ob.hd + 68
+        );
+        if (hitsFunctional) continue;
+        const hitsDecor = placedDecorBoxes.some(
+          (db) => Math.abs(slot.x - db.x) < 180 && Math.abs(slot.y - db.y) < 140
+        );
+        if (hitsDecor) continue;
+        placedDecorBoxes.push({ x: slot.x, y: slot.y });
+        const bDecor = buildDecorativeBuilding3D(
+          THREE,
+          mats,
+          {
+            x: slot.x,
+            y: slot.y,
+            rotY: slot.rotY,
+            floors: slot.floors,
+            variant: DECOR_VARIANTS[(i + decorPlaced) % DECOR_VARIANTS.length],
+            palette: DECOR_PALETTES[(i * 3 + 1) % DECOR_PALETTES.length],
+            seed: 700 + i * 37,
+          },
+          lighting.isNight
+        );
+        grp.add(bDecor);
+        nightBuildingAnchors.push({ x: slot.x * WORLD_SCALE, y: 3.4, z: slot.y * WORLD_SCALE + 2.4, color: '#FBBF24', intensity: 14 });
+        decorPlaced += 1;
+      }
     }
 
     // 26 Trees + perimeter grove spanning expanded 3200x2200 city
@@ -6972,6 +7131,9 @@ export async function createScene3D(canvasEl) {
 
     // 1. Rebuild static world only when scene / building layouts / night state / rooms change
     const locSig = locations.map((l) => `${l.id}:${l.x}:${l.y}:${l.shape}`).join('|');
+    const decorSig = Array.isArray(state.decorativeBuildings)
+      ? state.decorativeBuildings.map((d) => `${d.id}:${d.variant}:${d.paletteId}:${d.x}:${d.y}:${d.rotY || 0}:${d.floors || 1}`).join('|')
+      : 'auto';
     const roomSig =
       me.scene === 'house'
         ? houseRooms.map((r) => `${r.id}:${r.isUnlocked}:${r.isDisabled}:${r.wall}`).join('|') +
@@ -6984,7 +7146,7 @@ export async function createScene3D(canvasEl) {
             JSON.stringify(state.members.find((m) => m.id === (houseRooms.find((r) => r.id === me.privateRoomId)?.ownerIds?.[0]))?.roomSlots || {}) +
             '|' +
             (state.members.find((m) => m.id === (houseRooms.find((r) => r.id === me.privateRoomId)?.ownerIds?.[0]))?.roomWall || '')
-          : `${locSig}|${state.house?.plotIndex}|${state.house?.style}|${state.familyName}|${weather?.condition}|${arcadeRoom?.status}|${soccerRoom?.status}|${b1Cfg?.borderColor || ''}|${b2Cfg?.borderColor || ''}`;
+          : `${locSig}|${decorSig}|${state.decorativeBuildingsUpdatedAt || 0}|${state.house?.plotIndex}|${state.house?.style}|${state.familyName}|${weather?.condition}|${arcadeRoom?.status}|${soccerRoom?.status}|${b1Cfg?.borderColor || ''}|${b2Cfg?.borderColor || ''}`;
     const worldSig = `${me.scene}|${lighting.phase}|${roomSig}`;
 
     if (worldSig !== lastWorldSignature) {

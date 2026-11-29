@@ -9,10 +9,12 @@ import {
   Compass,
   Download,
   Eye,
+  EyeOff,
   Gift,
   GraduationCap,
   History,
   KeyRound,
+  Layers,
   Lock,
   MapPin,
   Megaphone,
@@ -45,6 +47,8 @@ import {
   BuildingLayoutOverride,
   BuildingShape,
   CrossWorldRequest,
+  DecorativeBuildingItem,
+  DecorativeBuildingVariant,
   OtherFamilySummary,
   SpeakingBankQuestion,
   SpeakingLevel,
@@ -52,15 +56,19 @@ import {
 import {
   BGM_THEME_OPTIONS,
   BUILDING_SHAPE_OPTIONS,
+  DECORATIVE_BUILDING_LIBRARY,
+  DECORATIVE_COLOR_PALETTES,
   DEFAULT_ACTIVITY_CONFIGS,
   DEFAULT_BILLBOARD_PANEL_1,
   DEFAULT_BILLBOARD_PANEL_2,
   DEFAULT_BILLBOARD_SETTINGS,
+  DEFAULT_DECORATIVE_BUILDINGS,
   DEFAULT_MEMBER_AGES,
   NEIGHBORHOOD_LOCATIONS,
   STREET_WORLD,
   formatFamilyBrand,
   normalizeBillboardSettings,
+  normalizeDecorativeBuildings,
 } from '../game/constants';
 import {
   getPetAccessoryDef,
@@ -89,7 +97,7 @@ interface Props {
 }
 
 export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => {
-  const [tab, setTab] = useState<'charts' | 'achievements' | 'rewards' | 'quests' | 'english' | 'speaking' | 'bible' | 'activities' | 'family_map' | 'billboard' | 'logs'>('charts');
+  const [tab, setTab] = useState<'charts' | 'achievements' | 'rewards' | 'quests' | 'english' | 'speaking' | 'bible' | 'activities' | 'family' | 'map' | 'billboard'>('charts');
   const [, setTick] = useState(0);
   const [pointInputs, setPointInputs] = useState<Record<string, string>>({});
   const [pointReasons, setPointReasons] = useState<Record<string, string>>({});
@@ -124,9 +132,14 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
   const [draftLayouts, setDraftLayouts] = useState<Record<string, BuildingLayoutOverride>>(() => ({
     ...(bridge.getState().buildingLayouts || {}),
   }));
+  const [draftDecor, setDraftDecor] = useState<DecorativeBuildingItem[]>(() =>
+    normalizeDecorativeBuildings(bridge.getState().decorativeBuildings)
+  );
+  const [selectedMapKind, setSelectedMapKind] = useState<'functional' | 'decor'>('functional');
   const [selectedLocId, setSelectedLocId] = useState<string>('house');
+  const [selectedDecorId, setSelectedDecorId] = useState<string>('');
   const [refreshingWeather, setRefreshingWeather] = useState(false);
-  const draggingLocRef = useRef<string | null>(null);
+  const draggingItemRef = useRef<{ kind: 'functional' | 'decor'; id: string } | null>(null);
   const mapBoardRef = useRef<HTMLDivElement | null>(null);
 
   // Family Quest form state
@@ -135,7 +148,7 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
   const [questDeadline, setQuestDeadline] = useState('');
 
   // Shared Global Success English Bank Summary + CSV state
-  const [selectedEngGrade, setSelectedEngGrade] = useState<6 | 7 | 8 | 9>(6);
+  const [selectedEngGrade, setSelectedEngGrade] = useState<4 | 5 | 6 | 7 | 8 | 9>(4);
   const [csvImportMode, setCsvImportMode] = useState<'merge' | 'replace'>('merge');
   const [confirmResetBank, setConfirmResetBank] = useState(false);
   const csvFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -184,10 +197,16 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
   const pendingRequests = state.crossWorldRequests.filter((r) => r.status === 'pending');
 
   useEffect(() => {
-    if (!draggingLocRef.current) {
+    if (!draggingItemRef.current) {
       setDraftLayouts({ ...(bridge.getState().buildingLayouts || {}) });
     }
   }, [state.buildingLayoutsUpdatedAt]);
+
+  useEffect(() => {
+    if (!draggingItemRef.current) {
+      setDraftDecor(normalizeDecorativeBuildings(bridge.getState().decorativeBuildings));
+    }
+  }, [state.decorativeBuildingsUpdatedAt]);
 
   useEffect(() => {
     setBillboardsDraft(
@@ -689,7 +708,7 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
   const isMuted = bridge.isAudioMuted?.() ?? false;
 
   const previewLocations = useMemo(() => {
-    const base = bridge.getResolvedLocations?.() || NEIGHBORHOOD_LOCATIONS;
+    const base = bridge.getResolvedLocations?.(true) || NEIGHBORHOOD_LOCATIONS;
     return base.map((loc) => {
       const ov = draftLayouts[loc.id];
       return {
@@ -697,45 +716,100 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
         x: typeof ov?.x === 'number' ? ov.x : loc.x,
         y: typeof ov?.y === 'number' ? ov.y : loc.y,
         shape: (ov?.shape || loc.shape || 'classic') as BuildingShape,
+        hidden: ov?.hidden !== undefined ? Boolean(ov.hidden) : Boolean(loc.hidden),
       };
     });
   }, [bridge, draftLayouts, tab]);
 
+  const hiddenFunctionalLocations = previewLocations.filter((l) => l.hidden);
+
   const selectedLocation =
     previewLocations.find((l) => l.id === selectedLocId) || previewLocations[0];
+  const selectedDecor =
+    draftDecor.find((d) => d.id === selectedDecorId) || null;
 
   const handleMapPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const dragId = draggingLocRef.current;
-    if (!dragId || !mapBoardRef.current) return;
+    const drag = draggingItemRef.current;
+    if (!drag || !mapBoardRef.current) return;
     const rect = mapBoardRef.current.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     const relX = Math.max(0.04, Math.min(0.96, (e.clientX - rect.left) / rect.width));
-    const relY = Math.max(0.16, Math.min(0.92, (e.clientY - rect.top) / rect.height));
+    const relY = Math.max(0.14, Math.min(0.93, (e.clientY - rect.top) / rect.height));
     const worldX = Math.round(relX * STREET_WORLD.width);
     const worldY = Math.round(relY * STREET_WORLD.height);
-    setDraftLayouts((prev) => ({
-      ...prev,
-      [dragId]: {
-        ...(prev[dragId] || {}),
-        x: worldX,
-        y: worldY,
-      },
-    }));
+    if (drag.kind === 'functional') {
+      setDraftLayouts((prev) => ({
+        ...prev,
+        [drag.id]: {
+          ...(prev[drag.id] || {}),
+          x: worldX,
+          y: worldY,
+        },
+      }));
+    } else {
+      setDraftDecor((prev) =>
+        prev.map((item) => (item.id === drag.id ? { ...item, x: worldX, y: worldY } : item))
+      );
+    }
   };
 
   const handleSaveBuildingLayouts = () => {
     bridge.setBuildingLayouts?.(draftLayouts);
+    bridge.setDecorativeBuildings?.(draftDecor);
     bridge.playSuccess();
-    bridge.showToast('🗺️ Đã lưu vị trí & hình dáng các công trình (tự đồng bộ minimap)!');
+    bridge.showToast('🗺️ Đã lưu toàn bộ bản đồ, tòa nhà trang trí & trạng thái ẩn/hiện công trình!');
     forceRefresh();
   };
 
   const handleResetBuildingLayouts = () => {
     setDraftLayouts({});
+    setDraftDecor(DEFAULT_DECORATIVE_BUILDINGS.map((d) => ({ ...d })));
     bridge.resetBuildingLayouts?.();
+    bridge.resetDecorativeBuildings?.();
     bridge.playClick();
-    bridge.showToast('↺ Đã khôi phục vị trí & hình dáng mặc định của các công trình!');
+    bridge.showToast('↺ Đã khôi phục bản đồ & toàn bộ công trình trang trí mặc định!');
     forceRefresh();
+  };
+
+  const handleToggleFunctionalHidden = (loc: (typeof previewLocations)[number]) => {
+    const nextHidden = !loc.hidden;
+    setDraftLayouts((prev) => ({
+      ...prev,
+      [loc.id]: {
+        ...(prev[loc.id] || {}),
+        x: loc.x,
+        y: loc.y,
+        shape: loc.shape,
+        hidden: nextHidden,
+      },
+    }));
+    bridge.playClick();
+    bridge.showToast(
+      nextHidden
+        ? `🙈 Đã đánh dấu ẩn "${loc.name.replace(/B2KS/gi, familyBrand)}" (dữ liệu thành viên vẫn giữ nguyên). Bấm "Lưu bản đồ" để áp dụng!`
+        : `👁️ Đã thêm lại "${loc.name.replace(/B2KS/gi, familyBrand)}" vào bản đồ. Bấm "Lưu bản đồ" để áp dụng!`
+    );
+  };
+
+  const handleAddDecorativeFromLibrary = (tmpl: (typeof DECORATIVE_BUILDING_LIBRARY)[number]) => {
+    const offset = (draftDecor.length % 6) * 65;
+    const newId = `dec_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const newItem: DecorativeBuildingItem = {
+      id: newId,
+      name: tmpl.name,
+      icon: tmpl.icon,
+      variant: tmpl.id,
+      paletteId: tmpl.defaultPaletteId,
+      x: Math.min(STREET_WORLD.width - 140, 2680 + (offset % 320)),
+      y: Math.min(STREET_WORLD.height - 110, 620 + offset * 2),
+      rotY: 0,
+      floors: tmpl.defaultFloors,
+    };
+    setDraftDecor((prev) => [...prev, newItem]);
+    setSelectedMapKind('decor');
+    setSelectedDecorId(newId);
+    bridge.playSuccess();
+    bridge.showToast(`➕ Đã thêm "${tmpl.icon} ${tmpl.name}" vào bản đồ — hãy kéo tới vị trí mong muốn rồi bấm "Lưu bản đồ"!`);
   };
 
   const loadOtherFamilies = async () => {
@@ -751,7 +825,7 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
   };
 
   useEffect(() => {
-    if (tab === 'family_map' && !otherFamiliesLoadedOnce) {
+    if (tab === 'family' && !otherFamiliesLoadedOnce) {
       loadOtherFamilies();
     }
   }, [tab, otherFamiliesLoadedOnce]);
@@ -877,13 +951,23 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
           )}
           <button
             type="button"
-            onClick={() => setTab('family_map')}
+            onClick={() => setTab('family')}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 ${
-              tab === 'family_map' ? 'bg-[#2563EB] text-white' : 'bg-white text-[#2C3E50]'
+              tab === 'family' ? 'bg-[#2563EB] text-white' : 'bg-white text-[#2C3E50]'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            Gia Đình &amp; Nhật Ký
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('map')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 ${
+              tab === 'map' ? 'bg-[#0D9488] text-white' : 'bg-white text-[#2C3E50]'
             }`}
           >
             <MapPin className="w-3.5 h-3.5" />
-            Gia Đình &amp; Bản Đồ
+            Bản Đồ
           </button>
           <button
             type="button"
@@ -894,16 +978,6 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
           >
             <Megaphone className="w-3.5 h-3.5" />
             Bảng Quảng Cáo (2 LED)
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('logs')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 ${
-              tab === 'logs' ? 'bg-[#334155] text-white' : 'bg-white text-[#2C3E50]'
-            }`}
-          >
-            <History className="w-3.5 h-3.5" />
-            Nhật Ký Gia Đình
           </button>
         </div>
 
@@ -948,7 +1022,7 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                             </span>
                           </div>
                           <div className="flex flex-wrap gap-1 pt-1 border-t border-slate-100">
-                            {([6, 7, 8, 9] as const).map((g) => {
+                            {([4, 5, 6, 7, 8, 9] as const).map((g) => {
                               const prog = kid.englishProgress?.[g] || { unit: 1, highScoreStreak: 0 };
                               return (
                                 <span
@@ -1446,7 +1520,7 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h3 className="font-extrabold text-sm text-sky-950">
-                      🎓 Ngân Hàng Tiếng Anh Dùng Chung (MOET Global Success Lớp 6–9)
+                      🎓 Ngân Hàng Tiếng Anh Dùng Chung (MOET Global Success Lớp 4–9)
                     </h3>
                     <p className="text-xs text-sky-800 mt-0.5">
                       Cơ sở dữ liệu Tiếng Anh này được <b>dùng chung cho tất cả khu phố trên toàn hệ thống</b> (hiện có{' '}
@@ -1510,7 +1584,7 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                         }}
                         className="btn btn-sm btn-danger"
                       >
-                        Xác nhận khôi phục 1.920 câu
+                        Xác nhận khôi phục 2.880 câu
                       </button>
                       <button
                         type="button"
@@ -1529,7 +1603,7 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                       style={{ background: '#475569' }}
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Khôi phục bộ chuẩn 1.920 câu</span>
+                      <span>Khôi phục bộ chuẩn 2.880 câu</span>
                     </button>
                   )}
                 </div>
@@ -1537,7 +1611,7 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
 
               {/* Grade Filter Tabs */}
               <div className="flex flex-wrap gap-2">
-                {([6, 7, 8, 9] as const).map((g) => {
+                {([4, 5, 6, 7, 8, 9] as const).map((g) => {
                   const gradeCount = sharedEnglishBank.filter((q) => (q.grade ?? 6) === g).length;
                   const active = selectedEngGrade === g;
                   return (
@@ -2329,7 +2403,7 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
             </div>
           )}
 
-          {tab === 'family_map' && (
+          {tab === 'family' && (
             <div className="space-y-4">
               {/* 1. Custom Family Name + Dual Password Display & Editor */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -2873,18 +2947,68 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                 </div>
               </div>
 
-              {/* 4. Drag & Drop Map Building Layout + 4 Architectural Shapes */}
-              <div className="rounded-xl border-2 border-[#2C3E50] bg-white p-3.5 space-y-3">
+              {/* 4. Family Activity Logs (moved into Family menu) */}
+              <div className="rounded-xl border-2 border-[#2C3E50] bg-white p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-bold text-sm text-[#2C3E50] flex items-center gap-1.5">
+                    <History className="w-4 h-4 text-slate-700" />
+                    <span>Nhật Ký Gia Đình (Tự động phát hiện bấm hoàn thành dồn dập &lt; 60s)</span>
+                  </h3>
+                  <span className="text-[11px] font-semibold text-slate-500">
+                    Hiển thị {Math.min(60, state.activityLogs.length)}/{state.activityLogs.length} mục gần nhất
+                  </span>
+                </div>
+                {state.activityLogs.length === 0 ? (
+                  <p className="text-xs text-slate-500">Chưa có nhật ký hoạt động nào.</p>
+                ) : (
+                  <div className="max-h-80 overflow-y-auto space-y-2 pr-1">
+                    {state.activityLogs.slice(0, 60).map((log) => {
+                      const isRapid = rapidAlertIds.has(log.id);
+                      return (
+                        <div
+                          key={log.id}
+                          className={`rounded-lg border p-2.5 text-xs flex items-center justify-between gap-2 ${
+                            isRapid
+                              ? 'bg-rose-50 border-rose-400 text-rose-900'
+                              : 'bg-slate-50 border-slate-300 text-slate-700'
+                          }`}
+                        >
+                          <div>
+                            <strong>{log.memberName}</strong>: {log.detail}
+                            {isRapid && (
+                              <span className="ml-2 inline-flex items-center gap-1 font-bold text-rose-700">
+                                <AlertTriangle className="w-3.5 h-3.5" />
+                                Cảnh báo: Bấm hoàn thành liên tiếp quá nhanh (&lt; 60s)!
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[11px] text-slate-500 shrink-0 tabular-nums">
+                            {new Date(log.ts).toLocaleString('vi-VN')}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {tab === 'map' && (
+            <div className="space-y-4">
+              {/* Map Toolbar & Data Guarantee Banner */}
+              <div className="rounded-xl border-2 border-[#2C3E50] bg-teal-50 p-3.5 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="font-bold text-sm text-[#2C3E50]">
-                      🗺️ Kéo Thả Vị Trí Các Công Trình &amp; Đổi Hình Dạng Building
+                    <h3 className="font-extrabold text-sm text-teal-950 flex items-center gap-1.5">
+                      <Layers className="w-4 h-4 text-teal-700" />
+                      <span>Tùy Chỉnh Bản Đồ Khu Phố (Công Trình Chức Năng &amp; Trang Trí)</span>
                     </h3>
-                    <p className="text-xs text-slate-500">
-                      Kéo thả từng biểu tượng trên bản đồ thu nhỏ bên dưới để dời building (Minimap cũng tự cập nhật!). Chọn công trình để đổi 1 trong 4 kiểu kiến trúc.
+                    <p className="text-xs text-teal-900 mt-0.5">
+                      Kéo thả bất kỳ tòa nhà nào để dời vị trí. Bố mẹ có thể <b>ẩn / thêm lại</b> công trình chức năng (<b>dữ liệu điểm, túi đồ, thú cưng &amp; bài học của thành viên vẫn giữ nguyên 100%</b>), hoặc <b>thêm / xóa / tùy biến kiến trúc trang trí</b> từ thư viện bên dưới.
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 shrink-0">
                     <button type="button" onClick={handleResetBuildingLayouts} className="btn btn-sm" style={{ background: '#64748B' }}>
                       <RotateCcw className="w-3.5 h-3.5" />
                       <span>Mặc định</span>
@@ -2896,14 +3020,50 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                   </div>
                 </div>
 
+                {/* Quick Legend + Hidden Buildings Restore Strip */}
+                <div className="flex flex-wrap items-center gap-2 pt-1.5 border-t border-teal-200 text-[11px]">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-[#2C3E50] font-bold text-[#2C3E50]">
+                    🏛️ Công trình chức năng ({previewLocations.length - hiddenFunctionalLocations.length}/{previewLocations.length} đang hiện)
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 border border-emerald-700 font-bold text-emerald-950">
+                    🌳 Trang trí &amp; Kiến trúc ({draftDecor.length} mục)
+                  </span>
+                  {hiddenFunctionalLocations.length > 0 && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-100 border border-rose-400 font-bold text-rose-800">
+                      🙈 Đang ẩn: {hiddenFunctionalLocations.length}
+                    </span>
+                  )}
+                </div>
+
+                {hiddenFunctionalLocations.length > 0 && (
+                  <div className="rounded-lg border border-rose-300 bg-rose-50/90 p-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="font-extrabold text-rose-900 mr-1">Công trình đang ẩn khỏi map (bấm để thêm lại):</span>
+                    {hiddenFunctionalLocations.map((hl) => (
+                      <button
+                        key={hl.id}
+                        type="button"
+                        onClick={() => handleToggleFunctionalHidden(hl)}
+                        className="px-2 py-0.5 rounded-lg bg-white border border-rose-400 hover:bg-emerald-50 hover:border-emerald-500 text-rose-900 font-bold cursor-pointer inline-flex items-center gap-1"
+                      >
+                        <span>{hl.icon}</span>
+                        <span>{hl.name.replace(/B2KS/gi, familyBrand)}</span>
+                        <span className="text-emerald-700">➕ Hiện lại</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Interactive 2D Map Editor Canvas */}
+              <div className="rounded-xl border-2 border-[#2C3E50] bg-white p-3 space-y-3">
                 <div
                   ref={mapBoardRef}
                   onPointerMove={handleMapPointerMove}
                   onPointerUp={() => {
-                    draggingLocRef.current = null;
+                    draggingItemRef.current = null;
                   }}
                   onPointerLeave={() => {
-                    draggingLocRef.current = null;
+                    draggingItemRef.current = null;
                   }}
                   className="relative w-full aspect-[3200/2200] rounded-xl border-2 border-[#2C3E50] overflow-hidden select-none touch-none"
                   style={{
@@ -2933,16 +3093,51 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                     style={{ top: '10.2%', left: '79.4%', width: '4.1%' }}
                   />
 
+                  {/* Decorative Buildings */}
+                  {draftDecor.map((dec) => {
+                    const leftPct = (dec.x / STREET_WORLD.width) * 100;
+                    const topPct = (dec.y / STREET_WORLD.height) * 100;
+                    const isSelected = selectedMapKind === 'decor' && selectedDecorId === dec.id;
+                    return (
+                      <div
+                        key={dec.id}
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          draggingItemRef.current = { kind: 'decor', id: dec.id };
+                          setSelectedMapKind('decor');
+                          setSelectedDecorId(dec.id);
+                          (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+                        }}
+                        style={{
+                          left: `${leftPct}%`,
+                          top: `${topPct}%`,
+                          transform: 'translate(-50%, -50%)',
+                        }}
+                        className={`absolute cursor-grab active:cursor-grabbing px-1.5 py-0.5 rounded-lg border-2 text-[9.5px] font-bold flex items-center gap-1 shadow transition-transform ${
+                          isSelected
+                            ? 'bg-emerald-300 border-slate-950 text-slate-950 scale-110 z-20'
+                            : 'bg-emerald-50/95 border-emerald-700 text-emerald-950 z-10 hover:scale-105'
+                        }`}
+                        title={`[Trang trí] ${dec.name} (${dec.x}, ${dec.y})`}
+                      >
+                        <span>{dec.icon}</span>
+                        <span className="hidden md:inline max-w-[68px] truncate">{dec.name}</span>
+                      </div>
+                    );
+                  })}
+
+                  {/* Functional Buildings */}
                   {previewLocations.map((loc) => {
                     const leftPct = (loc.x / STREET_WORLD.width) * 100;
                     const topPct = (loc.y / STREET_WORLD.height) * 100;
-                    const isSelected = loc.id === selectedLocId;
+                    const isSelected = selectedMapKind === 'functional' && loc.id === selectedLocId;
                     return (
                       <div
                         key={loc.id}
                         onPointerDown={(e) => {
                           e.stopPropagation();
-                          draggingLocRef.current = loc.id;
+                          draggingItemRef.current = { kind: 'functional', id: loc.id };
+                          setSelectedMapKind('functional');
                           setSelectedLocId(loc.id);
                           (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
                         }}
@@ -2952,14 +3147,18 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                           transform: 'translate(-50%, -50%)',
                         }}
                         className={`absolute cursor-grab active:cursor-grabbing px-1.5 py-0.5 rounded-lg border-2 text-[10px] font-bold flex items-center gap-1 shadow transition-transform ${
-                          isSelected
-                            ? 'bg-amber-300 border-slate-950 text-slate-950 scale-110 z-20'
-                            : 'bg-white/95 border-[#2C3E50] text-[#2C3E50] z-10 hover:scale-105'
+                          loc.hidden
+                            ? isSelected
+                              ? 'bg-rose-200 border-dashed border-rose-900 text-rose-950 opacity-85 scale-110 z-20'
+                              : 'bg-slate-200/85 border-dashed border-rose-600 text-slate-600 opacity-75 z-10 hover:scale-105'
+                            : isSelected
+                              ? 'bg-amber-300 border-slate-950 text-slate-950 scale-110 z-20'
+                              : 'bg-white/95 border-[#2C3E50] text-[#2C3E50] z-10 hover:scale-105'
                         }`}
-                        title={`${loc.name} (${loc.x}, ${loc.y})`}
+                        title={`${loc.name}${loc.hidden ? ' [ĐANG ẨN]' : ''} (${loc.x}, ${loc.y})`}
                       >
-                        <span>{loc.icon}</span>
-                        <span className="hidden sm:inline max-w-[78px] truncate">
+                        <span>{loc.hidden ? '🚫' : loc.icon}</span>
+                        <span className={`hidden sm:inline max-w-[78px] truncate ${loc.hidden ? 'line-through' : ''}`}>
                           {loc.name.replace(/B2KS/gi, familyBrand)}
                         </span>
                       </div>
@@ -2967,21 +3166,46 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                   })}
                 </div>
 
-                {/* Selected Building Shape Selector */}
-                {selectedLocation && (
+                {/* Inspector Panel: Functional Building */}
+                {selectedMapKind === 'functional' && selectedLocation && (
                   <div className="rounded-xl border-2 border-indigo-200 bg-indigo-50/70 p-3 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="text-xs">
-                        <div className="font-extrabold text-indigo-950">
-                          {selectedLocation.icon} Đang chọn: {selectedLocation.name.replace(/B2KS/gi, familyBrand)}
+                        <div className="font-extrabold text-indigo-950 flex items-center gap-1.5 flex-wrap">
+                          <span>
+                            {selectedLocation.icon} Công trình chức năng: {selectedLocation.name.replace(/B2KS/gi, familyBrand)}
+                          </span>
+                          {selectedLocation.hidden && (
+                            <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px]">
+                              Đang ẩn khỏi bản đồ
+                            </span>
+                          )}
                         </div>
                         <div className="text-[11px] text-slate-600 tabular-nums">
                           Tọa độ hiện tại: X = <b>{selectedLocation.x}</b> · Y = <b>{selectedLocation.y}</b>
                         </div>
                       </div>
-                      <span className="text-[11px] font-bold text-indigo-700 bg-white px-2 py-0.5 rounded-full border border-indigo-200">
-                        Bấm "Lưu bản đồ" để áp dụng lên Khu Phố &amp; Minimap
-                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleFunctionalHidden(selectedLocation)}
+                        className={`btn btn-sm ${
+                          selectedLocation.hidden
+                            ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                            : 'bg-rose-600 hover:bg-rose-700 text-white'
+                        }`}
+                      >
+                        {selectedLocation.hidden ? (
+                          <>
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Thêm lại vào bản đồ</span>
+                          </>
+                        ) : (
+                          <>
+                            <EyeOff className="w-3.5 h-3.5" />
+                            <span>Ẩn khỏi bản đồ</span>
+                          </>
+                        )}
+                      </button>
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {BUILDING_SHAPE_OPTIONS.map((opt) => {
@@ -3007,6 +3231,7 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                                   x: selectedLocation.x,
                                   y: selectedLocation.y,
                                   shape: opt.id,
+                                  hidden: selectedLocation.hidden,
                                 },
                               }));
                             }}
@@ -3026,6 +3251,199 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                     </div>
                   </div>
                 )}
+
+                {/* Inspector Panel: Decorative Building */}
+                {selectedMapKind === 'decor' && selectedDecor && (
+                  <div className="rounded-xl border-2 border-emerald-400 bg-emerald-50/75 p-3 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-xs">
+                        <div className="font-extrabold text-emerald-950">
+                          {selectedDecor.icon} Công trình trang trí: {selectedDecor.name}
+                        </div>
+                        <div className="text-[11px] text-slate-600 tabular-nums">
+                          Tọa độ: X = <b>{selectedDecor.x}</b> · Y = <b>{selectedDecor.y}</b>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDraftDecor((prev) => prev.filter((item) => item.id !== selectedDecor.id));
+                          setSelectedDecorId('');
+                          setSelectedMapKind('functional');
+                          bridge.playClick();
+                          bridge.showToast(`🗑️ Đã xóa "${selectedDecor.name}" khỏi bản đồ. Bấm "Lưu bản đồ" để áp dụng!`);
+                        }}
+                        className="btn btn-sm btn-danger"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Xóa khỏi bản đồ</span>
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">Tên gọi:</label>
+                        <input
+                          type="text"
+                          maxLength={40}
+                          value={selectedDecor.name}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setDraftDecor((prev) =>
+                              prev.map((d) => (d.id === selectedDecor.id ? { ...d, name: val } : d))
+                            );
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-600 bg-white font-bold"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">Mẫu kiến trúc:</label>
+                        <select
+                          value={selectedDecor.variant}
+                          onChange={(e) => {
+                            const nextVar = e.target.value as DecorativeBuildingVariant;
+                            const tmpl = DECORATIVE_BUILDING_LIBRARY.find((t) => t.id === nextVar);
+                            setDraftDecor((prev) =>
+                              prev.map((d) =>
+                                d.id === selectedDecor.id
+                                  ? {
+                                      ...d,
+                                      variant: nextVar,
+                                      icon: tmpl?.icon || d.icon,
+                                      floors: tmpl?.defaultFloors || d.floors,
+                                    }
+                                  : d
+                              )
+                            );
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-600 bg-white font-bold"
+                        >
+                          {DECORATIVE_BUILDING_LIBRARY.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.icon} {t.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1">Số tầng:</label>
+                          <select
+                            value={selectedDecor.floors}
+                            onChange={(e) => {
+                              const fl = Number(e.target.value);
+                              setDraftDecor((prev) =>
+                                prev.map((d) => (d.id === selectedDecor.id ? { ...d, floors: fl } : d))
+                              );
+                            }}
+                            className="w-full px-2 py-1.5 rounded-lg border border-emerald-600 bg-white font-bold"
+                          >
+                            {[1, 2, 3, 4, 5, 6].map((f) => (
+                              <option key={f} value={f}>
+                                {f} tầng
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1">Hướng xoay:</label>
+                          <select
+                            value={((Math.round(((selectedDecor.rotY || 0) * 180) / Math.PI) % 360) + 360) % 360}
+                            onChange={(e) => {
+                              const rad = (Number(e.target.value) * Math.PI) / 180;
+                              setDraftDecor((prev) =>
+                                prev.map((d) => (d.id === selectedDecor.id ? { ...d, rotY: rad } : d))
+                              );
+                            }}
+                            className="w-full px-2 py-1.5 rounded-lg border border-emerald-600 bg-white font-bold"
+                          >
+                            <option value={0}>⬇️ Nam (0°)</option>
+                            <option value={90}>➡️ Đông (90°)</option>
+                            <option value={180}>⬆️ Bắc (180°)</option>
+                            <option value={270}>⬅️ Tây (270°)</option>
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Color Palette Selector */}
+                    <div className="space-y-1">
+                      <div className="text-xs font-bold text-slate-700">Bảng màu công trình:</div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {DECORATIVE_COLOR_PALETTES.map((pal) => {
+                          const activePal = selectedDecor.paletteId === pal.id;
+                          return (
+                            <button
+                              key={pal.id}
+                              type="button"
+                              onClick={() => {
+                                setDraftDecor((prev) =>
+                                  prev.map((d) => (d.id === selectedDecor.id ? { ...d, paletteId: pal.id } : d))
+                                );
+                              }}
+                              className={`px-2.5 py-1 rounded-lg border-2 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer ${
+                                activePal
+                                  ? 'bg-emerald-700 border-slate-950 text-white shadow'
+                                  : 'bg-white border-slate-300 text-slate-700 hover:border-emerald-500'
+                              }`}
+                            >
+                              <span
+                                className="w-3.5 h-3.5 rounded-full border border-slate-800 inline-block"
+                                style={{ backgroundColor: pal.accent }}
+                              />
+                              <span>{pal.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Architectural & Park Decorative Library */}
+              <div className="rounded-xl border-2 border-[#2C3E50] bg-white p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="font-extrabold text-sm text-[#2C3E50]">
+                      🏗️ Thư Viện Tòa Nhà &amp; Kiến Trúc Trang Trí ({DECORATIVE_BUILDING_LIBRARY.length} mẫu)
+                    </h4>
+                    <p className="text-[11px] text-slate-500">
+                      Bấm &ldquo;+ Thêm vào bản đồ&rdquo; để đặt công trình trang trí mới lên khu phố, sau đó kéo thả và đổi màu/tầng theo ý thích.
+                    </p>
+                  </div>
+                  <span className="text-[11px] font-bold text-teal-800 bg-teal-50 px-2.5 py-1 rounded-full border border-teal-200">
+                    Đang đặt trên map: {draftDecor.length} công trình
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {DECORATIVE_BUILDING_LIBRARY.map((tmpl) => (
+                    <div
+                      key={tmpl.id}
+                      className="rounded-xl border-2 border-slate-200 hover:border-emerald-500 bg-slate-50 p-2.5 flex items-center justify-between gap-2 transition"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-extrabold text-xs text-slate-900 flex items-center gap-1.5">
+                          <span className="text-base">{tmpl.icon}</span>
+                          <span className="truncate">{tmpl.name}</span>
+                        </div>
+                        <div className="text-[10.5px] text-slate-500 line-clamp-2 mt-0.5">
+                          {tmpl.desc}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleAddDecorativeFromLibrary(tmpl)}
+                        className="btn btn-sm btn-accent shrink-0 text-[11px]"
+                      >
+                        <PlusCircle className="w-3.5 h-3.5" />
+                        <span>Thêm</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           )}
@@ -3422,45 +3840,6 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
             </div>
           )}
 
-          {tab === 'logs' && (
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <h3 className="font-bold text-sm text-[#2C3E50]">
-                  📜 Nhật Ký Lịch Sử Hoạt Động (Tự động phát hiện bấm hoàn thành dồn dập &lt; 60s)
-                </h3>
-                {state.activityLogs.length === 0 ? (
-                  <p className="text-xs text-slate-500">Chưa có nhật ký hoạt động nào.</p>
-                ) : (
-                  state.activityLogs.slice(0, 60).map((log) => {
-                    const isRapid = rapidAlertIds.has(log.id);
-                    return (
-                      <div
-                        key={log.id}
-                        className={`rounded-lg border p-2.5 text-xs flex items-center justify-between gap-2 ${
-                          isRapid
-                            ? 'bg-rose-50 border-rose-400 text-rose-900'
-                            : 'bg-white border-slate-300 text-slate-700'
-                        }`}
-                      >
-                        <div>
-                          <strong>{log.memberName}</strong>: {log.detail}
-                          {isRapid && (
-                            <span className="ml-2 inline-flex items-center gap-1 font-bold text-rose-700">
-                              <AlertTriangle className="w-3.5 h-3.5" />
-                              Cảnh báo: Bấm hoàn thành liên tiếp quá nhanh (&lt; 60s)!
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-[11px] text-slate-500 shrink-0 tabular-nums">
-                          {new Date(log.ts).toLocaleString('vi-VN')}
-                        </span>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-          )}
         </div>
       </div>
     </div>

@@ -15,26 +15,31 @@ Webgame nhập vai (RPG) dành cho gia đình (Bố, Mẹ và các con) kết h�
   - Ngôi nhà gia đình có phòng sinh hoạt chung, bàn ăn đố vui Tiếng Anh, tivi YouTube, **Tủ sách Truyện Tranh Tiếng Anh** (lật trang, phóng to/thu nhỏ, thưởng sao + buff thú cưng khi đọc xong) và **phòng riêng** cho từng thành viên (khóa/mở cửa, trưng bày vật phẩm).
   - **Tự động co giãn số tầng & phòng ngủ**: Gia đình mới khởi tạo với **Bố & Mẹ** sẽ khóa 2 phòng ngủ tầng 3; có **1 bé** sẽ khóa 1 phòng còn lại; có **2 bé** mở đủ 3 tầng; có từ **3 bé trở lên** nhà tự động nâng thêm tầng trên.
   - **Minimap & Chỉ đường GPS** trên Điện thoại cá nhân.
-  - **Thời tiết thực tế ngoài đời**: Tự động cập nhật thời tiết khu vực (nắng, mây, mưa, dông, sương mù, tuyết) phản ánh lên bầu trời và hiệu ứng trong game.
+  - **2 Góc nhìn 3D (Isometric 45° ↔ Phối cảnh XCity)** & **Thời tiết thực tế ngoài đời**: Bầu trời chuyển sắc bình minh/ngày/hoàng hôn/đêm sao cùng đèn đường, đèn xe, cửa sổ tòa nhà phát sáng ban đêm; màn hình chính Điện thoại Smartphone hiển thị chi tiết thời tiết (tên địa điểm, nhiệt độ, cảm giác như, độ ẩm, tốc độ gió).
 - **Hệ thống Nhiệm vụ & Đổi quà thực tế**:
   - Phụ huynh giao việc nhà, bài tập học tập (hỗ trợ đính kèm đề bài & chấm điểm), hoặc **Nhiệm vụ Đồng đội**.
-  - **Trung tâm Giao dịch Xuyên Thế Giới**: Các bé đổi điểm sao (`⭐`) lấy tiền mặt/đặc quyền ngoài đời thực và gửi yêu cầu chờ Phụ Huynh duyệt.
-- **Trung Tâm Tiếng Anh (Chuẩn Bộ GD&ĐT Global Success Lớp 6–9)**:
-  - Ngân hàng **1.920 câu hỏi** đầy đủ **4 khối lớp (Lớp 6, 7, 8, 9) × 12 Unit × (20 Từ vựng + 20 Ngữ pháp)** có phát âm tự động.
-  - Mỗi lượt thi rút ngẫu nhiên **10 câu (5 Từ vựng + 5 Ngữ pháp)** thuộc Unit hiện tại của bé ở lớp đang chọn.
+  - **Trung tâm Giao dịch Xuyên Thế Giới**: Các con dùng điểm sao (`⭐`) lấy tiền mặt/đặc quyền ngoài đời thực và gửi yêu cầu chờ Phụ Huynh duyệt.
+- **Trung Tâm Tiếng Anh (Chuẩn Bộ GD&ĐT Global Success Lớp 4–9)**:
+  - Ngân hàng **2.880 câu hỏi** đầy đủ **6 khối lớp (Lớp 4, 5, 6, 7, 8, 9) × 12 Unit × (20 Từ vựng + 20 Ngữ pháp)** có phát âm tự động.
+  - Mỗi lượt thi rút ngẫu nhiên **10 câu (5 Từ vựng + 5 Ngữ pháp)** thuộc Unit hiện tại của thành viên ở lớp đang chọn.
   - **Thăng cấp Unit theo chuỗi**: Đạt **> 8 điểm (9 hoặc 10/10) liên tiếp 3 lần** tại một Unit sẽ tự động mở khóa lên **Unit kế tiếp**; nếu `<= 8` điểm chuỗi sẽ về `0`.
   - **Sở Thú Ảo** & **Phòng Thí Nghiệm Sáng Tạo (Pro Lab v2)**: Mở khóa động vật phát âm Tiếng Anh và sáng tạo vật phẩm độc bản trưng bày trong phòng riêng.
 - **Thú Cưng Đồng Hành & Cơ chế Độ No / Buff Sao**:
   - **10 loài × 5 giai đoạn tiến hóa**: Đổi trứng, ấp nở ngẫu nhiên giới tính (`♂️/♀️`) & 5 biến thể màu hiếm, đặt tên, đeo **Phụ kiện** và dẫn đi dạo ngoài khu phố (thú cưng tự xoay hướng theo hướng di chuyển của chủ).
   - **Cơ chế Độ No & Thưởng**: Khi dắt thú cưng đi cùng ngoài bản đồ, Độ No giảm nhẹ theo từng loài. Chỉ khi **đang dắt đi cùng** và **Độ No > 0%**, thú cưng mới kích hoạt **buff tăng tốc độ di chuyển** và **cộng thêm sao thưởng** (khi làm việc nhà, chấm bài tập, hoàn thành nhiệm vụ đồng đội, đọc xong truyện tranh). Nếu Độ No về `0%`, thú cưng hiện cảnh báo **❗ ĐÓI!** và tạm tắt toàn bộ buff cho tới khi được cho ăn.
 - **Giải trí & Xã hội gia đình**:
-  - **Sân Bóng Đá (Miễn phí 0⭐)** (vs AI, 1v1 Online, Khán giả), **Khu Arcade Online**, **Siêu Thị**, **Fashion Boutique**, **Salon Tóc**, **Chợ Trời gia đình**, và **Điện thoại Smartphone**.
+  - **Sân Bóng Đá (Miễn phí 0⭐)** (vs AI, 1v1 Online, Khán giả), **Khu Arcade Online**, **Nhà Thờ Tin Lành (Đố Kinh Thánh 200 câu NIV & 1925)**, **Siêu Thị**, **Fashion Boutique**, **Salon Tóc**, **Chợ Trời gia đình**, và **Điện thoại Smartphone**.
 - **Bảng Điều Khiển Phụ Huynh, Công Cụ Admin & Mini Window**:
   - Mở bảng Phụ Huynh bằng nút **📊 Phụ Huynh** (Passcode mặc định: **`1234`**).
-  - **Quản lý Tên gia đình, 2 Mật khẩu & Thành viên**: Hiển thị rõ cả *Mật khẩu vào Khu Phố* và *Passcode Phụ Huynh*, thêm/bớt/sửa tên & tuổi thành viên, kéo thả vị trí công trình và chọn **4 kiểu kiến trúc công trình**, chọn 5 chủ đề Nhạc nền, xem tiến độ Lớp/Unit Tiếng Anh của từng bé, quản lý **Ngân Hàng Tiếng Anh dùng chung (Xuất/Nhập CSV UTF-8 BOM)**, xem Sổ tay thú cưng và Xuất File ZIP GitHub. *(Riêng tab tùy chỉnh "Hoạt động & điểm" chỉ hiển thị cho Phụ Huynh khu phố `B2KS` để bảo đảm công bằng giữa các khu phố).*
-  - **🛠️ Công cụ Admin (Dành riêng cho Nhân vật Bố của khu phố B2KS trong thanh công cụ mở rộng `>`)**:
-    - **Quản lý các khu phố**: Xem danh sách toàn bộ khu phố, tạo khu phố mới (mặc định có Bố & Mẹ), xóa khu phố (trừ `B2KS`), và reset cả 2 mật khẩu của bất kỳ khu phố nào về mặc định (`1111` / `1234`).
-    - **Điều chỉnh điểm Phụ huynh**: Xem và điều chỉnh **điểm sao hiện có** cũng như **điểm nhận hằng ngày** của Bố/Mẹ ở tất cả các khu phố.
+  - **Menu Gia Đình & Nhật Ký**: Quản lý Tên gia đình, 2 Mật khẩu (*Mật khẩu vào Khu Phố* và *Passcode Phụ Huynh*), thêm/bớt/sửa tên & tuổi thành viên, chọn 5 chủ đề Nhạc nền, xem Nhật Ký Gia Đình.
+  - **Menu Bản Đồ riêng biệt**: Kéo thả vị trí các công trình, chọn **4 kiểu kiến trúc công trình**, **thêm/xóa/tùy biến tòa nhà & kiến trúc trang trí** từ thư viện 11 mẫu kiến trúc (Chung cư, Quán Cà phê, Tiệm Hoa, Tháp Đồng Hồ, Chòi Nghỉ, Khu Cầu Tuột, Hồ Sen...), đồng thời cho phép **ẩn / thêm lại các tòa nhà chức năng** khỏi bản đồ mà vẫn giữ nguyên 100% dữ liệu của mọi thành viên.
+  - **2 Bảng Quảng Cáo LED Khu Phố**: Bố mẹ tùy chỉnh nội dung chạy chữ độc lập cho Bảng 1 & Bảng 2, cỡ chữ, màu chữ, màu nền, viền Neon và tốc độ chạy.
+  - **Quản lý Ngân Hàng**: Xem tiến độ Lớp/Unit Tiếng Anh (Lớp 4–9) của các con, quản lý **Ngân Hàng Tiếng Anh (2.880 câu)**, **Speaking** & **Đố Kinh Thánh** (Xuất/Nhập CSV UTF-8 BOM). *(Riêng tab tùy chỉnh "Hoạt động & điểm" chỉ hiển thị cho Phụ Huynh khu phố gốc để bảo đảm công bằng giữa các khu phố).*
+  - **🛠️ Công cụ Admin (Dành riêng cho Quản trị viên trong thanh công cụ mở rộng `>`)**:
+    - **Quản lý các khu phố**: Xem danh sách toàn bộ khu phố, tạo khu phố mới (mặc định có Bố & Mẹ), xóa khu phố gốc bị cấm, và reset cả 2 mật khẩu của bất kỳ khu phố nào về mặc định (`1111` / `1234`).
+    - **Điều chỉnh điểm Phụ huynh**: Xem và điều chỉnh **điểm sao hiện có**, **điểm tối đa** cũng như **điểm nhận hằng ngày** của Bố/Mẹ ở tất cả các khu phố.
+    - **📢 Thông báo Admin toàn hệ thống**: Bật/tắt & soạn nội dung thông báo chung gửi tới mọi khu phố; khi bật, nút **📢 THÔNG BÁO** (kèm badge **!!** nếu chưa xem) tự hiển thị ở thanh trên cùng màn hình của tất cả người chơi.
+    - **Thư viện 2D/3D, Sổ Tay Thú Cưng & Xuất File ZIP GitHub**.
   - **🪟 Thu nhỏ (Mini Window Always-On-Top)**: Cửa sổ siêu gọn hiển thị trạng thái **🟢 Online / ⚫ Offline** và lọc riêng hoạt động của các con.
 
 ---
@@ -43,20 +48,20 @@ Webgame nhập vai (RPG) dành cho gia đình (Bố, Mẹ và các con) kết h�
 
 | Hạng mục | Giá trị mặc định | Nơi thay đổi |
 | :--- | :--- | :--- |
-| **Tên gia đình chính** | `B2KS` | **📊 Phụ Huynh → Gia Đình & Bản Đồ** |
-| **Mật khẩu vào khu phố** *(Dùng chung cả nhà)* | `1111` | **📊 Phụ Huynh → Gia Đình & Bản Đồ** (hoặc Admin reset) |
-| **Passcode Phụ Huynh** *(Khóa bảng Phụ Huynh & đổi người)* | `1234` | **📊 Phụ Huynh → Gia Đình & Bản Đồ** hoặc **🔗 Gia đình & PIN** |
+| **Tên gia đình chính** | `B2KS` | **📊 Phụ Huynh → Gia Đình & Nhật Ký** |
+| **Mật khẩu vào khu phố** *(Dùng chung cả nhà)* | `1111` | **📊 Phụ Huynh → Gia Đình & Nhật Ký** (hoặc Admin reset) |
+| **Passcode Phụ Huynh** *(Khóa bảng Phụ Huynh & đổi người)* | `1234` | **📊 Phụ Huynh → Gia Đình & Nhật Ký** hoặc **🔗 Gia đình & PIN** |
 
-> Lưu ý: Hệ thống không cho phép đặt *Mật khẩu vào khu phố* trùng với *Passcode Phụ Huynh* để bảo đảm trẻ em không dùng mật khẩu vào game để mở quyền Phụ Huynh.
+> Lưu ý: Hệ thống không cho phép đặt *Mật khẩu vào khu phố* trùng với *Passcode Phụ Huynh* để bảo đảm các con không dùng mật khẩu vào game để mở quyền Phụ Huynh.
 
 ---
 
 ## 3. Hướng dẫn tạo & chia sẻ cho gia đình khác
 
-Game tách biệt dữ liệu từng khu phố (không giao lưu giữa các khu phố với nhau, ngoại trừ **Ngân hàng câu hỏi Tiếng Anh** dùng chung), giúp mỗi gia đình chơi độc lập và an toàn.
+Game tách biệt dữ liệu từng khu phố (không giao lưu giữa các khu phố với nhau, ngoại trừ **Ngân hàng câu hỏi Tiếng Anh** và **Thông báo Admin** dùng chung), giúp mỗi gia đình chơi độc lập và an toàn.
 
 ### Cách 1: Cấp khu phố mới trực tiếp qua Công cụ Admin *(Khuyên dùng)*
-1. Đăng nhập vào khu phố **`B2KS`** bằng nhân vật **Bố** (`Dad`).
+1. Đăng nhập vào khu phố quản trị bằng nhân vật **Bố**.
 2. Mở rộng thanh công cụ bằng nút **`>`** → chọn **🛠️ Admin**.
 3. Tại tab **Quản lý các khu phố**, nhập tên khu phố mới (ví dụ: `MinhAn`, `GiaDinhTiti`) rồi bấm **Tạo khu phố**.
 4. Gửi link web đang chạy + **Tên khu phố mới** + mật khẩu vào game mặc định (**`1111`**) cho gia đình đó.
@@ -65,7 +70,7 @@ Game tách biệt dữ liệu từng khu phố (không giao lưu giữa các khu
    - Đổi lại Mật khẩu vào game, Passcode Phụ Huynh và sắp xếp bản đồ khu phố riêng.
 
 ### Cách 2: Chia sẻ trọn bộ File ZIP để tự host riêng *(Riêng tư 100%)*
-1. Vào **📊 Phụ Huynh → Nhật Ký & Xuất ZIP → Tải File ZIP GitHub** để tải `b2ks-daily-routines-github.zip`.
+1. Vào **🛠️ Admin → Xuất ZIP → Tải File ZIP GitHub** để tải `b2ks-daily-routines-github.zip`.
 2. Gia đình kia đẩy mã nguồn trong ZIP lên GitHub repository riêng của họ và bật GitHub Pages.
 3. Tạo một dự án **Firebase Realtime Database** miễn phí riêng (xem Mục 5 bên dưới) rồi cấu hình link Firebase riêng cho các máy trong nhà.
 
@@ -102,10 +107,11 @@ Game tách biệt dữ liệu từng khu phố (không giao lưu giữa các khu
    - **Đổi mặc định trong mã nguồn (nếu tự host cho gia đình riêng):** Mở `src/game/constants.ts`, sửa giá trị `DEFAULT_FIREBASE_URL` thành Database URL của gia đình bạn rồi build lại.
 
 ### Các nhánh dữ liệu tự động trên Firebase
-- Gia đình `B2KS`: `/b2ks_family_rpg_v16/`
+- Gia đình gốc: `/b2ks_family_rpg_v16/`
 - Gia đình tên khác (ví dụ `MinhAn`): `/b2ks_family_ns_minhan/` *(dữ liệu tách riêng từng gia đình)*
 - Danh bạ khu phố Admin: `/b2ks_family_directory/`
-- Ngân hàng Tiếng Anh dùng chung (Global Success Lớp 6–9): `/b2ks_shared_english_bank.json` & `/b2ks_shared_english_bank_meta.json`
+- Thông báo Admin toàn hệ thống: `/b2ks_global_admin_announcement.json`
+- Ngân hàng Tiếng Anh dùng chung (Global Success Lớp 4–9): `/b2ks_shared_english_bank.json` & `/b2ks_shared_english_bank_meta.json`
 - Các nút trong từng khu phố: `shared.json`, `auth_meta.json`, `member_data/`, `live_pos/`, `cross_world_requests.json`, `flea_market.json`, `activity_logs.json`, `arcade_room.json`, `soccer_room.json`.
 
 ---

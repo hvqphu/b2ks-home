@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { HelpCircle, X } from 'lucide-react';
+import { HelpCircle, Megaphone, X } from 'lucide-react';
 import { ActiveReactModal, B2KSBridge } from './types/b2ks';
 import { CrossWorldModal } from './components/CrossWorldModal';
 import { FleaMarketModal } from './components/FleaMarketModal';
@@ -91,6 +91,12 @@ export default function App() {
     };
   }, [showGuideHint, updateGuideAnchor]);
 
+  useEffect(() => {
+    if (unlocked && activeModal === 'admin_announcement') {
+      bridge?.markAdminAnnouncementSeen?.();
+    }
+  }, [unlocked, activeModal, bridge]);
+
   const handleUnlocked = () => {
     setUnlocked(true);
     setShowGuideHint(true);
@@ -176,6 +182,55 @@ export default function App() {
       {bridge && unlocked && activeModal === 'church_bible' && (
         <ChurchBibleModal bridge={bridge} onClose={close} />
       )}
+      {bridge && unlocked && activeModal === 'admin_announcement' && (() => {
+        const ann = bridge.getAdminAnnouncement?.();
+        const closeAnn = () => {
+          bridge.markAdminAnnouncementSeen?.();
+          bridge.playClick();
+          close();
+        };
+        return (
+          <div className="fixed inset-0 z-[270] flex items-center justify-center bg-black/75 p-4">
+            <div className="w-full max-w-lg rounded-2xl border-[3px] border-[#2C3E50] bg-white text-[#2C3E50] shadow-2xl overflow-hidden">
+              <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-[#EA580C] to-[#DC2626] text-white border-b-[3px] border-[#2C3E50]">
+                <div className="flex items-center gap-2">
+                  <Megaphone className="w-5 h-5" />
+                  <h2 className="text-base font-extrabold">
+                    {ann?.title || 'Thông Báo Từ Quản Trị Viên'}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={closeAnn}
+                  className="p-1.5 rounded-lg bg-white text-[#2C3E50] hover:bg-slate-100 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-4 space-y-3 bg-[#FFFBF7]">
+                <div className="rounded-xl border-2 border-orange-200 bg-white p-3.5 text-sm leading-relaxed text-slate-800 whitespace-pre-line">
+                  {ann?.content || 'Hiện chưa có nội dung thông báo mới.'}
+                </div>
+                {ann && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                    <span>Người gửi: <b>{ann.updatedBy || 'Quản trị viên'}</b></span>
+                    {ann.updatedAt ? (
+                      <span>Cập nhật: {new Date(ann.updatedAt).toLocaleString('vi-VN')}</span>
+                    ) : null}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={closeAnn}
+                  className="btn btn-primary w-full justify-center"
+                >
+                  Đã hiểu · Đóng thông báo
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </>
   );
 }

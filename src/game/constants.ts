@@ -7,6 +7,10 @@ import {
   BillboardSettings,
   BuildingShape,
   CrossWorldItem,
+  DecorativeBuildingItem,
+  DecorativeBuildingPalette,
+  DecorativeBuildingTemplate,
+  DecorativeBuildingVariant,
   EnglishQuestion,
   NavDestination,
   PetAccessoryDef,
@@ -14,8 +18,8 @@ import {
 } from '../types/b2ks';
 import { GLOBAL_SUCCESS_ENGLISH_BANK } from './englishCurriculum';
 
-export const APP_VERSION = 'v2.6.0';
-export const APP_UPDATED_AT = '27/11/2026 — 07:30';
+export const APP_VERSION = 'v2.7.0';
+export const APP_UPDATED_AT = '29/11/2026 — 08:00';
 export const MAX_PARENT_POINTS = 500;
 export const DAILY_PARENT_ALLOWANCE = 150;
 export const DEFAULT_BILLBOARD_TEXT = 'Hãy đến Trung Tâm Tiếng Anh để làm bài và đổi điểm ngay nào!';
@@ -214,7 +218,7 @@ export const DEFAULT_ACTIVITY_CONFIGS: Record<ActivityConfigId, ActivityConfigIt
   },
   english_quiz_per_correct: {
     id: 'english_quiz_per_correct',
-    label: '🎓 Đố Vui Tiếng Anh Lớp 6 (Mỗi câu đúng)',
+    label: '🎓 Đố Vui Tiếng Anh (Lớp 4–9)',
     desc: 'Điểm thưởng cho từng câu trả lời đúng tại Trung Tâm Tiếng Anh',
     reward: 2,
     enabled: true,
@@ -697,12 +701,177 @@ export function formatFamilyBrand(text: string, familyName?: string | null): str
   return String(text || '').replace(/B2KS/g, brand);
 }
 
-export function resolveNeighborhoodLocations(state?: Pick<B2KSState, 'house' | 'buildingLayouts' | 'familyName'> | null): NavDestination[] {
+export const DECORATIVE_COLOR_PALETTES: DecorativeBuildingPalette[] = [
+  { id: 'sky', label: 'Xanh Dương Hiện Đại', wall: '#F8FAFC', accent: '#0EA5E9', roof: '#334155' },
+  { id: 'sunset', label: 'Cam Ấm Năng Động', wall: '#FFF7ED', accent: '#F97316', roof: '#9A3412' },
+  { id: 'indigo', label: 'Tím Indigo Thanh Lịch', wall: '#F1F5F9', accent: '#6366F1', roof: '#312E81' },
+  { id: 'emerald', label: 'Ngọc Lục Bảo Tự Nhiên', wall: '#ECFDF5', accent: '#10B981', roof: '#065F46' },
+  { id: 'amber', label: 'Vàng Mật Ong Rực Rỡ', wall: '#FEFCE8', accent: '#EAB308', roof: '#854D0E' },
+  { id: 'rose', label: 'Hồng Pastel Ngọt Ngào', wall: '#FDF2F8', accent: '#EC4899', roof: '#831843' },
+  { id: 'stone', label: 'Đá Cẩm Thạch Cổ Điển', wall: '#F5F5F4', accent: '#78716C', roof: '#44403C' }
+];
+
+export const DECORATIVE_BUILDING_LIBRARY: DecorativeBuildingTemplate[] = [
+  {
+    id: 'apt_tall',
+    name: 'Chung Cư Hiện Đại',
+    icon: '🏢',
+    desc: 'Tòa nhà nhiều tầng có bồn nước, ban công & ánh đèn cửa sổ ấm áp',
+    defaultFloors: 4,
+    defaultPaletteId: 'sky'
+  },
+  {
+    id: 'cafe',
+    name: 'Quán Cà Phê Phố',
+    icon: '☕',
+    desc: 'Quán cafe mái hiên sọc màu kèm bàn ghế ngoài trời & biểu tượng ly tách',
+    defaultFloors: 2,
+    defaultPaletteId: 'sunset'
+  },
+  {
+    id: 'studio_glass',
+    name: 'Tháp Kính Studio',
+    icon: '🏙️',
+    desc: 'Tòa tháp mặt kính toàn phần phát sáng lung linh vào ban đêm',
+    defaultFloors: 4,
+    defaultPaletteId: 'indigo'
+  },
+  {
+    id: 'bakery_shop',
+    name: 'Tiệm Bánh Ngọt',
+    icon: '🥐',
+    desc: 'Ngôi nhà mái nhọn có ống khói ấm cúng phong cách châu Âu',
+    defaultFloors: 2,
+    defaultPaletteId: 'amber'
+  },
+  {
+    id: 'market_corner',
+    name: 'Tiệm Tạp Hóa Góc Phố',
+    icon: '🏬',
+    desc: 'Cửa hàng 2 tầng rực rỡ giúp các ngã tư thêm nhộn nhịp',
+    defaultFloors: 2,
+    defaultPaletteId: 'emerald'
+  },
+  {
+    id: 'cottage',
+    name: 'Nhà Vườn Ấm Cúng',
+    icon: '🏘️',
+    desc: 'Ngôi nhà nhỏ xinh có mái ngói dốc và hiên đón nắng dịu mắt',
+    defaultFloors: 1,
+    defaultPaletteId: 'rose'
+  },
+  {
+    id: 'flower_shop',
+    name: 'Nhà Kính Tiệm Hoa',
+    icon: '💐',
+    desc: 'Tiệm hoa ngập tràn chậu hoa rực rỡ trước hiên và mái kính xanh',
+    defaultFloors: 1,
+    defaultPaletteId: 'emerald'
+  },
+  {
+    id: 'clock_tower',
+    name: 'Tháp Đồng Hồ Quảng Trường',
+    icon: '🕰️',
+    desc: 'Tháp đồng hồ 4 mặt phát sáng biểu tượng trung tâm khu phố',
+    defaultFloors: 4,
+    defaultPaletteId: 'stone'
+  },
+  {
+    id: 'gazebo',
+    name: 'Chòi Nghỉ Công Viên',
+    icon: '⛩️',
+    desc: 'Kiến trúc chòi lục giác mái vòm thoáng đãng kèm đèn lồng treo',
+    defaultFloors: 1,
+    defaultPaletteId: 'sunset'
+  },
+  {
+    id: 'playground',
+    name: 'Khu Vui Chơi Cầu Tuột',
+    icon: '🛝',
+    desc: 'Tổ hợp cầu tuột, xích đu và thảm cỏ sắc màu cho các bạn nhỏ',
+    defaultFloors: 1,
+    defaultPaletteId: 'amber'
+  },
+  {
+    id: 'lotus_pond',
+    name: 'Hồ Sen & Cầu Gỗ',
+    icon: '🪷',
+    desc: 'Hồ nước trong xanh có lá sen, hoa hồng và cầu gỗ bắc ngang',
+    defaultFloors: 1,
+    defaultPaletteId: 'emerald'
+  }
+];
+
+export const DEFAULT_DECORATIVE_BUILDINGS: DecorativeBuildingItem[] = [
+  { id: 'dec_e1', name: 'Chung Cư Đông 1', icon: '🏢', variant: 'apt_tall', paletteId: 'sky', x: 2820, y: 345, rotY: 0, floors: 4 },
+  { id: 'dec_e2', name: 'Quán Cà Phê Phố', icon: '☕', variant: 'cafe', paletteId: 'sunset', x: 3045, y: 345, rotY: 0, floors: 2 },
+  { id: 'dec_e3', name: 'Tháp Kính Studio', icon: '🏙️', variant: 'studio_glass', paletteId: 'indigo', x: 2820, y: 730, rotY: Math.PI, floors: 5 },
+  { id: 'dec_e4', name: 'Tiệm Bánh Ngọt', icon: '🥐', variant: 'bakery_shop', paletteId: 'amber', x: 3045, y: 730, rotY: Math.PI, floors: 2 },
+  { id: 'dec_e5', name: 'Nhà Kính Tiệm Hoa', icon: '💐', variant: 'flower_shop', paletteId: 'emerald', x: 2820, y: 905, rotY: 0, floors: 1 },
+  { id: 'dec_e6', name: 'Chung Cư Đông 2', icon: '🏢', variant: 'apt_tall', paletteId: 'rose', x: 3045, y: 905, rotY: 0, floors: 4 },
+  { id: 'dec_e7', name: 'Chòi Nghỉ Công Viên', icon: '⛩️', variant: 'gazebo', paletteId: 'sunset', x: 2820, y: 1295, rotY: Math.PI, floors: 1 },
+  { id: 'dec_e8', name: 'Tháp Đồng Hồ', icon: '🕰️', variant: 'clock_tower', paletteId: 'stone', x: 3045, y: 1295, rotY: Math.PI, floors: 4 },
+  { id: 'dec_e9', name: 'Hồ Sen Cảnh Quan', icon: '🪷', variant: 'lotus_pond', paletteId: 'emerald', x: 2820, y: 1510, rotY: 0, floors: 1 },
+  { id: 'dec_e10', name: 'Khu Cầu Tuột', icon: '🛝', variant: 'playground', paletteId: 'amber', x: 3045, y: 1510, rotY: 0, floors: 1 },
+  { id: 'dec_s1', name: 'Nhà Vườn Nam 1', icon: '🏘️', variant: 'cottage', paletteId: 'rose', x: 215, y: 1915, rotY: Math.PI, floors: 1 },
+  { id: 'dec_s2', name: 'Tiệm Tạp Hóa', icon: '🏬', variant: 'market_corner', paletteId: 'emerald', x: 475, y: 1915, rotY: Math.PI, floors: 2 },
+  { id: 'dec_s3', name: 'Chung Cư Nam', icon: '🏢', variant: 'apt_tall', paletteId: 'sky', x: 735, y: 1915, rotY: Math.PI, floors: 5 },
+  { id: 'dec_s4', name: 'Quán Cà Phê Nam', icon: '☕', variant: 'cafe', paletteId: 'sunset', x: 995, y: 1915, rotY: Math.PI, floors: 2 },
+  { id: 'dec_s5', name: 'Tháp Kính Nam', icon: '🏙️', variant: 'studio_glass', paletteId: 'indigo', x: 1485, y: 1915, rotY: Math.PI, floors: 4 },
+  { id: 'dec_s6', name: 'Tiệm Bánh Nam', icon: '🥐', variant: 'bakery_shop', paletteId: 'amber', x: 1745, y: 1915, rotY: Math.PI, floors: 2 },
+  { id: 'dec_s7', name: 'Nhà Kính Hoa Nam', icon: '💐', variant: 'flower_shop', paletteId: 'rose', x: 2005, y: 1915, rotY: Math.PI, floors: 1 },
+  { id: 'dec_s8', name: 'Chung Cư Đông Nam', icon: '🏢', variant: 'apt_tall', paletteId: 'emerald', x: 2820, y: 1915, rotY: Math.PI, floors: 4 }
+];
+
+const VALID_DECOR_VARIANTS = new Set<DecorativeBuildingVariant>([
+  'apt_tall', 'cafe', 'studio_glass', 'bakery_shop', 'market_corner',
+  'cottage', 'flower_shop', 'clock_tower', 'gazebo', 'playground', 'lotus_pond'
+]);
+
+export function normalizeDecorativeBuildings(raw?: unknown): DecorativeBuildingItem[] {
+  if (!Array.isArray(raw)) return DEFAULT_DECORATIVE_BUILDINGS.map((d) => ({ ...d }));
+  const paletteIds = new Set(DECORATIVE_COLOR_PALETTES.map((p) => p.id));
+  const out: DecorativeBuildingItem[] = [];
+  raw.forEach((item, idx) => {
+    if (!item || typeof item !== 'object') return;
+    const obj = item as Partial<DecorativeBuildingItem>;
+    const variant: DecorativeBuildingVariant = VALID_DECOR_VARIANTS.has(obj.variant as DecorativeBuildingVariant)
+      ? (obj.variant as DecorativeBuildingVariant)
+      : 'apt_tall';
+    const tmpl = DECORATIVE_BUILDING_LIBRARY.find((t) => t.id === variant) || DECORATIVE_BUILDING_LIBRARY[0];
+    const paletteId = obj.paletteId && paletteIds.has(obj.paletteId) ? obj.paletteId : tmpl.defaultPaletteId;
+    const rawX = Number(obj.x);
+    const rawY = Number(obj.y);
+    const x = Number.isFinite(rawX) ? Math.max(110, Math.min(STREET_WORLD.width - 110, Math.round(rawX))) : 2820;
+    const y = Number.isFinite(rawY) ? Math.max(290, Math.min(STREET_WORLD.height - 90, Math.round(rawY))) : 1915;
+    const rawFloors = Number(obj.floors);
+    const floors = Number.isFinite(rawFloors) ? Math.max(1, Math.min(6, Math.round(rawFloors))) : tmpl.defaultFloors;
+    const rawRot = Number(obj.rotY);
+    const rotY = Number.isFinite(rawRot) ? rawRot : 0;
+    out.push({
+      id: String(obj.id || `dec_${idx}_${Date.now()}`).slice(0, 64),
+      name: String(obj.name || tmpl.name).trim().slice(0, 48) || tmpl.name,
+      icon: String(obj.icon || tmpl.icon).slice(0, 8) || tmpl.icon,
+      variant,
+      paletteId,
+      x,
+      y,
+      rotY,
+      floors
+    });
+  });
+  return out;
+}
+
+export function resolveNeighborhoodLocations(
+  state?: Pick<B2KSState, 'house' | 'buildingLayouts' | 'familyName'> | null,
+  includeHidden = false
+): NavDestination[] {
   const brand = (state?.familyName || 'B2KS').trim() || 'B2KS';
   const activePlot = PLOTS[state?.house?.plotIndex ?? 1] || PLOTS[1];
   const overrides = state?.buildingLayouts || {};
 
-  return NEIGHBORHOOD_LOCATIONS.map((loc) => {
+  const mapped = NEIGHBORHOOD_LOCATIONS.map((loc) => {
     const ov = overrides[loc.id];
     const baseX = loc.id === 'house' ? activePlot.x : loc.x;
     const baseY = loc.id === 'house' ? activePlot.y + 85 : loc.y;
@@ -711,9 +880,12 @@ export function resolveNeighborhoodLocations(state?: Pick<B2KSState, 'house' | '
       name: formatFamilyBrand(loc.name, brand),
       x: ov && typeof ov.x === 'number' ? Math.max(120, Math.min(STREET_WORLD.width - 120, Math.round(ov.x))) : baseX,
       y: ov && typeof ov.y === 'number' ? Math.max(300, Math.min(STREET_WORLD.height - 90, Math.round(ov.y))) : baseY,
-      shape: ov?.shape || 'classic'
+      shape: ov?.shape || 'classic',
+      hidden: Boolean(ov?.hidden)
     };
   });
+
+  return includeHidden ? mapped : mapped.filter((loc) => !loc.hidden);
 }
 
 export function getFamilyFirebaseRoot(familyName?: string | null): string {

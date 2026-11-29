@@ -5,6 +5,7 @@ import {
   ActivityConfigItem,
   ActivityLogEntry,
   ActiveReactModal,
+  AdminAnnouncementConfig,
   AdminNeighborhoodRecord,
   B2KSBridge,
   B2KSState,
@@ -15,6 +16,7 @@ import {
   BuildingLayoutOverride,
   CrossWorldRequest,
   CustomLabItem,
+  DecorativeBuildingItem,
   EnglishGradeProgress,
   EnglishQuestion,
   FleaMarketListing,
@@ -46,6 +48,7 @@ import {
   DEFAULT_BILLBOARD_SETTINGS,
   DEFAULT_BILLBOARD_TEXT,
   DEFAULT_CROSS_WORLD_ITEMS,
+  DEFAULT_DECORATIVE_BUILDINGS,
   DEFAULT_ENGLISH_BANK,
   DEFAULT_FIREBASE_URL,
   DEFAULT_MEMBER_AGES,
@@ -74,6 +77,7 @@ import {
   formatFamilyBrand,
   getFamilyFirebaseRoot,
   normalizeBillboardSettings,
+  normalizeDecorativeBuildings,
   normalizeFamilySlug,
   resolveNeighborhoodLocations
 } from './constants';
@@ -793,6 +797,8 @@ export function initB2KSGameEngine() {
   const SHARED_ENGLISH_STORAGE_KEY = 'b2ks_shared_english_bank_v2';
   const SHARED_SPEAKING_STORAGE_KEY = 'b2ks_shared_speaking_bank_v1';
   const SHARED_BIBLE_STORAGE_KEY = 'b2ks_shared_bible_bank_v1';
+  const ADMIN_ANN_STORAGE_KEY = 'b2ks_global_admin_announcement_v1';
+  const SEEN_ADMIN_ANN_TS_KEY = 'b2ks_seen_admin_ann_ts';
 
   let globalEnglishBank: EnglishQuestion[] = DEFAULT_ENGLISH_BANK.map((q) => ({ ...q }));
   let sharedEnglishBankUpdatedAt = 0;
@@ -805,6 +811,97 @@ export function initB2KSGameEngine() {
   let globalBibleBank: BibleQuestion[] = DEFAULT_BIBLE_BANK.map((q) => ({ ...q }));
   let sharedBibleBankUpdatedAt = 0;
   let lastSharedBibleMetaCheckAt = 0;
+
+  let globalAdminAnnouncement: AdminAnnouncementConfig = {
+    enabled: false,
+    title: 'Thông báo từ Quản trị viên',
+    content: '',
+    updatedAt: 0,
+    updatedBy: 'Admin'
+  };
+  let lastGlobalAdminAnnCheckAt = 0;
+
+  function normalizeAdminAnnouncement(raw: unknown): AdminAnnouncementConfig {
+    const obj = raw && typeof raw === 'object' ? (raw as Partial<AdminAnnouncementConfig>) : {};
+    return {
+      enabled: Boolean(obj.enabled),
+      title: String(obj.title || 'Thông báo từ Quản trị viên').trim().slice(0, 80) || 'Thông báo từ Quản trị viên',
+      content: String(obj.content || '').trim().slice(0, 1200),
+      updatedAt: Number(obj.updatedAt) || 0,
+      updatedBy: String(obj.updatedBy || 'Admin').trim().slice(0, 32) || 'Admin'
+    };
+  }
+
+  function loadLocalAdminAnnouncement() {
+    try {
+      const raw = localStorage.getItem(ADMIN_ANN_STORAGE_KEY);
+      if (raw) {
+        globalAdminAnnouncement = normalizeAdminAnnouncement(JSON.parse(raw));
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  function saveLocalAdminAnnouncement(ann: AdminAnnouncementConfig) {
+    globalAdminAnnouncement = normalizeAdminAnnouncement(ann);
+    try {
+      localStorage.setItem(ADMIN_ANN_STORAGE_KEY, JSON.stringify(globalAdminAnnouncement));
+    } catch {
+      // ignore
+    }
+  }
+
+  function getSeenAdminAnnouncementTs(): number {
+    try {
+      return Number(localStorage.getItem(SEEN_ADMIN_ANN_TS_KEY) || '0') || 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  function hasUnreadAdminAnnouncement(): boolean {
+    if (!globalAdminAnnouncement.enabled || !globalAdminAnnouncement.content.trim()) return false;
+    return globalAdminAnnouncement.updatedAt > getSeenAdminAnnouncementTs();
+  }
+
+  function markAdminAnnouncementSeen() {
+    const seenTs = Math.max(Date.now(), globalAdminAnnouncement.updatedAt || 0);
+    try {
+      localStorage.setItem(SEEN_ADMIN_ANN_TS_KEY, String(seenTs));
+    } catch {
+      // ignore
+    }
+    lastHudSignature = '';
+    updateHUD();
+    notifySubscribers();
+  }
+
+  function fetchGlobalAdminAnnouncement(force = false) {
+    if (!deviceConfig.firebaseUrl) return;
+    const now = Date.now();
+    if (!force && now - lastGlobalAdminAnnCheckAt < 8000) return;
+    lastGlobalAdminAnnCheckAt = now;
+    fetch(`${deviceConfig.firebaseUrl}/b2ks_global_admin_announcement.json`, { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((remote) => {
+        if (!remote || typeof remote !== 'object') return;
+        const parsed = normalizeAdminAnnouncement(remote);
+        if (
+          parsed.updatedAt >= globalAdminAnnouncement.updatedAt &&
+          (parsed.updatedAt !== globalAdminAnnouncement.updatedAt ||
+            parsed.enabled !== globalAdminAnnouncement.enabled ||
+            parsed.title !== globalAdminAnnouncement.title ||
+            parsed.content !== globalAdminAnnouncement.content)
+        ) {
+          saveLocalAdminAnnouncement(parsed);
+          lastHudSignature = '';
+          updateHUD();
+          notifySubscribers();
+        }
+      })
+      .catch(() => {});
+  }
 
   function loadSharedBibleBank() {
     try {
@@ -966,7 +1063,7 @@ export function initB2KSGameEngine() {
       const opts = Array.isArray(item.opts) ? item.opts.map((o: any) => String(o ?? '').trim()) : [];
       if (!qText || opts.length < 4 || opts.slice(0, 4).some((o: string) => !o)) return;
       const rawGrade = Number(item.grade);
-      const grade = ([6, 7, 8, 9].includes(rawGrade) ? rawGrade : 6) as 6 | 7 | 8 | 9;
+      const grade = ([4, 5, 6, 7, 8, 9].includes(rawGrade) ? rawGrade : 6) as 4 | 5 | 6 | 7 | 8 | 9;
       const unit = Math.max(1, Math.min(12, Math.round(Number(item.unit) || 1)));
       const cat: 'grammar' | 'vocab' = item.cat === 'grammar' ? 'grammar' : 'vocab';
       const ans = Math.max(0, Math.min(3, Math.round(Number(item.ans) || 0)));
@@ -1007,7 +1104,7 @@ export function initB2KSGameEngine() {
         }
       }
     } catch {
-      // fallback to built-in 1,920-question bank
+      // fallback to built-in 2,880-question bank
     }
     globalEnglishBank = DEFAULT_ENGLISH_BANK.map((q) => ({ ...q }));
     sharedEnglishBankUpdatedAt = 0;
@@ -1081,6 +1178,8 @@ export function initB2KSGameEngine() {
 
   function defaultEnglishProgressMap(): Record<number, EnglishGradeProgress> {
     return {
+      4: { unit: 1, highScoreStreak: 0 },
+      5: { unit: 1, highScoreStreak: 0 },
       6: { unit: 1, highScoreStreak: 0 },
       7: { unit: 1, highScoreStreak: 0 },
       8: { unit: 1, highScoreStreak: 0 },
@@ -1184,6 +1283,9 @@ export function initB2KSGameEngine() {
       bgmTheme: AudioEngine.themeId || 'sunny_town',
       buildingLayouts: {},
       buildingLayoutsUpdatedAt: 0,
+      decorativeBuildings: DEFAULT_DECORATIVE_BUILDINGS.map((d) => ({ ...d })),
+      decorativeBuildingsInitialized: true,
+      decorativeBuildingsUpdatedAt: parentsOnly ? Date.now() : 0,
       billboardText: DEFAULT_BILLBOARD_TEXT,
       billboardUpdatedAt: 0,
       billboards: {
@@ -1218,6 +1320,7 @@ export function initB2KSGameEngine() {
   loadSharedEnglishBank();
   loadSharedSpeakingBank();
   loadSharedBibleBank();
+  loadLocalAdminAnnouncement();
 
   function getCurrentUser(): Member {
     return state.members.find((m) => m.id === state.currentUserId) || state.members[0];
@@ -1244,7 +1347,7 @@ export function initB2KSGameEngine() {
     if (!m.englishProgress || typeof m.englishProgress !== 'object') {
       m.englishProgress = defaultEnglishProgressMap();
     }
-    ([6, 7, 8, 9] as const).forEach((g) => {
+    ([4, 5, 6, 7, 8, 9] as const).forEach((g) => {
       const cur = m.englishProgress![g];
       if (!cur || typeof cur !== 'object') {
         m.englishProgress![g] = { unit: 1, highScoreStreak: 0 };
@@ -1476,6 +1579,14 @@ export function initB2KSGameEngine() {
     if (!state.bgmTheme) state.bgmTheme = AudioEngine.themeId || 'sunny_town';
     if (!state.buildingLayouts || typeof state.buildingLayouts !== 'object') state.buildingLayouts = {};
     if (typeof state.buildingLayoutsUpdatedAt !== 'number') state.buildingLayoutsUpdatedAt = 0;
+    if (!state.decorativeBuildingsInitialized && !Array.isArray(state.decorativeBuildings)) {
+      state.decorativeBuildings = DEFAULT_DECORATIVE_BUILDINGS.map((d) => ({ ...d }));
+      state.decorativeBuildingsInitialized = true;
+    } else {
+      state.decorativeBuildings = normalizeDecorativeBuildings(state.decorativeBuildings);
+      state.decorativeBuildingsInitialized = true;
+    }
+    if (typeof state.decorativeBuildingsUpdatedAt !== 'number') state.decorativeBuildingsUpdatedAt = 0;
     if (typeof state.billboardText !== 'string' || !state.billboardText.trim()) {
       state.billboardText = DEFAULT_BILLBOARD_TEXT;
     }
@@ -1598,7 +1709,7 @@ export function initB2KSGameEngine() {
     b?: Record<number, EnglishGradeProgress>
   ): Record<number, EnglishGradeProgress> {
     const out = defaultEnglishProgressMap();
-    ([6, 7, 8, 9] as const).forEach((g) => {
+    ([4, 5, 6, 7, 8, 9] as const).forEach((g) => {
       const pa = a?.[g] || { unit: 1, highScoreStreak: 0 };
       const pb = b?.[g] || { unit: 1, highScoreStreak: 0 };
       const scoreA = (pa.unit || 1) * 10 + (pa.highScoreStreak || 0);
@@ -2394,7 +2505,7 @@ export function initB2KSGameEngine() {
       ['shop-npc-greeting', `“Chào mừng quý khách tới Siêu Thị ${brand}! Chọn kệ hàng bên dưới để đổi điểm lấy nội thất phòng & thẻ xem YouTube nhé! (Đặc quyền ngoài đời hãy ghé 🌌 Trung Tâm Xuyên Thế Giới)”`],
       ['fashion-modal-title', `👗 ${brand} Fashion Boutique & Sàn Thử Đồ`],
       ['salon-modal-title', `💇 ${brand} Hair Studio & Nhuộm Nghệ Thuật`],
-      ['english-modal-title', `🎓 ${brand} English Academy — Global Success (Lớp 6–9)`],
+      ['english-modal-title', `🎓 ${brand} English Academy — Global Success (Lớp 4–9)`],
       ['arcade-modal-title', `🕹️ ${brand} eSports & Arcade Arena`],
       ['lab-modal-title', `🧪 Phòng Thí Nghiệm Sáng Tạo ${brand}`],
       ['soccer-modal-title', `⚽ Sân Bóng Đá ${brand} (Miễn Phí 0⭐)`],
@@ -2506,6 +2617,17 @@ export function initB2KSGameEngine() {
     if (adminBtn) {
       adminBtn.style.display = showAdminBtn ? 'inline-flex' : 'none';
     }
+    const showAdminAnnBtn =
+      isGameUnlocked && Boolean(globalAdminAnnouncement.enabled) && Boolean(globalAdminAnnouncement.content.trim());
+    const hasUnreadAnn = hasUnreadAdminAnnouncement();
+    const adminAnnBtn = document.getElementById('hud-admin-ann-btn');
+    if (adminAnnBtn) {
+      adminAnnBtn.style.display = showAdminAnnBtn ? 'inline-flex' : 'none';
+    }
+    const adminAnnBadge = document.getElementById('hud-admin-ann-badge');
+    if (adminAnnBadge) {
+      adminAnnBadge.style.display = showAdminAnnBtn && hasUnreadAnn ? 'inline-flex' : 'none';
+    }
     syncHudToolsVisibility();
 
     const ptsEl = document.getElementById('hud-points');
@@ -2539,7 +2661,7 @@ export function initB2KSGameEngine() {
     if (phoneHomeLoc) phoneHomeLoc.textContent = locText;
 
     const petSummary = getMemberPetBonuses(user);
-    const sig = `${brand}|${user.id}|${user.name}|${user.role}|${user.age || ''}|${user.outfit}|${user.points}|${lighting.label}|${currentWeather?.condition || ''}|${currentWeather?.tempC || ''}|${locText}|${deviceConfig.isLockedToMember}|${unreadCount}|${pendingTasksCount}|${overdueTasksCount}|${pendingCWCount}|${petSummary.pet?.id || ''}|${petSummary.pet?.stage || 0}|${activeNavTargetId || ''}`;
+    const sig = `${brand}|${user.id}|${user.name}|${user.role}|${user.age || ''}|${user.outfit}|${user.points}|${lighting.label}|${currentWeather?.condition || ''}|${currentWeather?.tempC || ''}|${currentWeather?.locationLabel || ''}|${locText}|${deviceConfig.isLockedToMember}|${unreadCount}|${pendingTasksCount}|${overdueTasksCount}|${pendingCWCount}|${petSummary.pet?.id || ''}|${petSummary.pet?.stage || 0}|${activeNavTargetId || ''}|${showAdminAnnBtn}|${globalAdminAnnouncement.updatedAt}|${hasUnreadAnn}`;
     if (sig === lastHudSignature) return;
     lastHudSignature = sig;
 
@@ -3571,18 +3693,18 @@ export function initB2KSGameEngine() {
     saveGame();
   }
 
-  /* ==================== 14. GLOBAL SUCCESS 6-9 ENGLISH QUIZ (UNIT PROGRESSION) ==================== */
+  /* ==================== 14. GLOBAL SUCCESS 4-9 ENGLISH QUIZ (UNIT PROGRESSION) ==================== */
   let engQuizSession: {
     questions: EnglishQuestion[];
     currentIndex: number;
     score: number;
     answered: boolean;
-    grade: 6 | 7 | 8 | 9;
+    grade: 4 | 5 | 6 | 7 | 8 | 9;
     unit: number;
     unitTitle: string;
   } = { questions: [], currentIndex: 0, score: 0, answered: false, grade: 6, unit: 1, unitTitle: 'Unit 1: My New School' };
 
-  function getMemberGradeProgress(member: Member, grade: 6 | 7 | 8 | 9): EnglishGradeProgress {
+  function getMemberGradeProgress(member: Member, grade: 4 | 5 | 6 | 7 | 8 | 9): EnglishGradeProgress {
     ensureMemberProps(member);
     if (!member.englishProgress![grade]) {
       member.englishProgress![grade] = { unit: 1, highScoreStreak: 0 };
@@ -3590,23 +3712,25 @@ export function initB2KSGameEngine() {
     return member.englishProgress![grade];
   }
 
-  function renderEnglishGradeBar(activeGrade?: 6 | 7 | 8 | 9) {
+  function renderEnglishGradeBar(activeGrade?: 4 | 5 | 6 | 7 | 8 | 9) {
     const bar = document.getElementById('eng-topic-bar');
     if (!bar) return;
     const user = getCurrentUser();
-    const colors: Record<6 | 7 | 8 | 9, string> = {
+    const colors: Record<4 | 5 | 6 | 7 | 8 | 9, string> = {
+      4: '#EC4899',
+      5: '#F59E0B',
       6: '#0EA5E9',
       7: '#10B981',
       8: '#8B5CF6',
       9: '#EA580C'
     };
-    bar.innerHTML = ([6, 7, 8, 9] as const)
+    bar.innerHTML = ([4, 5, 6, 7, 8, 9] as const)
       .map((g) => {
         const prog = getMemberGradeProgress(user, g);
         const isCur = activeGrade === g;
         return `
           <button type="button" class="btn btn-sm"
-            style="background:${isCur ? '#1E293B' : colors[g]}; color:#FFF; border:2px solid #2C3E50; flex:1; min-width:130px; flex-direction:column; gap:2px; padding:6px 8px;"
+            style="background:${isCur ? '#1E293B' : colors[g]}; color:#FFF; border:2px solid #2C3E50; flex:1 1 30%; min-width:118px; flex-direction:column; gap:2px; padding:6px 8px;"
             onclick="startEnglishGradeQuiz(${g})">
             <span style="font-size:13px; font-weight:800;">📘 Tiếng Anh Lớp ${g}</span>
             <span style="font-size:10.5px; opacity:0.95;">Unit ${prog.unit}/12 • Chuỗi &gt;8đ: ${prog.highScoreStreak}/3</span>
@@ -3621,7 +3745,7 @@ export function initB2KSGameEngine() {
     const body = document.getElementById('eng-quiz-body');
     if (!body) return;
     const user = getCurrentUser();
-    const rowsHtml = ([6, 7, 8, 9] as const)
+    const rowsHtml = ([4, 5, 6, 7, 8, 9] as const)
       .map((g) => {
         const prog = getMemberGradeProgress(user, g);
         const title = getGlobalSuccessUnitTitle(g, prog.unit);
@@ -3637,7 +3761,7 @@ export function initB2KSGameEngine() {
       <div style="background:#FFF; border:2.5px dashed #16A085; border-radius:12px; padding:18px 16px; text-align:center;">
         <div style="font-size:36px; margin-bottom:6px;">📚✨</div>
         <div style="font-weight:700; font-size:15px; color:#117864; margin-bottom:6px;">
-          Trung Tâm Tiếng Anh Global Success Lớp 6–9 (${globalEnglishBank.length} câu hỏi chuẩn Bộ GD&amp;ĐT)
+          Trung Tâm Tiếng Anh Global Success Lớp 4–9 (${globalEnglishBank.length} câu hỏi chuẩn Bộ GD&amp;ĐT)
         </div>
         <div style="font-size:12.5px; color:#555; max-width:500px; margin:0 auto 12px;">
           Mỗi lượt gồm <b>10 câu (5 Từ vựng + 5 Ngữ pháp)</b> của Unit hiện tại. Đạt <b>trên 8 điểm (9–10/10) 3 lần liên tiếp</b> để mở khóa Unit tiếp theo!
@@ -3656,11 +3780,11 @@ export function initB2KSGameEngine() {
     return copy;
   }
 
-  function startEnglishGradeQuiz(gradeOrTopic: 6 | 7 | 8 | 9 | string = 6) {
+  function startEnglishGradeQuiz(gradeOrTopic: 4 | 5 | 6 | 7 | 8 | 9 | string = 6) {
     AudioEngine.playClick();
     ensureStateArrays();
     const numericGrade = Number(gradeOrTopic);
-    const grade = ([6, 7, 8, 9].includes(numericGrade) ? numericGrade : 6) as 6 | 7 | 8 | 9;
+    const grade = ([4, 5, 6, 7, 8, 9].includes(numericGrade) ? numericGrade : 6) as 4 | 5 | 6 | 7 | 8 | 9;
     const user = getCurrentUser();
     const prog = getMemberGradeProgress(user, grade);
     const unit = prog.unit;
@@ -4475,32 +4599,68 @@ export function initB2KSGameEngine() {
 
     const brand = (state.familyName || 'B2KS').trim() || 'B2KS';
     if (smartphoneCurrentView === 'home') {
+      const wInfo = currentWeather || getCachedWeatherInfo();
       const senderHint =
         unreadSummary.allUnreadSenders.length > 0
           ? `<div style="font-size:10.5px; color:#DC2626; font-weight:700;">Mới từ: ${escapeHtml(unreadSummary.allUnreadSenders.join(', '))}</div>`
           : `<div style="font-size:10.5px; color:#666;">Nhắn tin (Lưu 72h)</div>`;
       body.innerHTML = `
-        <div style="background:rgba(255,255,255,0.92); border:2.5px solid #2C3E50; border-radius:18px; padding:12px; margin-bottom:14px; box-shadow:0 3px 0 #2C3E50;">
-          <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
-            <div style="width:44px; height:44px; border-radius:50%; background:#FFE66D; border:2.5px solid #2C3E50; display:flex; align-items:center; justify-content:center; font-size:24px;">${me.outfit || getRoleEmoji(me.role)}</div>
+        <div style="background:rgba(255,255,255,0.94); border:2.5px solid #2C3E50; border-radius:18px; padding:11px; margin-bottom:12px; box-shadow:0 3px 0 #2C3E50;">
+          <div style="display:flex; align-items:center; gap:10px; margin-bottom:9px;">
+            <div style="width:42px; height:42px; border-radius:50%; background:#FFE66D; border:2.5px solid #2C3E50; display:flex; align-items:center; justify-content:center; font-size:23px;">${me.outfit || getRoleEmoji(me.role)}</div>
             <div>
               <div style="font-weight:700; font-size:15px; color:#2C3E50;">${escapeHtml(me.name)} <span class="tag">${me.role}</span></div>
-              <div style="font-size:11.5px; color:#555;">${escapeHtml(brand)} SmartOS PWA${currentWeather ? ` • ${currentWeather.icon} ${currentWeather.tempC}°C` : ''}</div>
+              <div style="font-size:11.5px; color:#555;">${escapeHtml(brand)} SmartOS PWA • ${lighting.label}</div>
             </div>
           </div>
+
+          <!-- Detailed Real-World Weather & Location Card -->
+          <div style="background:linear-gradient(135deg, #E0F2FE 0%, #F0F9FF 60%, #ECFEFF 100%); border:2px solid #0284C7; border-radius:14px; padding:9px 10px; margin-bottom:8px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+                <span style="font-size:30px; line-height:1;">${wInfo.icon}</span>
+                <div style="min-width:0;">
+                  <div style="font-size:16px; font-weight:800; color:#0C4A6E; line-height:1.15;">
+                    ${wInfo.tempC}°C <span style="font-size:12px; font-weight:700; color:#0369A1;">· ${escapeHtml(wInfo.label)}</span>
+                  </div>
+                  <div style="font-size:11.5px; font-weight:700; color:#0F172A; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                    📍 ${escapeHtml(wInfo.locationLabel)}
+                  </div>
+                </div>
+              </div>
+              <span style="padding:3px 7px; border-radius:999px; font-size:10px; font-weight:800; background:${wInfo.isDay ? '#FEF3C7' : '#1E293B'}; color:${wInfo.isDay ? '#92400E' : '#FDE047'}; border:1.5px solid ${wInfo.isDay ? '#F59E0B' : '#475569'}; flex-shrink:0;">
+                ${wInfo.isDay ? '☀️ Ngày' : '🌙 Đêm'}
+              </span>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:5px; margin-top:7px;">
+              <div style="background:rgba(255,255,255,0.85); border:1px solid #BAE6FD; border-radius:8px; padding:4px 5px; text-align:center;">
+                <div style="font-size:9.5px; color:#475569; font-weight:600;">🌡️ Cảm giác</div>
+                <div style="font-size:11.5px; font-weight:800; color:#0C4A6E;">${wInfo.feelsLikeC ?? wInfo.tempC}°C</div>
+              </div>
+              <div style="background:rgba(255,255,255,0.85); border:1px solid #BAE6FD; border-radius:8px; padding:4px 5px; text-align:center;">
+                <div style="font-size:9.5px; color:#475569; font-weight:600;">💧 Độ ẩm</div>
+                <div style="font-size:11.5px; font-weight:800; color:#0284C7;">${wInfo.humidity ?? 72}%</div>
+              </div>
+              <div style="background:rgba(255,255,255,0.85); border:1px solid #BAE6FD; border-radius:8px; padding:4px 5px; text-align:center;">
+                <div style="font-size:9.5px; color:#475569; font-weight:600;">💨 Gió</div>
+                <div style="font-size:11.5px; font-weight:800; color:#0F766E;">${wInfo.windKmh} km/h</div>
+              </div>
+            </div>
+            <div style="display:flex; gap:6px; margin-top:6px;">
+              <button type="button" onclick="refreshWeatherFromPhone(false)" style="flex:1; font-size:10.5px; font-weight:700; padding:4px 6px; border-radius:8px; border:1.5px solid #0284C7; background:#FFF; color:#0369A1; cursor:pointer;">🔄 Cập nhật</button>
+              <button type="button" onclick="refreshWeatherFromPhone(true)" style="flex:1; font-size:10.5px; font-weight:700; padding:4px 6px; border-radius:8px; border:1.5px solid #0D9488; background:#0D9488; color:#FFF; cursor:pointer;">📍 Vị trí GPS</button>
+            </div>
+          </div>
+
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-            <div style="background:#FEF9E7; border:2px solid #F39C12; border-radius:12px; padding:8px; text-align:center;">
+            <div style="background:#FEF9E7; border:2px solid #F39C12; border-radius:12px; padding:7px; text-align:center;">
               <div style="font-size:11px; color:#7E5109; font-weight:600;">⭐ Điểm hiện có</div>
-              <div id="phone-home-points" style="font-size:17px; font-weight:700; color:#D35400;">${me.points}⭐</div>
+              <div id="phone-home-points" style="font-size:16px; font-weight:700; color:#D35400;">${me.points}⭐</div>
             </div>
-            <div style="background:#EBF5FB; border:2px solid #2980B9; border-radius:12px; padding:8px; text-align:center;">
-              <div style="font-size:11px; color:#1B4F72; font-weight:600;">🕒 Thời gian</div>
-              <div style="font-size:14px; font-weight:700; color:#1B4F72; margin-top:2px;">${lighting.label}</div>
+            <div style="background:#EAFAF1; border:2px solid #27AE60; border-radius:12px; padding:7px; text-align:center;">
+              <div style="font-size:11px; color:#145A32; font-weight:600;">📍 Trong Khu Phố</div>
+              <div id="phone-home-loc" style="font-size:11.5px; font-weight:700; color:#1E8449; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${locText}</div>
             </div>
-          </div>
-          <div style="margin-top:8px; background:#EAFAF1; border:2px solid #27AE60; border-radius:12px; padding:7px 10px; display:flex; justify-content:space-between; align-items:center;">
-            <span style="font-size:11.5px; font-weight:600; color:#145A32;">📍 Vị trí:</span>
-            <span id="phone-home-loc" style="font-size:12px; font-weight:700; color:#1E8449;">${locText}</span>
           </div>
         </div>
         <div style="font-size:12px; font-weight:700; color:#2C3E50; margin-bottom:8px; padding-left:4px;">📱 Ứng dụng của ${escapeHtml(me.name)}</div>
@@ -6294,6 +6454,23 @@ export function initB2KSGameEngine() {
     saveGame();
   };
 
+  w.refreshWeatherFromPhone = async (useGeolocation = false) => {
+    AudioEngine.playClick();
+    showToast(useGeolocation ? '📍 Đang định vị GPS & lấy thời tiết thực tế...' : '🔄 Đang cập nhật thời tiết...');
+    try {
+      const next = await fetchLiveWeatherInfo(true, Boolean(useGeolocation));
+      currentWeather = next;
+      lastHudSignature = '';
+      updateHUD();
+      renderSmartphoneScreen();
+      notifySubscribers();
+      showToast(`🌦️ ${next.locationLabel}: ${next.icon} ${next.tempC}°C (${next.label})`);
+    } catch {
+      AudioEngine.playError();
+      showToast('⚠️ Chưa thể cập nhật thời tiết lúc này.');
+    }
+  };
+
   w.startEnglishGradeQuiz = startEnglishGradeQuiz;
   w.startEnglishGrade6Quiz = startEnglishGradeQuiz;
   w.speakCurrentEnglishQuiz = () => {
@@ -7127,16 +7304,37 @@ export function initB2KSGameEngine() {
       saveGame(true);
       return { ok: true, msg: `✅ Đã đổi tên gia đình thành "${state.familyName}"!` };
     },
-    getResolvedLocations: () => resolveNeighborhoodLocations(state),
+    getResolvedLocations: (includeHidden = false) => resolveNeighborhoodLocations(state, Boolean(includeHidden)),
     setBuildingLayouts: (layouts: Record<string, BuildingLayoutOverride>) => {
       state.buildingLayouts = layouts || {};
       state.buildingLayoutsUpdatedAt = Date.now();
+      if (activeNavTargetId && state.buildingLayouts[activeNavTargetId]?.hidden) {
+        activeNavTargetId = null;
+      }
       saveGame(true);
+      updateHUD();
+      notifySubscribers();
     },
     resetBuildingLayouts: () => {
       state.buildingLayouts = {};
       state.buildingLayoutsUpdatedAt = Date.now();
       saveGame(true);
+      updateHUD();
+      notifySubscribers();
+    },
+    setDecorativeBuildings: (items: DecorativeBuildingItem[]) => {
+      state.decorativeBuildings = normalizeDecorativeBuildings(items);
+      state.decorativeBuildingsInitialized = true;
+      state.decorativeBuildingsUpdatedAt = Date.now();
+      saveGame(true);
+      notifySubscribers();
+    },
+    resetDecorativeBuildings: () => {
+      state.decorativeBuildings = DEFAULT_DECORATIVE_BUILDINGS.map((d) => ({ ...d }));
+      state.decorativeBuildingsInitialized = true;
+      state.decorativeBuildingsUpdatedAt = Date.now();
+      saveGame(true);
+      notifySubscribers();
     },
     getBillboardText: () =>
       typeof state.billboardText === 'string' && state.billboardText.trim()
@@ -7458,6 +7656,9 @@ export function initB2KSGameEngine() {
         }
         syncSeenTasksBaseline();
         updateNotificationHudUI();
+        fetchGlobalAdminAnnouncement(true);
+        lastHudSignature = '';
+        updateHUD();
       }
       notifySubscribers();
     },
@@ -8373,6 +8574,45 @@ export function initB2KSGameEngine() {
       }
       return { ok: true, msg: `💰 Đã cập nhật điểm & ngân sách Phụ huynh khu phố "${targetShared.familyName || slug}"!` };
     },
+    getAdminAnnouncement: () => ({ ...globalAdminAnnouncement }),
+    setAdminAnnouncement: async (cfg: { enabled: boolean; title: string; content: string }) => {
+      if (getActiveFamilySlug() !== 'b2ks' || getCurrentUser().role !== 'Bố') {
+        return { ok: false, msg: '❌ Chỉ Quản trị viên mới có quyền cập nhật Thông báo Admin!' };
+      }
+      const nextAnn = normalizeAdminAnnouncement({
+        enabled: Boolean(cfg?.enabled),
+        title: cfg?.title,
+        content: cfg?.content,
+        updatedAt: Date.now(),
+        updatedBy: getCurrentUser().name || 'Admin'
+      });
+      if (nextAnn.enabled && !nextAnn.content.trim()) {
+        return { ok: false, msg: '⚠️ Vui lòng nhập nội dung Thông báo Admin trước khi bật!' };
+      }
+      saveLocalAdminAnnouncement(nextAnn);
+      if (deviceConfig.firebaseUrl) {
+        try {
+          await fetch(`${deviceConfig.firebaseUrl}/b2ks_global_admin_announcement.json`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(nextAnn)
+          });
+        } catch {
+          return { ok: false, msg: '❌ Lỗi đồng bộ Thông báo Admin lên Firebase!' };
+        }
+      }
+      lastHudSignature = '';
+      updateHUD();
+      notifySubscribers();
+      return {
+        ok: true,
+        msg: nextAnn.enabled
+          ? '📢 Đã BẬT & gửi Thông báo Admin tới tất cả người chơi ở mọi khu phố!'
+          : '🔕 Đã TẮT Thông báo Admin trên toàn hệ thống.'
+      };
+    },
+    markAdminAnnouncementSeen,
+    hasUnreadAdminAnnouncement,
     authenticateFamilyLogin: async (familyNameInput: string, passwordInput: string) => {
       const cleanFamily = String(familyNameInput || 'B2KS').trim() || 'B2KS';
       const enteredPw = String(passwordInput || '').trim();
@@ -8519,6 +8759,7 @@ export function initB2KSGameEngine() {
       lastHudSignature = '';
       updateFamilyBrandingDOM();
       updateHUD();
+      fetchGlobalAdminAnnouncement(true);
       pullFromFirebase();
       notifySubscribers();
       return {
@@ -8822,39 +9063,35 @@ export function initB2KSGameEngine() {
     if (me.scene === 'neighborhood') {
       const resolvedLocs = resolveNeighborhoodLocations(state);
       const locById = new Map(resolvedLocs.map((l) => [l.id, l]));
-      const coord = (id: string, fx: number, fy: number) => {
-        const hit = locById.get(id);
-        return hit ? { x: hit.x, y: hit.y } : { x: fx, y: fy };
-      };
 
-      const pHouse = coord('house', (PLOTS[state.house.plotIndex] || PLOTS[1]).x, (PLOTS[state.house.plotIndex] || PLOTS[1]).y + 85);
-      const pEngPark = coord('eng_park', 175, 425);
-      const pSuper = coord('supermarket', 1560, 410);
-      const pCW = coord('cross_world', 1980, 410);
-      const pPetShop = coord('pet_shop', PET_SHOP_POS.x, PET_SHOP_POS.interactY);
-      const pEngCenter = coord('english_center', 250, 925);
-      const pFashion = coord('fashion', 600, 945);
-      const pArcade = coord('arcade', 950, 790);
-      const pLab = coord('lab', 1540, 790);
-      const pSalon = coord('salon', 1760, 975);
-      const pFlea = coord('flea_market', 1980, 790);
-      const pChurch = coord('church', 2345, 955);
-      const pFountain = coord('fountain_plaza', 280, 1420);
-      const pZoo = coord('zoo', 820, 1485);
-      const pRead = coord('reading_corner', 1540, 1400);
-      const pSoccer = coord('soccer', SOCCER_PITCH_POS.x, SOCCER_PITCH_POS.y);
+      const pHouse = locById.get('house');
+      const pEngPark = locById.get('eng_park');
+      const pSuper = locById.get('supermarket');
+      const pCW = locById.get('cross_world');
+      const pPetShop = locById.get('pet_shop');
+      const pEngCenter = locById.get('english_center');
+      const pFashion = locById.get('fashion');
+      const pArcade = locById.get('arcade');
+      const pLab = locById.get('lab');
+      const pSalon = locById.get('salon');
+      const pFlea = locById.get('flea_market');
+      const pChurch = locById.get('church');
+      const pFountain = locById.get('fountain_plaza');
+      const pZoo = locById.get('zoo');
+      const pRead = locById.get('reading_corner');
+      const pSoccer = locById.get('soccer');
 
-      items.push({ x: pHouse.x, y: pHouse.y, radius: 75, label: '🏠 Vào nhà', action: () => openModal('house-modal') });
-      items.push({ x: pEngPark.x, y: pEngPark.y, radius: 82, label: '💬 Luyện Tiếng Anh', action: () => { openContextualChatBar(`💬 Nhập câu tiếng Anh tại Công viên (${chatRewardText})...`); showToast(`💡 Hãy nhập một câu tiếng Anh để nhận ${chatRewardText}!`); } });
-      items.push({ x: pSuper.x, y: pSuper.y, radius: 88, label: '🏪 Vào Siêu thị', action: () => openModal('shop-modal') });
-      items.push({ x: pCW.x, y: pCW.y, radius: 92, label: '🌌 Trung Tâm Xuyên Thế Giới', action: () => openReactModal('cross_world') });
-      items.push({ x: pEngCenter.x, y: pEngCenter.y, radius: 88, label: '🎓 Vào Trung Tâm Tiếng Anh', action: () => openModal('english-center-modal') });
-      items.push({ x: pFashion.x, y: pFashion.y, radius: 88, label: '👗 Cửa Hàng Thời Trang', action: () => openModal('fashion-modal') });
-      items.push({ x: pArcade.x, y: pArcade.y, radius: 92, label: '🕹️ Vào Khu Vui Chơi (1⭐/lượt)', action: () => openModal('arcade-modal') });
-      items.push({ x: pLab.x, y: pLab.y, radius: 90, label: '🧪 Vào Phòng Thí Nghiệm (10⭐)', action: () => openModal('invention-lab-modal') });
-      items.push({ x: pFlea.x, y: pFlea.y, radius: 92, label: `🎪 Vào Chợ Trời ${brand}`, action: () => openReactModal('flea_market') });
-      items.push({ x: pChurch.x, y: pChurch.y, radius: 95, label: '⛪ Vào Nhà Thờ Tin Lành (Đố Kinh Thánh)', action: () => openReactModal('church_bible') });
-      items.push({ x: pSalon.x, y: pSalon.y, radius: 88, label: '💇 Salon Tóc', action: () => openModal('salon-modal') });
+      if (pHouse) items.push({ x: pHouse.x, y: pHouse.y, radius: 75, label: '🏠 Vào nhà', action: () => openModal('house-modal') });
+      if (pEngPark) items.push({ x: pEngPark.x, y: pEngPark.y, radius: 82, label: '💬 Luyện Tiếng Anh', action: () => { openContextualChatBar(`💬 Nhập câu tiếng Anh tại Công viên (${chatRewardText})...`); showToast(`💡 Hãy nhập một câu tiếng Anh để nhận ${chatRewardText}!`); } });
+      if (pSuper) items.push({ x: pSuper.x, y: pSuper.y, radius: 88, label: '🏪 Vào Siêu thị', action: () => openModal('shop-modal') });
+      if (pCW) items.push({ x: pCW.x, y: pCW.y, radius: 92, label: '🌌 Trung Tâm Xuyên Thế Giới', action: () => openReactModal('cross_world') });
+      if (pEngCenter) items.push({ x: pEngCenter.x, y: pEngCenter.y, radius: 88, label: '🎓 Vào Trung Tâm Tiếng Anh', action: () => openModal('english-center-modal') });
+      if (pFashion) items.push({ x: pFashion.x, y: pFashion.y, radius: 88, label: '👗 Cửa Hàng Thời Trang', action: () => openModal('fashion-modal') });
+      if (pArcade) items.push({ x: pArcade.x, y: pArcade.y, radius: 92, label: '🕹️ Vào Khu Vui Chơi (1⭐/lượt)', action: () => openModal('arcade-modal') });
+      if (pLab) items.push({ x: pLab.x, y: pLab.y, radius: 90, label: '🧪 Vào Phòng Thí Nghiệm (10⭐)', action: () => openModal('invention-lab-modal') });
+      if (pFlea) items.push({ x: pFlea.x, y: pFlea.y, radius: 92, label: `🎪 Vào Chợ Trời ${brand}`, action: () => openReactModal('flea_market') });
+      if (pChurch) items.push({ x: pChurch.x, y: pChurch.y, radius: 95, label: '⛪ Vào Nhà Thờ Tin Lành (Đố Kinh Thánh)', action: () => openReactModal('church_bible') });
+      if (pSalon) items.push({ x: pSalon.x, y: pSalon.y, radius: 88, label: '💇 Salon Tóc', action: () => openModal('salon-modal') });
 
       foreignNpcStates.forEach((npc) => {
         items.push({
@@ -8875,17 +9112,17 @@ export function initB2KSGameEngine() {
         : parkSt.onCooldown
         ? `⛲ Nghỉ chân (Chờ ${Math.ceil(parkSt.remainMs / 60000)}p)`
         : '⛲ Nghỉ chân Quảng trường';
-      items.push({ x: pFountain.x, y: pFountain.y, radius: 85, label: parkLabel, action: () => performRoutineActivity(me, 'park_rest', 'What a lovely sunny park!') });
-      items.push({ x: pZoo.x, y: pZoo.y, radius: 98, label: `🦁 Vào Sở Thú Ảo ${brand} Zoo`, action: () => openReactModal('virtual_zoo') });
-      items.push({
+      if (pFountain) items.push({ x: pFountain.x, y: pFountain.y, radius: 85, label: parkLabel, action: () => performRoutineActivity(me, 'park_rest', 'What a lovely sunny park!') });
+      if (pZoo) items.push({ x: pZoo.x, y: pZoo.y, radius: 98, label: `🦁 Vào Sở Thú Ảo ${brand} Zoo`, action: () => openReactModal('virtual_zoo') });
+      if (pRead) items.push({
         x: pRead.x, y: pRead.y, radius: 85, label: '📚 Góc Đọc Sách Tiếng Anh',
         action: () => {
           openContextualChatBar(`📖 Nhập câu Tiếng Anh (${chatRewardText})...`, 'I love reading English books in the park!');
           showToast(`📖 Nhấn Nói để đọc to câu tiếng Anh & nhận ${chatRewardText}!`);
         }
       });
-      items.push({ x: pSoccer.x, y: pSoccer.y, radius: 145, label: `⚽ Sân Bóng Đá ${brand} (1P / 2P / Xem)`, action: () => openModal('soccer-modal') });
-      items.push({ x: pPetShop.x, y: pPetShop.y, radius: 92, label: `🐾 Cửa Hàng Thú Cưng ${brand}`, action: () => { petModalMode = 'shop'; petShopTab = 'eggs'; openModal('pet-shop-modal'); } });
+      if (pSoccer) items.push({ x: pSoccer.x, y: pSoccer.y, radius: 145, label: `⚽ Sân Bóng Đá ${brand} (1P / 2P / Xem)`, action: () => openModal('soccer-modal') });
+      if (pPetShop) items.push({ x: pPetShop.x, y: pPetShop.y, radius: 92, label: `🐾 Cửa Hàng Thú Cưng ${brand}`, action: () => { petModalMode = 'shop'; petShopTab = 'eggs'; openModal('pet-shop-modal'); } });
     } else if (me.scene === 'private_room') {
       const room = getActivePrivateRoom();
       const isOwner = Boolean(room && room.ownerIds && room.ownerIds.includes(me.id));
@@ -9217,6 +9454,15 @@ export function initB2KSGameEngine() {
             state.buildingLayouts =
               remote.buildingLayouts && typeof remote.buildingLayouts === 'object' ? { ...remote.buildingLayouts } : {};
             state.buildingLayoutsUpdatedAt = remote.buildingLayoutsUpdatedAt || 0;
+            if (activeNavTargetId && state.buildingLayouts?.[activeNavTargetId]?.hidden) {
+              activeNavTargetId = null;
+            }
+            sideChanged = true;
+          }
+          if ((remote.decorativeBuildingsUpdatedAt || 0) > (state.decorativeBuildingsUpdatedAt || 0) && Array.isArray(remote.decorativeBuildings)) {
+            state.decorativeBuildings = normalizeDecorativeBuildings(remote.decorativeBuildings);
+            state.decorativeBuildingsInitialized = true;
+            state.decorativeBuildingsUpdatedAt = remote.decorativeBuildingsUpdatedAt || 0;
             sideChanged = true;
           }
           if ((remote.billboardUpdatedAt || 0) > (state.billboardUpdatedAt || 0) && typeof remote.billboardText === 'string' && remote.billboardText.trim()) {
@@ -9273,6 +9519,9 @@ export function initB2KSGameEngine() {
           const localFamNameTs = state.familyNameUpdatedAt || 0;
           const localLayouts = state.buildingLayouts;
           const localLayoutsTs = state.buildingLayoutsUpdatedAt || 0;
+          const localDecor = state.decorativeBuildings;
+          const localDecorInit = state.decorativeBuildingsInitialized;
+          const localDecorTs = state.decorativeBuildingsUpdatedAt || 0;
           const localBillboardText = state.billboardText;
           const localBillboardTs = state.billboardUpdatedAt || 0;
           const localBillboards = state.billboards;
@@ -9310,6 +9559,15 @@ export function initB2KSGameEngine() {
             state.buildingLayouts =
               remote.buildingLayouts && typeof remote.buildingLayouts === 'object' ? { ...remote.buildingLayouts } : {};
             state.buildingLayoutsUpdatedAt = remote.buildingLayoutsUpdatedAt || 0;
+          }
+          if (localDecorTs > (remote.decorativeBuildingsUpdatedAt || 0) && Array.isArray(localDecor)) {
+            state.decorativeBuildings = normalizeDecorativeBuildings(localDecor);
+            state.decorativeBuildingsInitialized = Boolean(localDecorInit ?? true);
+            state.decorativeBuildingsUpdatedAt = localDecorTs;
+          } else if (Array.isArray(remote.decorativeBuildings)) {
+            state.decorativeBuildings = normalizeDecorativeBuildings(remote.decorativeBuildings);
+            state.decorativeBuildingsInitialized = true;
+            state.decorativeBuildingsUpdatedAt = remote.decorativeBuildingsUpdatedAt || 0;
           }
           if (localBillboardTs > (remote.billboardUpdatedAt || 0) && localBillboardText) {
             state.billboardText = localBillboardText;
@@ -9718,6 +9976,8 @@ export function initB2KSGameEngine() {
         })
         .catch(() => {});
     }
+
+    fetchGlobalAdminAnnouncement(false);
 
     fetch(`${deviceConfig.firebaseUrl}/${fbBase}/live_pos.json`, { cache: 'no-store' })
       .then((r) => r.json())
@@ -10277,6 +10537,8 @@ export function initB2KSGameEngine() {
       .map((k) => {
         const prog6 = k.englishProgress?.[6]?.unit || 1;
         const maxU = Math.max(
+          k.englishProgress?.[4]?.unit || 1,
+          k.englishProgress?.[5]?.unit || 1,
           k.englishProgress?.[6]?.unit || 1,
           k.englishProgress?.[7]?.unit || 1,
           k.englishProgress?.[8]?.unit || 1,
