@@ -36,7 +36,23 @@ export type PanelSceneId =
   | 'bay_ghost_net'
   | 'bay_ranger_radio'
   | 'bay_turtle_free'
-  | 'bay_sunrise_pledge';
+  | 'bay_sunrise_pledge'
+  | 'clock_workshop'
+  | 'clock_owl_fly'
+  | 'clock_kite_blueprint'
+  | 'clock_sky_launch'
+  | 'mars_dome'
+  | 'mars_plants'
+  | 'mars_water_lab'
+  | 'mars_harvest'
+  | 'crane_origami'
+  | 'crane_lanterns'
+  | 'crane_bridge'
+  | 'crane_festival'
+  | 'garden_gate'
+  | 'garden_music_stones'
+  | 'garden_prism'
+  | 'garden_butterflies';
 
 export interface ComicDialogue {
   speaker: string;
@@ -65,6 +81,13 @@ export interface ComicPage {
   vocab: ComicVocab[];
 }
 
+export interface ComicQuizQuestion {
+  question: string;
+  options: [string, string, string];
+  correctIndex: number;
+  explanationVi: string;
+}
+
 export interface ComicBook {
   id: string;
   title: string;
@@ -77,12 +100,37 @@ export interface ComicBook {
   accentColor: string;
   summaryVi: string;
   pages: ComicPage[];
-  quiz: {
-    question: string;
-    options: [string, string, string];
-    correctIndex: number;
-    explanationVi: string;
-  };
+  quiz: ComicQuizQuestion;
+  quizPool: ComicQuizQuestion[];
+}
+
+function makeComicCoverSvg(
+  bgTop: string,
+  bgBot: string,
+  badge: string,
+  title: string,
+  iconSvg: string
+): string {
+  const safeTitle = title.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480">
+    <defs>
+      <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${bgTop}"/>
+        <stop offset="100%" stop-color="${bgBot}"/>
+      </linearGradient>
+    </defs>
+    <rect width="360" height="480" fill="url(#g)"/>
+    <circle cx="290" cy="88" r="55" fill="rgba(255,255,255,0.14)"/>
+    <circle cx="65" cy="360" r="75" fill="rgba(255,255,255,0.1)"/>
+    <rect x="18" y="18" width="324" height="444" rx="18" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="4"/>
+    <rect x="34" y="34" width="150" height="28" rx="14" fill="rgba(15,23,42,0.55)"/>
+    <text x="109" y="52" text-anchor="middle" font-family="Arial,sans-serif" font-size="13" font-weight="bold" fill="#FEF08A">${badge}</text>
+    <g transform="translate(180,230)">${iconSvg}</g>
+    <rect x="26" y="358" width="308" height="86" rx="14" fill="rgba(15,23,42,0.72)"/>
+    <text x="180" y="398" text-anchor="middle" font-family="Arial,sans-serif" font-size="20" font-weight="bold" fill="#FFFFFF">${safeTitle}</text>
+    <text x="180" y="425" text-anchor="middle" font-family="Arial,sans-serif" font-size="12" fill="#CBD5E1">B2KS Bilingual Comic Edition</text>
+  </svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
 export const OPEN_COMIC_SOURCES = [
@@ -333,7 +381,49 @@ export const COMIC_BOOKS_CATALOG: ComicBook[] = [
       ],
       correctIndex: 1,
       explanationVi: 'Pepper đã sáng tạo ra lọ thuốc dịu nhẹ từ nguyên liệu đơn giản và trí tưởng tượng thay vì chạy theo đồ đắt tiền!'
-    }
+    },
+    quizPool: [
+      {
+        question: 'Why did Pepper win the Creativity Medal instead of Saffron?',
+        options: [
+          'She bought the most expensive dragon scales in the city.',
+          'She invented a gentle, uplifting potion from simple herbs and imagination.',
+          'She copied Saffron’s golden firework recipe.'
+        ],
+        correctIndex: 1,
+        explanationVi: 'Pepper đã sáng tạo ra lọ thuốc dịu nhẹ từ nguyên liệu đơn giản và trí tưởng tượng thay vì chạy theo đồ đắt tiền!'
+      },
+      {
+        question: 'Which simple ingredients did Pepper combine on Page 2?',
+        options: [
+          'Mint leaves, honey, and moonstone dust.',
+          'Dragon scales and phoenix feathers.',
+          'Apple pie crust and seawater.'
+        ],
+        correctIndex: 0,
+        explanationVi: 'Pepper đã kết hợp lá bạc hà (mint leaves), mật ong (honey) và bụi đá mặt trăng!'
+      },
+      {
+        question: 'What accidentally fell toward Pepper’s tiny clay teapot during the contest?',
+        options: [
+          'A bucket of cold rainwater.',
+          'Saffron’s leftover spark powder knocked over by Carrot.',
+          'A heavy silver trophy.'
+        ],
+        correctIndex: 1,
+        explanationVi: 'Chú mèo Carrot vô tình làm rơi bột tia lửa của Saffron, khiến bình trà biến thành tinh thể sao lấp lánh!'
+      },
+      {
+        question: 'What did Saffron ask Pepper after the contest ended?',
+        options: [
+          'To leave Komona City forever.',
+          'To teach her the mint potion trick.',
+          'To trade Carrot for a golden flask.'
+        ],
+        correctIndex: 1,
+        explanationVi: 'Saffron đã mỉm cười và xin Pepper chỉ cho bí quyết pha trà bạc hà sáng tạo!'
+      }
+    ]
   },
   {
     id: 'comic_ada_telescope',
@@ -552,7 +642,49 @@ export const COMIC_BOOKS_CATALOG: ComicBook[] = [
       ],
       correctIndex: 1,
       explanationVi: 'Ada so sánh các bức ảnh chụp cách nhau 10 phút và thấy vệt sáng di chuyển kèm đuôi băng — dấu hiệu đặc trưng của sao chổi!'
-    }
+    },
+    quizPool: [
+      {
+        question: 'How did Ada know the fuzzy blue streak in her photo was a moving comet and not a star?',
+        options: [
+          'It disappeared whenever she closed the window.',
+          'It moved across photos taken 10 minutes apart and had an icy tail.',
+          'It was larger than Jupiter itself.'
+        ],
+        correctIndex: 1,
+        explanationVi: 'Ada so sánh các bức ảnh chụp cách nhau 10 phút và thấy vệt sáng di chuyển kèm đuôi băng — dấu hiệu đặc trưng của sao chổi!'
+      },
+      {
+        question: 'How could Ada observe Jupiter when her own town was cloudy?',
+        options: [
+          'She connected online to a robotic telescope in the clear Atacama Desert.',
+          'She flew to Chile in a hot-air balloon.',
+          'She used a pair of kitchen magnifying glasses.'
+        ],
+        correctIndex: 0,
+        explanationVi: 'Câu lạc bộ của Ada đã điều khiển kính viễn vọng robot từ xa đặt tại sa mạc Atacama trời quang!'
+      },
+      {
+        question: 'What did Dr. Lin say about the comet’s orbit?',
+        options: [
+          'It would hit Earth next Monday.',
+          'It would pass millions of kilometers safely past Mars.',
+          'It was actually an airplane flying over the school.'
+        ],
+        correctIndex: 1,
+        explanationVi: 'Tiến sĩ Lin khẳng định quỹ đạo sao chổi đi qua rất xa và an toàn, cách Sao Hỏa hàng triệu km!'
+      },
+      {
+        question: 'What award did Ada and Ben receive from their school Principal?',
+        options: [
+          'Best Rocket Builders.',
+          'Junior Citizen Astronomer award.',
+          'Golden Chess Championship.'
+        ],
+        correctIndex: 1,
+        explanationVi: 'Thầy Hiệu trưởng đã trao giải thưởng Nhà thiên văn học nhí (Junior Citizen Astronomer award) cho Ada và Ben!'
+      }
+    ]
   },
   {
     id: 'comic_milo_pip',
@@ -769,7 +901,49 @@ export const COMIC_BOOKS_CATALOG: ComicBook[] = [
       ],
       correctIndex: 0,
       explanationVi: 'Âm thanh truyền qua chất rắn (gỗ) nhanh và rõ hơn nhiều so với truyền qua không khí!'
-    }
+    },
+    quizPool: [
+      {
+        question: 'Why did Milo hear the owl’s low hoot much louder when she put her ear against the wooden treehouse wall?',
+        options: [
+          'Because sound waves travel faster and stronger through solid wood than through air.',
+          'Because the owl was hiding inside Milo’s water glass.',
+          'Because sound waves cannot travel through air at night.'
+        ],
+        correctIndex: 0,
+        explanationVi: 'Âm thanh truyền qua chất rắn (gỗ) nhanh và rõ hơn nhiều so với truyền qua không khí!'
+      },
+      {
+        question: 'What was actually making the mysterious 110-Hertz humming vibration?',
+        options: [
+          'A giant truck parked outside the backyard.',
+          'A Barn Owl hooting inside the hollow oak tree trunk.',
+          'A broken dishwasher in the kitchen.'
+        ],
+        correctIndex: 1,
+        explanationVi: 'Một chú cú Barn Owl đang kêu trong thân cây sồi rỗng như hộp cộng hưởng đàn guitar!'
+      },
+      {
+        question: 'According to Milo’s science fair explanation, why is outer space silent?',
+        options: [
+          'Because astronauts turn off all microphones.',
+          'Because there is no medium like air or water for sound waves to travel.',
+          'Because stars absorb every frequency.'
+        ],
+        correctIndex: 1,
+        explanationVi: 'Sóng âm cần môi trường vật chất (không khí, nước, chất rắn) để lan truyền; ngoài vũ trụ chân không thì không có tiếng động!'
+      },
+      {
+        question: 'What kind of frequency creates a deep bass note?',
+        options: [
+          'Low frequency (fewer waves per second).',
+          'Zero frequency.',
+          'Ultra-high frequency like a tiny frog chirp.'
+        ],
+        correctIndex: 0,
+        explanationVi: 'Tần số thấp (ít dao động mỗi giây hơn) tạo ra âm trầm sâu!'
+      }
+    ]
   },
   {
     id: 'comic_midnight_code',
@@ -980,7 +1154,45 @@ export const COMIC_BOOKS_CATALOG: ComicBook[] = [
       options: ['BOOK', 'HELP', 'CODE'],
       correctIndex: 1,
       explanationVi: 'Linh và Sam đã giải mã dãy nhị phân ASCII 8-bit đó thành chữ HELP để tìm ra hộp lưu giữ kỷ vật!'
-    }
+    },
+    quizPool: [
+      {
+        question: 'What did the blinking light pattern "01001000 01000101 01001100 01010000" from the drone spell out?',
+        options: ['BOOK', 'HELP', 'CODE'],
+        correctIndex: 1,
+        explanationVi: 'Linh và Sam đã giải mã dãy nhị phân ASCII 8-bit đó thành chữ HELP để tìm ra hộp lưu giữ kỷ vật!'
+      },
+      {
+        question: 'Which book hid the brass latch behind it in Aisle 42?',
+        options: [
+          'The 1996 School Yearbook.',
+          'The 2026 Robotics Manual.',
+          'An Astronomy Star Atlas.'
+        ],
+        correctIndex: 0,
+        explanationVi: 'Chiếc chốt đồng bí mật nằm phía sau cuốn Kỷ yếu Trường học năm 1996!'
+      },
+      {
+        question: 'How did Linh and Sam unlock the keypad on the secret shelf?',
+        options: [
+          'They entered the year 1996 converted into binary.',
+          'They asked Dewey Drone to push the door open.',
+          'They guessed a random 4-letter word.'
+        ],
+        correctIndex: 0,
+        explanationVi: 'Linh đã đổi năm thành lập thư viện 1996 sang số nhị phân để mở khóa ô bí mật!'
+      },
+      {
+        question: 'How do computers store every letter, photo, and video according to the final page?',
+        options: [
+          'Using only 0s and 1s.',
+          'Using tiny ink bottles inside the tablet.',
+          'Using secret brass latches.'
+        ],
+        correctIndex: 0,
+        explanationVi: 'Máy tính lưu trữ mọi chữ cái, hình ảnh và video bằng hai chữ số nhị phân 0 và 1!'
+      }
+    ]
   },
   {
     id: 'comic_emerald_bay',
@@ -1195,6 +1407,601 @@ export const COMIC_BOOKS_CATALOG: ComicBook[] = [
       ],
       correctIndex: 0,
       explanationVi: 'Maya và Leo đã báo vị trí chính xác cho kiểm lâm biển qua bộ đàm và chiếu đèn hỗ trợ an toàn từ trên thuyền!'
-    }
+    },
+    quizPool: [
+      {
+        question: 'What is the smartest thing Maya and Leo did when they discovered the trapped sea turtle?',
+        options: [
+          'They radioed Ranger Tuan with exact coordinates and shined a spotlight from the boat.',
+          'They threw more plastic bottles into the water to mark the spot.',
+          'They ignored the net and sailed back to sleep.'
+        ],
+        correctIndex: 0,
+        explanationVi: 'Maya và Leo đã báo vị trí chính xác cho kiểm lâm biển qua bộ đàm và chiếu đèn hỗ trợ an toàn từ trên thuyền!'
+      },
+      {
+        question: 'What caused the water near the reef to glow bright cyan on Page 1?',
+        options: [
+          'A sunken flashlight battery.',
+          'Bio-luminescent plankton sparkling in the moving water.',
+          'Green paint from an old boat.'
+        ],
+        correctIndex: 1,
+        explanationVi: 'Sinh vật phù du phát quang sinh học (bio-luminescent plankton) tạo nên ánh sáng xanh lấp lánh!'
+      },
+      {
+        question: 'What did Ranger Tuan plan to turn the old recycled fishing nets into?',
+        options: [
+          'Recycled school backpacks.',
+          'Giant fishing boats.',
+          'Plastic water bottles.'
+        ],
+        correctIndex: 0,
+        explanationVi: 'Kiểm lâm Tuấn cho biết lưới cũ sau khi thu gom sẽ được tái chế thành ba lô đi học (recycled backpacks)!'
+      },
+      {
+        question: 'Why are healthy coral reefs helpful to coastal towns?',
+        options: [
+          'They block boats from entering the bay.',
+          'They help protect coastlines from big ocean storms.',
+          'They produce limestone cliffs overnight.'
+        ],
+        correctIndex: 1,
+        explanationVi: 'Rạn san hô khỏe mạnh giúp che chắn và bảo vệ đường bờ biển khỏi những cơn bão lớn!'
+      }
+    ]
+  },
+  {
+    id: 'comic_clockwork_owl',
+    title: 'Toby & The Clockwork Owl',
+    subtitle: 'Invention & Solar Energy · Workshop Adventure',
+    category: 'fantasy',
+    categoryLabel: 'Phiêu lưu & Sáng chế',
+    ageLevel: '9–12 tuổi · Lớp 4–6',
+    sourceCredit: 'B2KS Original Invention Story Series',
+    coverImage: makeComicCoverSvg(
+      '#78350F',
+      '#1E293B',
+      'INVENTION LAB',
+      'The Clockwork Owl',
+      '<circle cx="0" cy="0" r="68" fill="#F59E0B" stroke="#FEF08A" stroke-width="5"/><circle cx="0" cy="0" r="46" fill="#92400E" stroke="#FDE047" stroke-width="3"/><circle cx="-18" cy="-8" r="11" fill="#FEF08A"/><circle cx="18" cy="-8" r="11" fill="#FEF08A"/><polygon points="-6,6 6,6 0,20" fill="#FBBF24"/>'
+    ),
+    accentColor: '#B45309',
+    summaryVi:
+      'Cậu bé Toby tìm thấy chú cú máy bằng đồng trong xưởng của Ông nội và cùng giải mã bản thiết kế chiếc diều năng lượng Mặt Trời!',
+    pages: [
+      {
+        pageNumber: 1,
+        layout: 'top-wide',
+        panels: [
+          {
+            scene: 'clock_workshop',
+            caption: 'Saturday rain patters against Grandfather’s sunny attic clock workshop.',
+            dialogues: [
+              { speaker: 'Toby', text: 'Grandpa, what is this dusty brass owl sitting inside the cedar cabinet?', side: 'left' },
+              { speaker: 'Grandpa', text: 'Aha! That is Archimedes. Wind his golden key three times and watch carefully!', side: 'right' }
+            ]
+          },
+          {
+            scene: 'clock_owl_fly',
+            sfx: 'TICK-TOCK!',
+            dialogues: [
+              { speaker: 'Toby', text: 'Whoa! His wings unfold smoothly and his amber eyes light up!', side: 'left', bubbleType: 'shout' }
+            ]
+          },
+          {
+            scene: 'clock_kite_blueprint',
+            dialogues: [
+              { speaker: 'Grandpa', text: 'Look at the rolled parchment tucked beneath his wing—my old Solar Sky-Kite plan!', side: 'right' }
+            ]
+          }
+        ],
+        vocab: [
+          { word: 'brass', pos: 'noun/adj', meaningVi: 'đồng thau' },
+          { word: 'cabinet', pos: 'noun', meaningVi: 'tủ gỗ có ngăn' },
+          { word: 'blueprint', pos: 'noun', meaningVi: 'bản thiết kế kỹ thuật' }
+        ]
+      },
+      {
+        pageNumber: 2,
+        layout: '2x2',
+        panels: [
+          {
+            scene: 'clock_kite_blueprint',
+            caption: 'Together they spread the blueprint across the workbench.',
+            dialogues: [
+              { speaker: 'Toby', text: 'This kite carries a lightweight solar panel to power an automatic wind-speed sensor!', side: 'left' }
+            ]
+          },
+          {
+            scene: 'clock_workshop',
+            dialogues: [
+              { speaker: 'Grandpa', text: 'Right! If we balance bamboo struts evenly, it will glide without heavy batteries.', side: 'right' }
+            ]
+          },
+          {
+            scene: 'clock_owl_fly',
+            sfx: 'WHIRR!',
+            dialogues: [
+              { speaker: 'Toby', text: 'Even Archimedes nods whenever the wing balance is level!', side: 'left' }
+            ]
+          },
+          {
+            scene: 'clock_sky_launch',
+            caption: 'By Sunday afternoon, the clouds clear and a steady breeze crosses Clover Hill.',
+            dialogues: [
+              { speaker: 'Grandpa', text: 'Solar gauge is green! Ready to test our clean-energy flyer, Toby?', side: 'right' }
+            ]
+          }
+        ],
+        vocab: [
+          { word: 'lightweight', pos: 'adj', meaningVi: 'nhẹ cân' },
+          { word: 'balance', pos: 'verb/noun', meaningVi: 'cân bằng' },
+          { word: 'breeze', pos: 'noun', meaningVi: 'làn gió nhẹ' }
+        ]
+      },
+      {
+        pageNumber: 3,
+        layout: 'top-wide',
+        panels: [
+          {
+            scene: 'clock_sky_launch',
+            sfx: 'SOAR!',
+            caption: 'Toby jogs ten steps forward and the golden kite climbs above the tall pines!',
+            dialogues: [
+              { speaker: 'Toby', text: 'It’s flying! Look at the weather monitor on my wrist reading wind speed live!', side: 'left', bubbleType: 'shout' },
+              { speaker: 'Grandpa', text: 'Old gears and new solar science make an unstoppable team!', side: 'right' }
+            ]
+          },
+          {
+            scene: 'clock_owl_fly',
+            caption: 'Invention Tip: Combining mechanical balance with clean solar power saves energy and weight.',
+            dialogues: [
+              { speaker: 'Toby', text: 'Thank you, Grandpa and Archimedes! Next we’ll build a solar sailboat!', side: 'center' }
+            ]
+          }
+        ],
+        vocab: [
+          { word: 'clean energy', pos: 'noun', meaningVi: 'năng lượng sạch' },
+          { word: 'unstoppable', pos: 'adj', meaningVi: 'không thể ngăn cản, tuyệt vời' }
+        ]
+      }
+    ],
+    quiz: {
+      question: 'What was tucked beneath the clockwork owl’s wing?',
+      options: [
+        'A secret map to a pirate cave.',
+        'Grandfather’s old Solar Sky-Kite blueprint.',
+        'A chocolate recipe.'
+      ],
+      correctIndex: 1,
+      explanationVi: 'Dưới cánh chú cú máy Archimedes là bản thiết kế chiếc diều năng lượng Mặt Trời (Solar Sky-Kite blueprint)!'
+    },
+    quizPool: [
+      {
+        question: 'What was tucked beneath the clockwork owl’s wing?',
+        options: [
+          'A secret map to a pirate cave.',
+          'Grandfather’s old Solar Sky-Kite blueprint.',
+          'A chocolate recipe.'
+        ],
+        correctIndex: 1,
+        explanationVi: 'Dưới cánh chú cú máy Archimedes là bản thiết kế chiếc diều năng lượng Mặt Trời (Solar Sky-Kite blueprint)!'
+      },
+      {
+        question: 'How does the kite power its automatic wind-speed sensor?',
+        options: [
+          'With a lightweight solar panel.',
+          'With heavy lead car batteries.',
+          'With a long extension cord from the house.'
+        ],
+        correctIndex: 0,
+        explanationVi: 'Chiếc diều gắn tấm pin mặt trời siêu nhẹ (lightweight solar panel) nên không cần pin nặng!'
+      },
+      {
+        question: 'How many times did Grandpa tell Toby to wind the owl’s golden key?',
+        options: ['Three times.', 'Ten times.', 'Once a year.'],
+        correctIndex: 0,
+        explanationVi: 'Ông nội bảo Toby vặn chìa khóa vàng đúng 3 vòng (three times)!'
+      },
+      {
+        question: 'What material did Grandpa use for the kite struts to keep it balanced and light?',
+        options: ['Bamboo struts.', 'Iron pipes.', 'Brick tiles.'],
+        correctIndex: 0,
+        explanationVi: 'Hai ông cháu dùng thanh tre (bamboo struts) nhẹ và dẻo dai để giữ thăng bằng cho diều!'
+      }
+    ]
+  },
+  {
+    id: 'comic_mars_greenhouse',
+    title: 'Seedlings on Mars Station',
+    subtitle: 'Space Botany · Hydroponics Science',
+    category: 'science',
+    categoryLabel: 'Khoa học & Không gian',
+    ageLevel: '10–13 tuổi · Lớp 5–7',
+    sourceCredit: 'B2KS Space STEM Series',
+    coverImage: makeComicCoverSvg(
+      '#991B1B',
+      '#0F172A',
+      'MARS STEM',
+      'Mars Greenhouse',
+      '<path d="M -70 40 A 70 70 0 0 1 70 40 Z" fill="rgba(56,189,248,0.28)" stroke="#7DD3FC" stroke-width="5"/><line x1="0" y1="40" x2="0" y2="-10" stroke="#22C55E" stroke-width="7" stroke-linecap="round"/><ellipse cx="-18" cy="-4" rx="18" ry="10" transform="rotate(-25 -18 -4)" fill="#4ADE80"/><ellipse cx="18" cy="-10" rx="18" ry="10" transform="rotate(25 18 -10)" fill="#22C55E"/>'
+    ),
+    accentColor: '#DC2626',
+    summaryVi:
+      'Trên Trạm Vũ trụ Sao Hỏa, cô bé Hana phải nhanh chóng tìm ra nguyên nhân khiến vườn cà chua thủy canh bị héo trước cơn bão bụi đỏ!',
+    pages: [
+      {
+        pageNumber: 1,
+        layout: 'top-wide',
+        panels: [
+          {
+            scene: 'mars_dome',
+            caption: 'Mars Habitat Dome 3. Red dust swirls outside the thick curved glass.',
+            dialogues: [
+              { speaker: 'Hana', text: 'Good morning, tomatoes! Wait—why are your green leaves drooping today?!', side: 'left' },
+              { speaker: 'Commander', text: 'Our crew needs fresh vegetables for nutrition, Hana. What went wrong?', side: 'right' }
+            ]
+          },
+          {
+            scene: 'mars_plants',
+            dialogues: [
+              { speaker: 'Hana', text: 'Look closely: the grow lamps are bright, and the air temperature is 24°C. Let’s test the water!', side: 'left' }
+            ]
+          },
+          {
+            scene: 'mars_water_lab',
+            sfx: 'BEEP!',
+            dialogues: [
+              { speaker: 'Hana', text: 'Bingo! The nutrient pump filter is clogged with minerals, so roots aren’t getting dissolved oxygen!', side: 'center', bubbleType: 'shout' }
+            ]
+          }
+        ],
+        vocab: [
+          { word: 'nutrition', pos: 'noun', meaningVi: 'chất dinh dưỡng' },
+          { word: 'clogged', pos: 'adj', meaningVi: 'bị tắc nghẽn' },
+          { word: 'oxygen', pos: 'noun', meaningVi: 'khí ô-xy' }
+        ]
+      },
+      {
+        pageNumber: 2,
+        layout: '2x2',
+        panels: [
+          {
+            scene: 'mars_water_lab',
+            caption: 'Hana rinses the filter mesh and adds natural mineral nutrients into the tank.',
+            dialogues: [
+              { speaker: 'Hana', text: 'Now tiny air bubbles are flowing around every root again!', side: 'left' }
+            ]
+          },
+          {
+            scene: 'mars_plants',
+            dialogues: [
+              { speaker: 'Commander', text: 'And look—she even added friendly beeswing vibrators to help pollinate the yellow blossoms!', side: 'right' }
+            ]
+          },
+          {
+            scene: 'mars_dome',
+            caption: 'Two weeks later, bright cherry tomatoes hang like red planets inside the dome.',
+            sfx: 'SPARKLE!',
+            dialogues: [
+              { speaker: 'Hana', text: 'Growing food on Mars takes patience, science, and clean water!', side: 'left' }
+            ]
+          },
+          {
+            scene: 'mars_harvest',
+            dialogues: [
+              { speaker: 'Commander', text: 'Best salad in the solar system! Mission Greenhouse Saved!', side: 'center', bubbleType: 'shout' }
+            ]
+          }
+        ],
+        vocab: [
+          { word: 'pollinate', pos: 'verb', meaningVi: 'thụ phấn cho hoa' },
+          { word: 'harvest', pos: 'noun/verb', meaningVi: 'thu hoạch, mùa gặt' }
+        ]
+      }
+    ],
+    quiz: {
+      question: 'Why were the tomato plants drooping inside Mars Dome 3?',
+      options: [
+        'A clogged nutrient pump filter blocked dissolved oxygen from reaching the roots.',
+        'The dome was freezing below 0°C.',
+        'Someone painted the red glass black.'
+      ],
+      correctIndex: 0,
+      explanationVi: 'Bộ lọc máy bơm dinh dưỡng bị tắc khiến rễ cây thủy canh không nhận đủ ô-xy hòa tan!'
+    },
+    quizPool: [
+      {
+        question: 'Why were the tomato plants drooping inside Mars Dome 3?',
+        options: [
+          'A clogged nutrient pump filter blocked dissolved oxygen from reaching the roots.',
+          'The dome was freezing below 0°C.',
+          'Someone painted the red glass black.'
+        ],
+        correctIndex: 0,
+        explanationVi: 'Bộ lọc máy bơm dinh dưỡng bị tắc khiến rễ cây thủy canh không nhận đủ ô-xy hòa tan!'
+      },
+      {
+        question: 'What was the air temperature inside Mars Habitat Dome 3?',
+        options: ['24°C', '-50°C', '100°C'],
+        correctIndex: 0,
+        explanationVi: 'Nhiệt độ bên trong nhà kính luôn ấm áp ở mức 24°C!'
+      },
+      {
+        question: 'How did Hana fix the clogged hydroponic tank?',
+        options: [
+          'She rinsed the filter mesh and restored air bubbles and minerals.',
+          'She opened the dome window to Martian dust.',
+          'She replaced tomatoes with plastic toys.'
+        ],
+        correctIndex: 0,
+        explanationVi: 'Hana rửa sạch lưới lọc và bổ sung khoáng chất cùng bọt khí ô-xy vào bể thủy canh!'
+      },
+      {
+        question: 'Why does Mars crew grow fresh vegetables in space?',
+        options: [
+          'For essential nutrition and healthy meals.',
+          'To hide from the Commander.',
+          'To sell them to martian squirrels.'
+        ],
+        correctIndex: 0,
+        explanationVi: 'Phi hành đoàn cần rau quả tươi để bổ sung dinh dưỡng (nutrition) trong hành trình dài!'
+      }
+    ]
+  },
+  {
+    id: 'comic_time_compass',
+    title: 'The Paper Crane Compass',
+    subtitle: 'Origami & Kindness · Lantern Festival',
+    category: 'fantasy',
+    categoryLabel: 'Văn hóa & Phép màu',
+    ageLevel: '9–12 tuổi · Lớp 4–6',
+    sourceCredit: 'B2KS Cultural Tales Series',
+    coverImage: makeComicCoverSvg(
+      '#7C2D12',
+      '#4C1D95',
+      'LANTERN TALE',
+      'Paper Crane Compass',
+      '<polygon points="0,-55 58,15 0,42 -58,15" fill="#FDE047" stroke="#FEF9C3" stroke-width="4"/><polygon points="0,-55 24,-10 0,42 -24,-10" fill="#F59E0B"/><circle cx="0" cy="-68" r="14" fill="#FB7185"/>'
+    ),
+    accentColor: '#DB2777',
+    summaryVi:
+      'Tại lễ hội đèn lồng mùa thu, bạn nhỏ Kenji và Yuki gấp một chú hạc giấy vàng biết phát sáng, dẫn đường giúp đỡ mọi người khắp khu phố!',
+    pages: [
+      {
+        pageNumber: 1,
+        layout: 'top-wide',
+        panels: [
+          {
+            scene: 'crane_origami',
+            caption: 'Evening before the Autumn Lantern Festival. Kenji folds delicate golden paper.',
+            dialogues: [
+              { speaker: 'Kenji', text: 'Grandma taught me: fold every corner carefully with a generous heart.', side: 'left' },
+              { speaker: 'Yuki', text: 'Wait—why is your paper crane’s beak pointing toward the river bridge?!', side: 'right' }
+            ]
+          },
+          {
+            scene: 'crane_lanterns',
+            sfx: 'SHIMMER!',
+            dialogues: [
+              { speaker: 'Kenji', text: 'Whoa! It’s glowing softly like a little lantern compass!', side: 'left' }
+            ]
+          },
+          {
+            scene: 'crane_bridge',
+            dialogues: [
+              { speaker: 'Yuki', text: 'Look over there by the bridge! Little Mia dropped her basket of paper stars!', side: 'right', bubbleType: 'shout' }
+            ]
+          }
+        ],
+        vocab: [
+          { word: 'generous', pos: 'adj', meaningVi: 'hào phóng, tốt bụng' },
+          { word: 'delicate', pos: 'adj', meaningVi: 'tinh tế, mỏng manh' },
+          { word: 'compass', pos: 'noun', meaningVi: 'la bàn chỉ hướng' }
+        ]
+      },
+      {
+        pageNumber: 2,
+        layout: 'top-wide',
+        panels: [
+          {
+            scene: 'crane_bridge',
+            caption: 'Kenji and Yuki quickly gather every fallen star lantern and return them safely.',
+            dialogues: [
+              { speaker: 'Kenji', text: 'Here you go! And let’s tie the ribbon tightly so they stay safe in the wind.', side: 'left' },
+              { speaker: 'Yuki', text: 'Look! Every time we help someone, another lantern in the town square lights up brighter!', side: 'right' }
+            ]
+          },
+          {
+            scene: 'crane_festival',
+            sfx: 'GLOW!',
+            caption: 'Soon the whole neighborhood shines beneath hundreds of warm golden lanterns.',
+            dialogues: [
+              { speaker: 'Kenji', text: 'Kindness is the brightest compass of all—it always points us toward helping others!', side: 'center' }
+            ]
+          }
+        ],
+        vocab: [
+          { word: 'neighborhood', pos: 'noun', meaningVi: 'khu phố, xóm giềng' },
+          { word: 'kindness', pos: 'noun', meaningVi: 'lòng tốt, sự tử tế' }
+        ]
+      }
+    ],
+    quiz: {
+      question: 'Where did Kenji’s glowing paper crane compass lead him and Yuki first?',
+      options: [
+        'To the river bridge, where someone dropped a basket of paper stars.',
+        'Inside an empty train station.',
+        'To a snowy mountain peak.'
+      ],
+      correctIndex: 0,
+      explanationVi: 'Hạc giấy đã dẫn Kenji và Yuki ra cây cầu sông để nhặt giúp giỏ sao giấy bị rơi!'
+    },
+    quizPool: [
+      {
+        question: 'Where did Kenji’s glowing paper crane compass lead him and Yuki first?',
+        options: [
+          'To the river bridge, where someone dropped a basket of paper stars.',
+          'Inside an empty train station.',
+          'To a snowy mountain peak.'
+        ],
+        correctIndex: 0,
+        explanationVi: 'Hạc giấy đã dẫn Kenji và Yuki ra cây cầu sông để nhặt giúp giỏ sao giấy bị rơi!'
+      },
+      {
+        question: 'Who taught Kenji how to fold corners carefully with a generous heart?',
+        options: ['His Grandma.', 'A train conductor.', 'A robot cat.'],
+        correctIndex: 0,
+        explanationVi: 'Bà ngoại (Grandma) đã dạy Kenji cách gấp giấy cẩn thận với tấm lòng nhân hậu!'
+      },
+      {
+        question: 'What happened whenever Kenji and Yuki helped someone at the festival?',
+        options: [
+          'Another lantern in the town square lit up brighter.',
+          'It started to snow heavily.',
+          'The paper crane disappeared forever.'
+        ],
+        correctIndex: 0,
+        explanationVi: 'Mỗi khi hai bạn giúp đỡ ai đó, đèn lồng ở quảng trường lại tỏa sáng rực rỡ hơn!'
+      },
+      {
+        question: 'According to Kenji, what is the brightest compass of all?',
+        options: ['Kindness.', 'Gold coins.', 'Fast bicycles.'],
+        correctIndex: 0,
+        explanationVi: 'Kenji kết luận rằng Lòng tốt (Kindness) chính là chiếc la bàn tỏa sáng nhất!'
+      }
+    ]
+  },
+  {
+    id: 'comic_cipher_garden',
+    title: 'The Secret of Echo Garden',
+    subtitle: 'Music & Nature Puzzle · Twins Mystery',
+    category: 'mystery',
+    categoryLabel: 'Bí ẩn & Âm nhạc',
+    ageLevel: '10–13 tuổi · Lớp 5–7',
+    sourceCredit: 'B2KS Mystery Puzzle Club',
+    coverImage: makeComicCoverSvg(
+      '#065F46',
+      '#1E1B4B',
+      'MYSTERY PUZZLE',
+      'Echo Garden Secret',
+      '<circle cx="0" cy="-10" r="52" fill="#34D399" opacity="0.3"/><polygon points="0,-60 45,25 -45,25" fill="rgba(167,243,208,0.85)" stroke="#FFFFFF" stroke-width="4"/><circle cx="-24" cy="-28" r="10" fill="#F472B6"/><circle cx="28" cy="-18" r="8" fill="#FACC15"/>'
+    ),
+    accentColor: '#059669',
+    summaryVi:
+      'Cặp song sinh Mia và Noah giải mã các viên đá phát nhạc và lăng kính cầu vồng để mở cánh cổng Khu bảo tồn Bướm cổ tích!',
+    pages: [
+      {
+        pageNumber: 1,
+        layout: 'top-wide',
+        panels: [
+          {
+            scene: 'garden_gate',
+            caption: 'Inside Willow Botanical Park stands an overgrown ivy gate with a musical lock.',
+            dialogues: [
+              { speaker: 'Mia', text: 'Look at this brass riddle: "Step on the three sunny notes to wake the prism!"', side: 'left' },
+              { speaker: 'Noah', text: 'Wait—those stepping stones look just like piano keys!', side: 'right' }
+            ]
+          },
+          {
+            scene: 'garden_music_stones',
+            sfx: 'DO-MI-SOL!',
+            dialogues: [
+              { speaker: 'Noah', text: 'C, E, and G—a cheerful major chord! The ivy gate is humming!', side: 'center' }
+            ]
+          },
+          {
+            scene: 'garden_prism',
+            dialogues: [
+              { speaker: 'Mia', text: 'Sunlight just hit that crystal prism and projected seven rainbow colors onto the lock!', side: 'left' }
+            ]
+          }
+        ],
+        vocab: [
+          { word: 'prism', pos: 'noun', meaningVi: 'lăng kính tách ánh sáng' },
+          { word: 'chord', pos: 'noun', meaningVi: 'hợp âm âm nhạc' },
+          { word: 'sanctuary', pos: 'noun', meaningVi: 'khu bảo tồn thiên nhiên' }
+        ]
+      },
+      {
+        pageNumber: 2,
+        layout: 'top-wide',
+        panels: [
+          {
+            scene: 'garden_prism',
+            caption: 'When Noah gently turns the mirror toward the emerald emblem, the lock clicks open.',
+            sfx: 'CLICK!',
+            dialogues: [
+              { speaker: 'Noah', text: 'White sunlight splits into red, orange, yellow, green, blue, indigo, and violet!', side: 'right' }
+            ]
+          },
+          {
+            scene: 'garden_butterflies',
+            caption: 'Beyond the gate lies a peaceful Butterfly Sanctuary blooming with lavender.',
+            dialogues: [
+              { speaker: 'Mia', text: 'Look at hundreds of morpho butterflies! Music and light unlocked a hidden paradise!', side: 'left' },
+              { speaker: 'Noah', text: 'Let’s sketch them quietly in our nature journal so we protect their home.', side: 'right' }
+            ]
+          }
+        ],
+        vocab: [
+          { word: 'spectrum', pos: 'noun', meaningVi: 'quang phổ 7 màu cầu vồng' },
+          { word: 'lavender', pos: 'noun', meaningVi: 'hoa oải hương' }
+        ]
+      }
+    ],
+    quiz: {
+      question: 'Which musical notes did Noah and Mia step on to wake the gate lock?',
+      options: [
+        'C, E, and G (DO-MI-SOL major chord).',
+        'Every black stone at midnight.',
+        'Ten random drums.'
+      ],
+      correctIndex: 0,
+      explanationVi: 'Hai anh em song sinh đã bước đúng lên hợp âm trưởng vui tươi C - E - G (Đô - Mi - Sol)!'
+    },
+    quizPool: [
+      {
+        question: 'Which musical notes did Noah and Mia step on to wake the gate lock?',
+        options: [
+          'C, E, and G (DO-MI-SOL major chord).',
+          'Every black stone at midnight.',
+          'Ten random drums.'
+        ],
+        correctIndex: 0,
+        explanationVi: 'Hai anh em song sinh đã bước đúng lên hợp âm trưởng vui tươi C - E - G (Đô - Mi - Sol)!'
+      },
+      {
+        question: 'What did the crystal prism do when sunlight shined through it?',
+        options: [
+          'It split white sunlight into seven rainbow colors.',
+          'It froze the garden pond.',
+          'It played loud rock music.'
+        ],
+        correctIndex: 0,
+        explanationVi: 'Lăng kính pha lê đã tách ánh sáng trắng thành dải cầu vồng 7 sắc rực rỡ!'
+      },
+      {
+        question: 'What hidden place was waiting behind the ivy gate?',
+        options: [
+          'A peaceful Butterfly Sanctuary full of lavender.',
+          'A noisy highway.',
+          'An empty basketball court.'
+        ],
+        correctIndex: 0,
+        explanationVi: 'Phía sau cánh cổng thường xuân là Khu bảo tồn Bướm yên bình ngập tràn hoa oải hương!'
+      },
+      {
+        question: 'Why did Noah suggest sketching the butterflies quietly in their journal?',
+        options: [
+          'To observe nature respectfully and protect the butterflies’ home.',
+          'Because their camera ran out of film.',
+          'To scare the butterflies out of the garden.'
+        ],
+        correctIndex: 0,
+        explanationVi: 'Hai bạn vẽ lại thật nhẹ nhàng vào sổ tay thiên nhiên để tôn trọng và bảo vệ ngôi nhà của đàn bướm!'
+      }
+    ]
   }
 ];

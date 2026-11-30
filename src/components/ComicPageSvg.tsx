@@ -116,6 +116,30 @@ function getSceneTheme(scene: PanelSceneId): {
     }
     return { skyTop: '#0F172A', skyBot: '#312E81', ground: '#475569', stars: true };
   }
+  if (scene.startsWith('clock_')) {
+    if (scene === 'clock_sky_launch') {
+      return { skyTop: '#0EA5E9', skyBot: '#BAE6FD', ground: '#16A34A', sun: true };
+    }
+    return { skyTop: '#451A03', skyBot: '#92400E', ground: '#78350F' };
+  }
+  if (scene.startsWith('mars_')) {
+    if (scene === 'mars_plants' || scene === 'mars_water_lab') {
+      return { skyTop: '#0F172A', skyBot: '#0E7490', ground: '#1E293B' };
+    }
+    return { skyTop: '#7F1D1D', skyBot: '#EA580C', ground: '#9A3412', stars: true };
+  }
+  if (scene.startsWith('crane_')) {
+    if (scene === 'crane_lanterns' || scene === 'crane_festival') {
+      return { skyTop: '#1E1B4B', skyBot: '#7E22CE', ground: '#334155', stars: true };
+    }
+    return { skyTop: '#7C2D12', skyBot: '#A855F7', ground: '#475569', stars: true };
+  }
+  if (scene.startsWith('garden_')) {
+    if (scene === 'garden_butterflies') {
+      return { skyTop: '#38BDF8', skyBot: '#A7F3D0', ground: '#059669', sun: true };
+    }
+    return { skyTop: '#065F46', skyBot: '#34D399', ground: '#047857', sun: true };
+  }
   // Emerald bay
   if (scene === 'bay_coral_glow' || scene === 'bay_ghost_net' || scene === 'bay_turtle_free') {
     return { skyTop: '#0369A1', skyBot: '#0D9488', ground: '#0F766E' };
@@ -203,6 +227,41 @@ function renderCharacterFigure(
     shirt = '#F59E0B';
     skin = '#C2855A';
     hasHeadphones = true;
+  } else if (s.includes('toby')) {
+    hair = '#78350F';
+    shirt = '#D97706';
+    skin = '#FED7AA';
+    hasGlasses = true;
+  } else if (s.includes('grandpa')) {
+    hair = '#CBD5E1';
+    shirt = '#0F766E';
+    skin = '#FDBA74';
+    hasGlasses = true;
+  } else if (s.includes('hana')) {
+    hair = '#1E293B';
+    shirt = '#E11D48';
+    skin = '#FED7AA';
+  } else if (s.includes('commander')) {
+    hair = '#475569';
+    shirt = '#2563EB';
+    skin = '#FDBA74';
+  } else if (s.includes('kenji')) {
+    hair = '#0F172A';
+    shirt = '#0284C7';
+    skin = '#FED7AA';
+  } else if (s.includes('yuki')) {
+    hair = '#312E81';
+    shirt = '#EC4899';
+    skin = '#FED7AA';
+  } else if (s.includes('mia')) {
+    hair = '#92400E';
+    shirt = '#10B981';
+    skin = '#FDBA74';
+  } else if (s.includes('noah')) {
+    hair = '#1E293B';
+    shirt = '#7C3AED';
+    skin = '#FDBA74';
+    hasGlasses = true;
   } else if (s.includes('linh') || s.includes('maya')) {
     hair = '#1E293B';
     shirt = '#EC4899';
@@ -369,6 +428,61 @@ function renderPanelProp(scene: PanelSceneId, rect: PanelRect): React.ReactNode 
             strokeWidth="3"
             strokeDasharray="6 4"
           />
+        )}
+      </g>
+    );
+  }
+  if (scene === 'clock_workshop' || scene === 'clock_owl_fly' || scene === 'clock_kite_blueprint') {
+    return (
+      <g>
+        <circle cx={cx} cy={bottomY - 96} r="36" fill="#D97706" stroke="#1E293B" strokeWidth="3" />
+        <circle cx={cx} cy={bottomY - 96} r="22" fill="#FEF08A" stroke="#78350F" strokeWidth="2.5" />
+        {scene === 'clock_kite_blueprint' && (
+          <rect x={cx - 46} y={bottomY - 58} width="92" height="32" rx="4" fill="#1D4ED8" stroke="#E0F2FE" strokeWidth="2" />
+        )}
+      </g>
+    );
+  }
+  if (scene === 'clock_sky_launch') {
+    return (
+      <g>
+        <polygon points={`${cx},${bottomY - 172} ${cx + 46},${bottomY - 122} ${cx},${bottomY - 82} ${cx - 46},${bottomY - 122}`} fill="#FACC15" stroke="#1E293B" strokeWidth="2.5" />
+        <line x1={cx} y1={bottomY - 82} x2={cx - 24} y2={bottomY - 22} stroke="#F8FAFC" strokeWidth="2" strokeDasharray="5 4" />
+      </g>
+    );
+  }
+  if (scene.startsWith('mars_')) {
+    return (
+      <g>
+        <path d={`M ${cx - 75} ${bottomY - 30} A 75 68 0 0 1 ${cx + 75} ${bottomY - 30} Z`} fill="rgba(125,211,252,0.22)" stroke="#7DD3FC" strokeWidth="2.5" />
+        <line x1={cx} y1={bottomY - 30} x2={cx} y2={bottomY - 82} stroke="#22C55E" strokeWidth="5" strokeLinecap="round" />
+        <circle cx={cx - 14} cy={bottomY - 68} r="7" fill="#EF4444" />
+        <circle cx={cx + 14} cy={bottomY - 76} r="7" fill="#EF4444" />
+      </g>
+    );
+  }
+  if (scene.startsWith('crane_')) {
+    return (
+      <g>
+        <polygon points={`${cx},${bottomY - 126} ${cx + 38},${bottomY - 86} ${cx},${bottomY - 68} ${cx - 38},${bottomY - 86}`} fill="#FDE047" stroke="#78350F" strokeWidth="2" />
+        <circle cx={cx - 56} cy={bottomY - 120} r="14" fill="#FB7185" stroke="#FEF9C3" strokeWidth="2" />
+        <circle cx={cx + 58} cy={bottomY - 114} r="12" fill="#F59E0B" stroke="#FEF9C3" strokeWidth="2" />
+      </g>
+    );
+  }
+  if (scene.startsWith('garden_')) {
+    return (
+      <g>
+        <polygon points={`${cx},${bottomY - 140} ${cx + 28},${bottomY - 84} ${cx - 28},${bottomY - 84}`} fill="rgba(186,230,253,0.85)" stroke="#FFFFFF" strokeWidth="2.5" />
+        {scene === 'garden_music_stones' &&
+          ['#F87171', '#FACC15', '#34D399'].map((col, idx) => (
+            <rect key={col} x={cx - 54 + idx * 38} y={bottomY - 48} width="32" height="16" rx="4" fill={col} stroke="#1E293B" strokeWidth="2" />
+          ))}
+        {scene === 'garden_butterflies' && (
+          <>
+            <ellipse cx={cx - 42} cy={bottomY - 116} rx="12" ry="8" fill="#38BDF8" stroke="#1E293B" strokeWidth="1.8" />
+            <ellipse cx={cx + 46} cy={bottomY - 126} rx="12" ry="8" fill="#F472B6" stroke="#1E293B" strokeWidth="1.8" />
+          </>
         )}
       </g>
     );

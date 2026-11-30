@@ -5,8 +5,10 @@ import {
   getLocationEntrancePos,
   getLocationVisualCenter,
   HOUSE_WORLD,
+  normalizeMapTerrainTheme,
   PLOTS,
   PRIVATE_ROOM_WORLD,
+  resolveEditableLandmarks,
   resolveNeighborhoodLocations,
   ROOM_DECOR_SLOTS,
   STREET_WORLD
@@ -1877,11 +1879,58 @@ export function drawNeighborhoodWorld(
   ctx.quadraticCurveTo(2160, 180, W, 235);
   ctx.fill();
 
+  const mapTheme = normalizeMapTerrainTheme(state.mapTheme);
   const grassGrad = ctx.createLinearGradient(0, 225, 0, H);
-  grassGrad.addColorStop(0, wCond === 'snow' ? '#D1FAE5' : '#58D68D');
-  grassGrad.addColorStop(1, wCond === 'snow' ? '#A7F3D0' : '#2ECC71');
+  grassGrad.addColorStop(
+    0,
+    wCond === 'snow' ? '#D1FAE5' : mapTheme === 'low_hills' ? '#BEF264' : mapTheme === 'winding_paths' ? '#86EFAC' : '#58D68D'
+  );
+  grassGrad.addColorStop(
+    1,
+    wCond === 'snow' ? '#A7F3D0' : mapTheme === 'low_hills' ? '#65A30D' : '#2ECC71'
+  );
   ctx.fillStyle = grassGrad;
   ctx.fillRect(0, 225, W, H - 225);
+
+  if (mapTheme === 'low_hills') {
+    ctx.save();
+    [[110, 690, 95, 55], [120, 1300, 85, 50], [1415, 1520, 80, 48], [2260, 1980, 130, 72], [2320, 710, 90, 52]].forEach(([hx, hy, rx, ry]) => {
+      ctx.fillStyle = 'rgba(132, 204, 22, 0.45)';
+      ctx.beginPath(); ctx.ellipse(hx, hy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(77, 124, 15, 0.35)'; ctx.lineWidth = 3; ctx.stroke();
+    });
+    ctx.restore();
+  } else if (mapTheme === 'lake_park') {
+    ctx.save();
+    [{ cx: 2280, cy: 1985, rx: 170, ry: 112 }, { cx: 2300, cy: 715, rx: 105, ry: 62 }].forEach((lk) => {
+      ctx.fillStyle = '#FDE68A';
+      ctx.beginPath(); ctx.ellipse(lk.cx, lk.cy, lk.rx + 16, lk.ry + 14, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#38BDF8';
+      ctx.beginPath(); ctx.ellipse(lk.cx, lk.cy, lk.rx, lk.ry, 0, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.restore();
+  } else if (mapTheme === 'riverside') {
+    ctx.save();
+    [105, 2145].forEach((ry) => {
+      ctx.fillStyle = '#FDE68A';
+      ctx.fillRect(0, ry - 72, W, 144);
+      ctx.fillStyle = '#0EA5E9';
+      ctx.fillRect(0, ry - 58, W, 116);
+    });
+    ctx.restore();
+  } else if (mapTheme === 'winding_paths') {
+    ctx.save();
+    ctx.strokeStyle = '#D6D3D1';
+    ctx.lineWidth = 28;
+    ctx.lineCap = 'round';
+    ctx.setLineDash([28, 16]);
+    ctx.beginPath();
+    ctx.moveTo(180, 720); ctx.bezierCurveTo(640, 650, 1420, 760, 2250, 705);
+    ctx.moveTo(240, 1280); ctx.bezierCurveTo(760, 1360, 1520, 1260, 2280, 1340);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
 
   ctx.fillStyle = '#FDFEFE';
   ctx.strokeStyle = '#95A5A6';
@@ -2201,24 +2250,12 @@ export function drawNeighborhoodWorld(
     ctx.restore();
   }
 
-  // Plots & Family House (respect custom house override!)
+  // Family House (no empty plot labels so parents can freely customize the map)
   const houseOverride = state.buildingLayouts?.house;
-  PLOTS.forEach((p, idx) => {
-    if (idx === state.house.plotIndex && !houseOverride) {
-      drawStreetTownhouse(ctx, p.x, p.y, state.house.style, lighting, brand, 'classic');
-    } else if (!(houseOverride && idx === state.house.plotIndex)) {
-      ctx.fillStyle = 'rgba(255,255,255,0.65)';
-      ctx.strokeStyle = '#2C3E50';
-      ctx.setLineDash([8, 6]);
-      ctx.beginPath(); ctx.roundRect(p.x - 80, p.y - 45, 160, 95, 12); ctx.fill(); ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = '#2C3E50';
-      ctx.font = 'bold 12px Fredoka, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(`🌱 ${p.label}`, p.x, p.y + 5);
-    }
-  });
-  if (houseOverride) {
+  if (!houseOverride) {
+    const activePlot = PLOTS[state.house.plotIndex] || PLOTS[1];
+    drawStreetTownhouse(ctx, activePlot.x, activePlot.y, state.house.style, lighting, brand, 'classic');
+  } else {
     const hLoc = getLoc('house', PLOTS[1].x, PLOTS[1].y + 85);
     drawStreetTownhouse(ctx, hLoc.x, hLoc.y - 85, state.house.style, lighting, brand, hLoc.shape);
   }
@@ -2946,15 +2983,39 @@ export function drawNeighborhoodMinimap(
   ctx.translate(-me.x, -me.y);
 
   // Northern horizon sky & main neighborhood park pasture
+  const mmTheme = normalizeMapTerrainTheme(state.mapTheme);
   ctx.fillStyle = '#BAE6FD';
   ctx.fillRect(-700, -700, STREET_WORLD.width + 1400, 925);
-  ctx.fillStyle = '#5ECA47';
+  ctx.fillStyle = mmTheme === 'low_hills' ? '#84CC16' : mmTheme === 'winding_paths' ? '#6EE7B7' : '#5ECA47';
   ctx.fillRect(-700, 225, STREET_WORLD.width + 1400, STREET_WORLD.height + 700);
 
   // Subtle grass lawn bands so motion across open park feels crisp
   ctx.fillStyle = 'rgba(22, 163, 74, 0.14)';
   for (let gx = 0; gx < STREET_WORLD.width; gx += 240) {
     ctx.fillRect(gx, 225, 120, STREET_WORLD.height);
+  }
+
+  // Theme terrain overlay on minimap
+  if (mmTheme === 'lake_park') {
+    ctx.fillStyle = '#38BDF8';
+    ctx.beginPath(); ctx.ellipse(2280, 1985, 170, 112, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(2300, 715, 105, 62, 0, 0, Math.PI * 2); ctx.fill();
+  } else if (mmTheme === 'riverside') {
+    ctx.fillStyle = '#0EA5E9';
+    ctx.fillRect(-200, 48, STREET_WORLD.width + 400, 118);
+    ctx.fillRect(-200, 2085, STREET_WORLD.width + 400, 130);
+  } else if (mmTheme === 'low_hills') {
+    ctx.fillStyle = 'rgba(77, 124, 15, 0.35)';
+    [[110, 690, 95], [120, 1300, 85], [2260, 1980, 130], [2320, 710, 90]].forEach(([hx, hy, hr]) => {
+      ctx.beginPath(); ctx.arc(hx, hy, hr, 0, Math.PI * 2); ctx.fill();
+    });
+  } else if (mmTheme === 'winding_paths') {
+    ctx.strokeStyle = '#E7E5E4';
+    ctx.lineWidth = 24;
+    ctx.beginPath();
+    ctx.moveTo(180, 720); ctx.bezierCurveTo(640, 650, 1420, 760, 2250, 705);
+    ctx.moveTo(240, 1280); ctx.bezierCurveTo(760, 1360, 1520, 1260, 2280, 1340);
+    ctx.stroke();
   }
 
   // Warm light-brown brick sidewalks along all avenues
@@ -3066,11 +3127,17 @@ export function drawNeighborhoodMinimap(
     });
   }
 
-  // Central Leader Board & LED Billboard footprints
-  ctx.fillStyle = '#7C4D2B';
-  ctx.fillRect(670 - 38, 695 - 16, 76, 32);
-  ctx.fillStyle = '#FACC15';
-  ctx.fillRect(670 - 32, 695 - 10, 64, 20);
+  // Leader Board & Twin LED Billboards (editable via parent map layouts)
+  resolveEditableLandmarks(state).forEach((lm) => {
+    ctx.save();
+    ctx.translate(lm.x, lm.y);
+    ctx.rotate(-(lm.rotY || 0));
+    ctx.fillStyle = lm.id === 'leaderboard' ? '#7C4D2B' : '#1E293B';
+    ctx.fillRect(-lm.widthPx / 2, -lm.depthPx / 2, lm.widthPx, lm.depthPx);
+    ctx.fillStyle = lm.id === 'leaderboard' ? '#FACC15' : '#38BDF8';
+    ctx.fillRect(-lm.widthPx / 2 + 8, -lm.depthPx / 2 + 8, lm.widthPx - 16, lm.depthPx - 16);
+    ctx.restore();
+  });
 
   // Building footprints in world space (exact 1:1 scale & rotY aligned with 3D buildings)
   locations.forEach((loc) => {

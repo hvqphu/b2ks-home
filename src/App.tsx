@@ -16,6 +16,7 @@ import { AchievementsModal } from './components/AchievementsModal';
 import { SpeakingPracticeModal } from './components/SpeakingPracticeModal';
 import { ChurchBibleModal } from './components/ChurchBibleModal';
 import { MagicPortalModal } from './components/MagicPortalModal';
+import { FeedbackModal } from './components/FeedbackModal';
 
 export default function App() {
   const [activeModal, setActiveModal] = useState<ActiveReactModal>(null);
@@ -185,6 +186,9 @@ export default function App() {
       )}
       {bridge && unlocked && activeModal === 'magic_portal' && (
         <MagicPortalModal bridge={bridge} onClose={close} />
+      )}
+      {bridge && unlocked && activeModal === 'feedback' && (
+        <FeedbackModal bridge={bridge} onClose={close} />
       )}
       {bridge && unlocked && activeModal === 'admin_announcement' && (() => {
         const ann = bridge.getAdminAnnouncement?.();

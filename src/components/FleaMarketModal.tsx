@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ShoppingBag, Tag, Undo2, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Lock, ShoppingBag, Tag, Undo2, X } from 'lucide-react';
 import { B2KSBridge, CustomLabItem, FleaMarketListing } from '../types/b2ks';
 
 interface Props {
@@ -21,13 +21,26 @@ interface SellableOption {
 export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
   const [tab, setTab] = useState<'browse' | 'sell'>('browse');
   const [priceMap, setPriceMap] = useState<Record<string, number>>({});
+  const [buyingId, setBuyingId] = useState<string | null>(null);
   const [, setTick] = useState(0);
+
+  useEffect(() => {
+    const unsub = bridge.subscribe?.(() => setTick((t) => t + 1));
+    return () => {
+      if (typeof unsub === 'function') unsub();
+    };
+  }, [bridge]);
 
   const state = bridge.getState();
   const user = bridge.getCurrentUser();
+  const isVisiting = Boolean(bridge.isVisitingWorld?.());
+  const visitingInfo = isVisiting ? bridge.getVisitingWorld?.() : null;
+  const marketFamilyName = visitingInfo?.visitFamilyName || bridge.getFamilyName?.() || 'B2KS';
+  const activeListings = bridge.getActiveFleaMarketListings?.() || state.fleaMarketListings || [];
   const forceRefresh = () => setTick((t) => t + 1);
 
   const getSellableItems = (): SellableOption[] => {
+    if (isVisiting) return [];
     const result: SellableOption[] = [];
     user.inventory.forEach((id, invIndex) => {
       const cat = bridge.findCatalogItem(id);
@@ -60,6 +73,11 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
   };
 
   const handleListForSale = (opt: SellableOption) => {
+    if (isVisiting) {
+      bridge.playError();
+      bridge.showToast('🔒 Bạn chỉ có thể đăng bán vật phẩm tại Chợ Trời khu phố nhà mình!');
+      return;
+    }
     const askPrice = Math.max(1, Math.min(999, Number(priceMap[opt.uid] ?? 25)));
     if (opt.itemKind === 'inventory') {
       const idx =
@@ -99,58 +117,46 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
     forceRefresh();
   };
 
-  const handleBuyListing = (listing: FleaMarketListing) => {
-    if (listing.sellerId === user.id) return;
+  const handleBuyListing = async (listing: FleaMarketListing) => {
+    if (buyingId) return;
+    if (!isVisiting && listing.sellerId === user.id) return;
     if (user.points < listing.price) {
       bridge.playError();
       bridge.showToast(`❌ Bạn cần ${listing.price}⭐ để mua vật phẩm này!`);
       return;
     }
 
-    const now = Date.now();
-    const seller = state.members.find((m) => m.id === listing.sellerId);
-    user.points -= listing.price;
-    user.memberUpdatedAt = Math.max(now, (user.memberUpdatedAt || 0) + 1);
-    if (seller) {
-      if (bridge.isParent(seller)) {
-        const cap = bridge.getMaxParentPoints?.() ?? 500;
-        if (seller.points < cap) {
-          seller.points = Math.min(cap, seller.points + listing.price);
-        }
-      } else {
-        seller.points += listing.price;
+    if (bridge.buyFleaMarketListing) {
+      setBuyingId(listing.id);
+      try {
+        const res = await bridge.buyFleaMarketListing(listing);
+        bridge.showToast(res.msg);
+      } finally {
+        setBuyingId(null);
+        forceRefresh();
       }
-      seller.memberUpdatedAt = Math.max(now, (seller.memberUpdatedAt || 0) + 1);
+      return;
     }
 
+    const now = Date.now();
+    user.points -= listing.price;
+    user.memberUpdatedAt = Math.max(now, (user.memberUpdatedAt || 0) + 1);
     if (listing.itemKind === 'lab' && listing.labItemData) {
       if (!Array.isArray(user.customLabItems)) user.customLabItems = [];
       user.customLabItems.unshift(listing.labItemData);
     } else {
       user.inventory.push(listing.itemId);
     }
-
-    // Remove item from flea market once purchased
     state.fleaMarketListings = state.fleaMarketListings.filter((x) => x.id !== listing.id);
-
-    bridge.logActivity({
-      memberId: user.id,
-      memberName: user.name,
-      action: 'flea_market',
-      detail: `Mua "${listing.itemName}" từ ${listing.sellerName} giá ${listing.price}⭐`,
-    });
-
     bridge.syncFleaMarketToFirebase(state.fleaMarketListings);
     bridge.saveGame(true);
     bridge.updateHUD();
     bridge.playCoin();
-    bridge.triggerSpeechBubble(user, `Bought ${listing.itemName} at Flea Market! 🎪`, true);
-    bridge.showToast(`🛍️ Đã mua "${listing.itemName}" với giá ${listing.price}⭐!`);
     forceRefresh();
   };
 
   const handleCancelListing = (listing: FleaMarketListing) => {
-    if (listing.sellerId !== user.id) return;
+    if (isVisiting || listing.sellerId !== user.id) return;
     if (listing.itemKind === 'lab' && listing.labItemData) {
       if (!Array.isArray(user.customLabItems)) user.customLabItems = [];
       user.customLabItems.unshift(listing.labItemData);
@@ -175,9 +181,13 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
           <div className="flex items-center gap-2">
             <span className="text-2xl">🎪</span>
             <div>
-              <h2 className="text-base sm:text-lg font-bold">Chợ Trời Gia Đình {bridge.getFamilyName?.() || 'B2KS'}</h2>
+              <h2 className="text-base sm:text-lg font-bold">
+                {isVisiting ? `Chợ Trời Khu Phố ${marketFamilyName}` : `Chợ Trời Gia Đình ${marketFamilyName}`}
+              </h2>
               <p className="text-xs text-amber-100">
-                Tự niêm yết giá đồ trong túi và trao đổi cùng cả nhà
+                {isVisiting
+                  ? 'Khách tham quan có thể xem và mua đồ do chủ nhà niêm yết'
+                  : 'Tự niêm yết giá đồ trong túi và trao đổi cùng mọi người'}
               </p>
             </div>
           </div>
@@ -198,6 +208,15 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
           </div>
         </div>
 
+        {isVisiting && (
+          <div className="px-4 py-2 bg-violet-100 border-b-2 border-violet-300 text-xs font-bold text-violet-900 flex items-center gap-2">
+            <span>🌀</span>
+            <span>
+              Bạn đang ghé thăm Chợ Trời của khu phố <b>{marketFamilyName}</b>. Mọi giao dịch mua đều gửi điểm trực tiếp về chủ sạp hàng!
+            </span>
+          </div>
+        )}
+
         <div className="flex gap-2 px-4 py-2.5 bg-amber-100/70 border-b-2 border-[#2C3E50]">
           <button
             type="button"
@@ -210,39 +229,49 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
             }`}
           >
             <ShoppingBag className="w-3.5 h-3.5" />
-            Gian Hàng Đang Bán ({state.fleaMarketListings.length})
+            Gian Hàng Đang Bán ({activeListings.length})
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              bridge.playClick();
-              setTab('sell');
-            }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold border-2 border-[#2C3E50] flex items-center gap-1.5 ${
-              tab === 'sell' ? 'bg-[#0D9488] text-white' : 'bg-white text-[#2C3E50]'
-            }`}
-          >
-            <Tag className="w-3.5 h-3.5" />
-            Đăng Bán Đồ Của Tôi ({sellables.length})
-          </button>
+          {!isVisiting ? (
+            <button
+              type="button"
+              onClick={() => {
+                bridge.playClick();
+                setTab('sell');
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold border-2 border-[#2C3E50] flex items-center gap-1.5 ${
+                tab === 'sell' ? 'bg-[#0D9488] text-white' : 'bg-white text-[#2C3E50]'
+              }`}
+            >
+              <Tag className="w-3.5 h-3.5" />
+              Đăng Bán Đồ Của Tôi ({sellables.length})
+            </button>
+          ) : (
+            <div className="px-3 py-1.5 rounded-lg text-xs font-bold border-2 border-slate-300 bg-slate-100 text-slate-500 flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5" />
+              Chỉ chủ nhà được đăng bán tại đây
+            </div>
+          )}
         </div>
 
         <div className="flex-1 overflow-y-auto p-4">
-          {tab === 'browse' ? (
-            state.fleaMarketListings.length === 0 ? (
+          {tab === 'browse' || isVisiting ? (
+            activeListings.length === 0 ? (
               <div className="text-center py-10 bg-amber-50 rounded-xl border-2 border-dashed border-amber-400">
                 <div className="text-4xl mb-2">🎪</div>
                 <p className="font-bold text-sm text-amber-900">
-                  Chợ Trời hiện chưa có sạp hàng nào!
+                  Chợ Trời {marketFamilyName} hiện chưa có sạp hàng nào!
                 </p>
                 <p className="text-xs text-slate-600 mt-1">
-                  Hãy chuyển sang tab &ldquo;Đăng Bán Đồ Của Tôi&rdquo; để mở sạp hàng đầu tiên nhé!
+                  {isVisiting
+                    ? 'Hãy quay lại sau hoặc rủ gia đình bạn ấy mở bán thêm vật phẩm thú vị nhé!'
+                    : 'Hãy chuyển sang tab "Đăng Bán Đồ Của Tôi" để mở sạp hàng đầu tiên nhé!'}
                 </p>
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {state.fleaMarketListings.map((listing) => {
-                  const isMine = listing.sellerId === user.id;
+                {activeListings.map((listing) => {
+                  const isMine = !isVisiting && listing.sellerId === user.id;
+                  const isBusy = buyingId === listing.id;
                   return (
                     <div
                       key={listing.id}
@@ -263,7 +292,7 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="text-[11px] font-semibold text-amber-700">
-                            Người bán: {listing.sellerName}
+                            Người bán: {listing.sellerName} {isVisiting ? `(${marketFamilyName})` : ''}
                           </div>
                           <h3 className="font-bold text-sm text-[#2C3E50] truncate">
                             {listing.itemName}
@@ -289,10 +318,11 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
                         ) : (
                           <button
                             type="button"
+                            disabled={Boolean(buyingId)}
                             onClick={() => handleBuyListing(listing)}
-                            className="btn btn-sm btn-primary"
+                            className="btn btn-sm btn-primary disabled:opacity-60"
                           >
-                            💰 Mua ngay
+                            {isBusy ? '⏳ Đang xử lý...' : '💰 Mua ngay'}
                           </button>
                         )}
                       </div>
@@ -362,3 +392,4 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
     </div>
   );
 };
+

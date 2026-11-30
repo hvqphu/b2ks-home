@@ -194,6 +194,28 @@ export interface AdminAnnouncementConfig {
   updatedBy?: string;
 }
 
+export type MapTerrainTheme = 'classic' | 'low_hills' | 'lake_park' | 'riverside' | 'winding_paths';
+
+export interface MapTerrainThemeDef {
+  id: MapTerrainTheme;
+  name: string;
+  icon: string;
+  desc: string;
+  previewColor: string;
+  accentColor: string;
+}
+
+export interface EditableLandmarkItem {
+  id: 'leaderboard' | 'billboard_1' | 'billboard_2';
+  name: string;
+  icon: string;
+  x: number;
+  y: number;
+  rotY: number;
+  widthPx: number;
+  depthPx: number;
+}
+
 export interface NavDestination {
   id: string;
   name: string;
@@ -367,6 +389,8 @@ export interface VisitingWorldState {
   hostDecorativeBuildings: DecorativeBuildingItem[];
   hostDecorativeBuildingsUpdatedAt: number;
   hostBillboards: BillboardSettings;
+  hostMapTheme?: MapTerrainTheme;
+  hostFleaMarketListings?: FleaMarketListing[];
   hostMembers: Member[];
   hostPosMap?: Record<string, { x: number; y: number; dir?: string; scene?: string; speech?: { text: string; isEng: boolean; expiresAt: number } | null; ts?: number }>;
   hostPosTimestamps: Record<string, number>;
@@ -561,6 +585,7 @@ export interface Member {
   nameUpdatedAt?: number;
   pointsUpdatedAt?: number;
   adminPointsUpdatedAt?: number;
+  appliedPayoutIds?: string[];
   englishChatStats?: {
     date: string;
     count: number;
@@ -643,6 +668,34 @@ export interface FleaMarketListing {
   labItemData?: CustomLabItem | null;
   price: number;
   createdAt: number;
+}
+
+export interface FleaMarketPayoutRecord {
+  id: string;
+  listingId: string;
+  sellerId: string;
+  sellerName: string;
+  buyerId: string;
+  buyerName: string;
+  buyerFamilyName: string;
+  buyerHomeSlug: string;
+  itemName: string;
+  itemIcon: string;
+  amount: number;
+  ts: number;
+}
+
+export interface PlayerFeedbackItem {
+  id: string;
+  familyName: string;
+  familySlug: string;
+  memberId: string;
+  memberName: string;
+  memberRole: string;
+  category: 'bug' | 'feature' | 'praise' | 'other';
+  message: string;
+  createdAt: number;
+  readByAdmin?: boolean;
 }
 
 export interface ActivityLogEntry {
@@ -779,6 +832,8 @@ export interface B2KSState {
   billboardUpdatedAt?: number;
   billboards?: BillboardSettings;
   billboardsUpdatedAt?: number;
+  mapTheme?: MapTerrainTheme;
+  mapThemeUpdatedAt?: number;
   allowVisitors?: boolean;
   visitorPasscode?: string;
   visitorSettingsUpdatedAt?: number;
@@ -847,7 +902,8 @@ export type ActiveReactModal =
   | 'speaking_practice'
   | 'church_bible'
   | 'admin_announcement'
-  | 'magic_portal';
+  | 'magic_portal'
+  | 'feedback';
 
 export interface B2KSBridge {
   getState: () => B2KSState;
@@ -999,6 +1055,15 @@ export interface B2KSBridge {
   setVisitorSettings?: (settings: { allowVisitors: boolean; visitorPasscode?: string }) => { ok: boolean; msg: string };
   getRemoteNeighborhoodActors?: () => RemoteNeighborhoodActor[];
   getSessionPlayerId?: () => string;
+  getMapTheme?: () => MapTerrainTheme;
+  setMapTheme?: (theme: MapTerrainTheme) => { ok: boolean; msg: string };
+  getResolvedLandmarks?: () => EditableLandmarkItem[];
+  getActiveFleaMarketListings?: () => FleaMarketListing[];
+  buyFleaMarketListing?: (listing: FleaMarketListing) => Promise<{ ok: boolean; msg: string }>;
+  submitPlayerFeedback?: (category: PlayerFeedbackItem['category'], message: string) => Promise<{ ok: boolean; msg: string }>;
+  adminListFeedback?: () => Promise<PlayerFeedbackItem[]>;
+  adminMarkFeedbackRead?: (id: string, read?: boolean) => Promise<boolean>;
+  adminDeleteFeedback?: (id: string) => Promise<boolean>;
   subscribe: (fn: () => void) => () => void;
 }
 

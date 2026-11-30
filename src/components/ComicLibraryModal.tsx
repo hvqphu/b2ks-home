@@ -16,6 +16,7 @@ import {
   COMIC_BOOKS_CATALOG,
   ComicBook,
   ComicCategory,
+  ComicQuizQuestion,
   OPEN_COMIC_SOURCES
 } from '../game/comicBooks';
 import { ComicPageSvg } from './ComicPageSvg';
@@ -23,6 +24,29 @@ import { ComicPageSvg } from './ComicPageSvg';
 interface ComicLibraryModalProps {
   bridge: B2KSBridge;
   onClose: () => void;
+}
+
+function shuffleQuizOptions(q: ComicQuizQuestion): ComicQuizQuestion {
+  const indexed = q.options.map((opt, idx) => ({ opt, isCorrect: idx === q.correctIndex }));
+  for (let i = indexed.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [indexed[i], indexed[j]] = [indexed[j], indexed[i]];
+  }
+  return {
+    ...q,
+    options: indexed.map((x) => x.opt) as [string, string, string],
+    correctIndex: Math.max(0, indexed.findIndex((x) => x.isCorrect))
+  };
+}
+
+function pickRandomQuiz(book: ComicBook, avoidQuestion?: string): ComicQuizQuestion {
+  const rawPool = book.quizPool && book.quizPool.length > 0 ? book.quizPool : [book.quiz];
+  const candidates =
+    avoidQuestion && rawPool.length > 1
+      ? rawPool.filter((item) => item.question !== avoidQuestion)
+      : rawPool;
+  const picked = candidates[Math.floor(Math.random() * candidates.length)] || book.quiz;
+  return shuffleQuizOptions(picked);
 }
 
 const ZOOM_PRESETS = [0.75, 1, 1.35, 1.75, 2.2];
@@ -37,12 +61,15 @@ export const ComicLibraryModal: React.FC<ComicLibraryModalProps> = ({ bridge, on
   const [activeSpeechIdx, setActiveSpeechIdx] = useState<number | null>(null);
   const [brokenCovers, setBrokenCovers] = useState<Record<string, boolean>>({});
   const [quizChoice, setQuizChoice] = useState<number | null>(null);
+  const [activeQuiz, setActiveQuiz] = useState<ComicQuizQuestion | null>(null);
+  const [quizLocking, setQuizLocking] = useState(false);
   const [quizFeedback, setQuizFeedback] = useState<{
     correct: boolean;
     message: string;
   } | null>(null);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const quizSwapTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     const unsub = bridge.subscribe(() => {
@@ -76,15 +103,26 @@ export const ComicLibraryModal: React.FC<ComicLibraryModalProps> = ({ bridge, on
   }, []);
 
   useEffect(() => {
-    return () => stopSpeech();
+    return () => {
+      stopSpeech();
+      if (quizSwapTimerRef.current !== null) {
+        window.clearTimeout(quizSwapTimerRef.current);
+      }
+    };
   }, [stopSpeech]);
 
   const handleOpenBook = (book: ComicBook) => {
     bridge.playClick();
     stopSpeech();
+    if (quizSwapTimerRef.current !== null) {
+      window.clearTimeout(quizSwapTimerRef.current);
+      quizSwapTimerRef.current = null;
+    }
     setSelectedBook(book);
     setPageIdx(0);
     setZoom(1);
+    setActiveQuiz(pickRandomQuiz(book));
+    setQuizLocking(false);
     setQuizChoice(null);
     setQuizFeedback(null);
   };
@@ -92,7 +130,13 @@ export const ComicLibraryModal: React.FC<ComicLibraryModalProps> = ({ bridge, on
   const handleBackToShelf = () => {
     bridge.playClick();
     stopSpeech();
+    if (quizSwapTimerRef.current !== null) {
+      window.clearTimeout(quizSwapTimerRef.current);
+      quizSwapTimerRef.current = null;
+    }
+    setQuizLocking(false);
     setSelectedBook(null);
+    setActiveQuiz(null);
   };
 
   const handleChangePage = useCallback(
@@ -160,14 +204,27 @@ export const ComicLibraryModal: React.FC<ComicLibraryModalProps> = ({ bridge, on
   };
 
   const handleAnswerQuiz = (idx: number) => {
-    if (!selectedBook) return;
+    if (!selectedBook || !activeQuiz || quizLocking) return;
+    if (quizFeedback?.correct) return;
     setQuizChoice(idx);
-    if (idx !== selectedBook.quiz.correctIndex) {
+    if (idx !== activeQuiz.correctIndex) {
       bridge.playError();
+      setQuizLocking(true);
       setQuizFeedback({
         correct: false,
-        message: 'Chưa chính xác lắm! Hãy lật lại các trang trước để xem chi tiết rồi chọn lại nhé.'
+        message: '❌ Chưa chính xác! Đang tự động đổi sang một câu hỏi ngẫu nhiên mới — hãy đọc kỹ lại truyện nhé!'
       });
+      if (quizSwapTimerRef.current !== null) {
+        window.clearTimeout(quizSwapTimerRef.current);
+      }
+      const bookSnapshot = selectedBook;
+      const prevQuestion = activeQuiz.question;
+      quizSwapTimerRef.current = window.setTimeout(() => {
+        setActiveQuiz(pickRandomQuiz(bookSnapshot, prevQuestion));
+        setQuizChoice(null);
+        setQuizFeedback(null);
+        setQuizLocking(false);
+      }, 1150);
       return;
     }
 
@@ -213,7 +270,7 @@ export const ComicLibraryModal: React.FC<ComicLibraryModalProps> = ({ bridge, on
               <p className="text-[11px] text-slate-300 truncate">
                 {selectedBook
                   ? `${selectedBook.ageLevel} · Nhấn vào bong bóng thoại để nghe phát âm`
-                  : 'Chọn một cuốn truyện tranh Tiếng Anh (phù hợp tuổi 11–13) để đọc & nhận sao thưởng'}
+                  : `Chọn một trong ${COMIC_BOOKS_CATALOG.length} cuốn truyện tranh Tiếng Anh (tuổi 9–13) để đọc & nhận sao thưởng`}
               </p>
             </div>
           </div>
@@ -471,24 +528,24 @@ export const ComicLibraryModal: React.FC<ComicLibraryModalProps> = ({ bridge, on
                 </div>
 
                 {/* Final Page Comprehension Check & Star Claim */}
-                {isLastPage && (
+                {isLastPage && activeQuiz && (
                   <div className="max-w-2xl mx-auto mt-5 rounded-2xl border-[3px] border-[#2C3E50] bg-[#FFFBEB] p-4 sm:p-5 space-y-3 shadow-lg">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h3 className="font-bold text-base text-[#1E293B]">
-                        🎉 Đọc xong trang cuối! Trả lời nhanh 1 câu hỏi để nhận{' '}
+                        🎉 Đọc xong trang cuối! Trả lời đúng 1 câu hỏi ngẫu nhiên để nhận{' '}
                         {readConfig.enabled ? `+${readConfig.reward}⭐` : 'huy hiệu'}
                       </h3>
                       <span className="text-xs text-slate-600 font-semibold">
-                        Quick Comprehension Check
+                        Random Quiz ({selectedBook.quizPool?.length || 1} câu trong ngân hàng)
                       </span>
                     </div>
 
-                    <p className="text-sm font-bold text-[#0F172A]">{selectedBook.quiz.question}</p>
+                    <p className="text-sm font-bold text-[#0F172A]">{activeQuiz.question}</p>
 
                     <div className="space-y-2">
-                      {selectedBook.quiz.options.map((opt, oi) => {
+                      {activeQuiz.options.map((opt, oi) => {
                         const isPicked = quizChoice === oi;
-                        const isRight = oi === selectedBook.quiz.correctIndex;
+                        const isRight = oi === activeQuiz.correctIndex;
                         let btnCls = 'bg-white border-[#2C3E50] text-[#1E293B] hover:bg-slate-50';
                         if (quizFeedback && isPicked) {
                           btnCls = isRight
@@ -497,10 +554,11 @@ export const ComicLibraryModal: React.FC<ComicLibraryModalProps> = ({ bridge, on
                         }
                         return (
                           <button
-                            key={oi}
+                            key={`${activeQuiz.question}-${oi}`}
                             type="button"
+                            disabled={quizLocking || Boolean(quizFeedback?.correct)}
                             onClick={() => handleAnswerQuiz(oi)}
-                            className={`w-full text-left px-3.5 py-2.5 rounded-xl border-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${btnCls}`}
+                            className={`w-full text-left px-3.5 py-2.5 rounded-xl border-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed ${btnCls}`}
                           >
                             {String.fromCharCode(65 + oi)}. {opt}
                           </button>
@@ -519,7 +577,7 @@ export const ComicLibraryModal: React.FC<ComicLibraryModalProps> = ({ bridge, on
                         <div>{quizFeedback.message}</div>
                         {quizFeedback.correct && (
                           <div className="mt-1 text-slate-700 font-normal">
-                            💡 {selectedBook.quiz.explanationVi}
+                            💡 {activeQuiz.explanationVi}
                           </div>
                         )}
                       </div>

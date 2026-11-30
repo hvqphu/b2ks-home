@@ -1352,6 +1352,10 @@
                     <span class="hud-tile-ico" id="hud-notif-ico">🔔</span>
                     <span class="hud-tile-lbl" id="hud-notif-lbl">Thông báo</span>
                 </button>
+                <button type="button" class="hud-tile-btn tone-teal" id="hud-feedback-btn" onclick="openReactModal('feedback')" title="Gửi góp ý hoặc báo lỗi cho Admin">
+                    <span class="hud-tile-ico">💬</span>
+                    <span class="hud-tile-lbl">Góp ý</span>
+                </button>
                 <span id="hud-sound-slot" style="display:inline-flex; align-items:center;"></span>
                 <span id="hud-pwa-slot" style="display:inline-flex; align-items:center;"></span>
             </span>
@@ -1442,9 +1446,9 @@
                 <div>
                     <h2 id="guide-title-brand" style="margin:0;">🏡 B2KS Daily Routines — Khu Phố Gia Đình</h2>
                     <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:4px; font-size:12px; color:#475569; font-weight:700;">
-                        <span>Phiên bản: <b id="guide-app-version" style="color:#0369A1;">v2.9.0</b></span>
+                        <span>Phiên bản: <b id="guide-app-version" style="color:#0369A1;">v3.0.0</b></span>
                         <span aria-hidden="true">·</span>
-                        <span>Cập nhật mới nhất: <b id="guide-updated-at" style="color:#0F766E;">30/11/2026 — 08:30</b></span>
+                        <span>Cập nhật mới nhất: <b id="guide-updated-at" style="color:#0F766E;">30/11/2026 — 11:00</b></span>
                     </div>
                 </div>
                 <button class="btn btn-primary btn-sm" onclick="closeModal('guide-modal'); startAudioOnce();">Bắt đầu chơi ▶</button>
@@ -1478,7 +1482,7 @@
                         <li><b>Bản đồ thu nhỏ (Minimap) &amp; Chỉ đường GPS:</b> Thu gọn/mở rộng, phóng to hoặc xoay Minimap ở góc phải; mở <b>📱 Điện thoại ➔ Bản đồ</b> để chọn công trình và bật mũi tên dẫn đường trực tiếp.</li>
                         <li><b>Nhà Phố Gia Đình:</b> Bước vào sảnh chung (Ăn tối kiếm sao, xem TV giải trí), dùng thang máy hoặc cửa hành lang lên <b>Phòng riêng</b> của từng thành viên (bố, mẹ và các con).</li>
                         <li><b>Trang trí &amp; Cất đồ Phòng riêng:</b> Dùng vật phẩm mua ở Siêu Thị hoặc chế tạo từ Phòng Thí Nghiệm để đặt lên nhiều vị trí trong phòng (số lượng trong túi sẽ trừ đúng số đã đặt). Có thể <b>nhặt/thu hồi đồ trang trí</b> cất lại vào túi bất cứ lúc nào!</li>
-                        <li><b>Thời trang, Salon &amp; 2 Bảng LED Khu Phố:</b> Ghé <b>👗 Thời Trang</b> &amp; <b>💇 Salon Tóc</b> đổi diện mạo đồng bộ nhiều máy; bố mẹ tùy chỉnh nội dung, cỡ chữ &amp; màu sắc cho cả <b>2 Bảng quảng cáo LED</b> phía Bắc khu phố.</li>
+                        <li><b>Thời trang, Salon &amp; 2 Bảng LED Khu Phố:</b> Ghé <b>👗 Thời Trang</b> &amp; <b>💇 Salon Tóc</b> đổi diện mạo đồng bộ nhiều máy; bố mẹ tùy chỉnh nội dung, cỡ chữ, màu sắc, vị trí &amp; góc xoay cho cả <b>2 Bảng quảng cáo LED</b> và <b>Bảng Xếp Hạng</b> trên bản đồ.</li>
                     </ul>
                 </section>
 
@@ -1488,7 +1492,7 @@
                         <li><b>Bảng Nhiệm Vụ (📋):</b> Bố mẹ giao <b>Việc nhà</b>, <b>Bài tập học tập</b> (đính kèm ảnh/tệp &amp; chấm điểm), hoặc <b>Nhiệm vụ Đồng đội</b> cho các con cùng hoàn thành.</li>
                         <li><b>Giới hạn điểm Phụ Huynh:</b> Điểm bố mẹ tối đa mặc định <b>500⭐</b> (Admin có thể tùy chỉnh giới hạn này cho từng gia đình).</li>
                         <li><b>🌌 Trung Tâm Xuyên Thế Giới:</b> Các con dùng điểm sao tích lũy gửi yêu cầu đổi quà/tiền thưởng/đặc quyền thật ngoài đời để bố mẹ duyệt.</li>
-                        <li><b>🎪 Chợ Trời &amp; 🏪 Siêu Thị Gia Đình:</b> Mua nội thất, thẻ TV, phụ kiện thú cưng hoặc đăng bán/mua trao đổi vật phẩm giữa các thành viên.</li>
+                        <li><b>🎪 Chợ Trời &amp; 🏪 Siêu Thị Gia Đình:</b> Mua nội thất, thẻ TV, phụ kiện thú cưng hoặc đăng bán vật phẩm tại Chợ Trời (có <b>Bảng LED thông báo trực tiếp</b> tên người bán, tự động cộng sao về cho người bán và mở cửa cho cả khách từ khu phố khác vào xem &amp; mua).</li>
                     </ul>
                 </section>
 
@@ -1505,7 +1509,7 @@
                         </li>
                         <li><b>🎓 Trung Tâm Tiếng Anh (Global Success Lớp 4–9):</b> Bộ <b>2,880 câu</b> Từ vựng &amp; Ngữ pháp phân chia đầy đủ theo <b>Lớp 4, 5, 6, 7, 8, 9</b> và Unit 1–12.</li>
                         <li><b>🗣️ Luyện Nói (Speaking Practice):</b> Nói chuyện trực tiếp với <b>Mr. Alex</b> &amp; <b>Ms. Emma</b> trên phố qua Micro (Level 1–5) để thăng cấp &amp; nhận sao.</li>
-                        <li><b>💬 Chat Tiếng Anh &amp; 📚 Góc Đọc Sách / Truyện Tranh:</b> Gõ câu tiếng Anh không trùng lặp hoặc đọc truyện tranh song ngữ để nhận thưởng &amp; mở huy hiệu Thành tựu (🏆).</li>
+                        <li><b>💬 Chat Tiếng Anh &amp; 📚 Tủ Sách Truyện Tranh (9 cuốn song ngữ):</b> Gõ câu tiếng Anh không trùng lặp hoặc đọc truyện tranh song ngữ trong nhà; câu hỏi kiểm tra đọc hiểu cuối mỗi cuốn &amp; thứ tự đáp án được <b>đổi ngẫu nhiên</b> mỗi lượt để các con thực sự đọc hiểu mới nhận sao thưởng &amp; mở huy hiệu Thành tựu (🏆).</li>
                     </ul>
                 </section>
 
@@ -1522,12 +1526,12 @@
                 <section class="guide-section" data-guide-cat="online" style="background:#FFF1F2; border:2px solid #FECDD3; border-radius:10px; padding:10px 12px;">
                     <h3 style="margin:0 0 6px; font-size:14.5px; color:#881337;">👨‍👩‍👧‍👦 6. Cánh Cửa Thần Kỳ, Nhắn Tin Xuyên Khu Phố &amp; Bảng Phụ Huynh</h3>
                     <ul style="margin:0; padding-left:18px;">
-                        <li><b>🌀 Cánh Cửa Thần Kỳ (Tham quan Khu phố khác):</b> Bước qua cổng ở khu phố để sang thăm khu phố gia đình bạn một cách an toàn tuyệt đối (không vào nhà riêng hay ảnh hưởng dữ liệu). Khi tham quan, bố, mẹ và các con có thể cùng tham gia 4 hoạt động: <b>nói chuyện ngoài trời</b>, <b>nhắn tin Điện thoại</b> (nhóm Cánh Cửa &amp; 1-1), <b>chơi Khu Vui Chơi Online</b> và <b>đá Sân Bóng Đá Online</b>.</li>
+                        <li><b>🌀 Cánh Cửa Thần Kỳ (Tham quan Khu phố khác):</b> Bước qua cổng ở khu phố để sang thăm khu phố gia đình bạn một cách an toàn tuyệt đối (không vào nhà riêng hay ảnh hưởng dữ liệu). Khi tham quan, bố, mẹ và các con có thể cùng tham gia giao lưu ngoài trời: <b>nói chuyện trên bản đồ</b>, <b>nhắn tin Điện thoại</b> (nhóm Cánh Cửa &amp; 1-1), <b>chơi Khu Vui Chơi Online</b>, <b>đá Sân Bóng Đá Online</b> và <b>mua sắm tại Chợ Trời</b> của khu phố chủ nhà.</li>
                         <li><b>🌍 Nhắn tin xuyên khu phố ngay trên Điện thoại (📱 Messenger):</b> Không cần phải đi qua Cánh Cửa Thần Kỳ, bố, mẹ và các con có thể bấm <b>🌍 Nhắn tin sang khu phố khác</b> ngay trong Messenger để chọn gia đình muốn liên lạc và nhắn nhóm khu phố hoặc nhắn riêng 1-1 cho từng thành viên bên kia.</li>
-                        <li><b>Đồng bộ đa thiết bị (Realtime):</b> Tự động đồng bộ tên nhân vật, diện mạo, túi đồ, đồ trang trí phòng riêng, tiến độ học &amp; phòng chơi giữa các máy.</li>
-                        <li><b>📢 Thông báo Admin &amp; 🔔 Push Notification:</b> Khi Quản trị viên bật thông báo chung, nút <b>📢 THÔNG BÁO !!</b> hiển thị trên thanh trên cùng cho tất cả khu phố; ngoài ra máy các con cũng nhận thông báo khi bố mẹ giao bài mới.</li>
-                        <li><b>📊 Bảng Điều Khiển Phụ Huynh (PIN mặc định 1234):</b> Tách riêng menu <b>Gia Đình</b> (gồm cả <b>Nhật Ký Gia Đình</b> &amp; quyền bật/tắt <b>Cánh Cửa Thần Kỳ</b> / mật khẩu khách) và menu <b>Bản Đồ</b> vẽ chuẩn <b>tỉ lệ 1:1</b> với vỉa hè, cảnh báo công trình đè lên nhau, tinh chỉnh tọa độ ±10px, <b>xoay hướng cho cả công trình chức năng &amp; trang trí</b>, thêm/xóa kiến trúc trang trí hoặc tạm <b>ẩn / thêm lại</b> công trình chức năng mà vẫn giữ nguyên 100% dữ liệu thành viên.</li>
-                        <li><b>🎓 Quản lý Ngân hàng &amp; Admin:</b> Nhập/xuất CSV ngân hàng <b>Tiếng Anh (Lớp 4–9)</b>, <b>Speaking</b> &amp; <b>Đố Kinh Thánh</b>; Admin có thêm Sổ Tay Thú Cưng, Xuất ZIP mã nguồn và Thông báo toàn hệ thống.</li>
+                        <li><b>Đồng bộ đa thiết bị (Realtime):</b> Tự động đồng bộ tên nhân vật, diện mạo, túi đồ, đồ trang trí phòng riêng, tiến độ học &amp; phòng chơi giữa các máy mà không làm gián đoạn thao tác đang nhập liệu.</li>
+                        <li><b>📢 Thông báo Admin, 💬 Góp ý &amp; 🔔 Push Notification:</b> Khi Quản trị viên bật thông báo chung, nút <b>📢 THÔNG BÁO !!</b> hiển thị trên thanh trên cùng cho tất cả khu phố; mọi thành viên có thể mở <b>⋯ Thêm → 💬 Góp ý</b> để gửi phản hồi/báo lỗi trực tiếp cho Admin; ngoài ra máy các con cũng nhận thông báo khi bố mẹ giao bài mới.</li>
+                        <li><b>📊 Bảng Điều Khiển Phụ Huynh (PIN mặc định 1234):</b> Tách riêng menu <b>Gia Đình</b> (gồm cả <b>Nhật Ký Gia Đình</b> &amp; quyền bật/tắt <b>Cánh Cửa Thần Kỳ</b> / mật khẩu khách) và menu <b>Bản Đồ</b> vẽ chuẩn <b>tỉ lệ 1:1</b> với vỉa hè, cảnh báo công trình đè lên nhau, chọn <b>5 dạng địa hình khu phố</b> (Đồng bằng, Đồi thấp, Công viên Hồ nước, Ven sông, Đường dạo uốn lượn), tinh chỉnh tọa độ ±10px &amp; <b>xoay hướng cho cả công trình chức năng, công trình trang trí, 2 Bảng Quảng Cáo LED và Bảng Xếp Hạng</b>, hoặc tạm <b>ẩn / thêm lại</b> công trình chức năng mà vẫn giữ nguyên 100% dữ liệu thành viên.</li>
+                        <li><b>🎓 Quản lý Ngân hàng &amp; Admin:</b> Nhập/xuất CSV ngân hàng <b>Tiếng Anh (Lớp 4–9)</b>, <b>Speaking</b> &amp; <b>Đố Kinh Thánh</b>; Admin có thêm Sổ Tay Thú Cưng, Hộp thư Góp ý, Xuất ZIP mã nguồn và Thông báo toàn hệ thống.</li>
                     </ul>
                 </section>
             </div>
@@ -1948,9 +1952,9 @@
                     <div class="form-group">
                         <label>Vị trí lô đất trên đường phố:</label>
                         <select id="house-plot-select">
-                            <option value="0">Lô số 1 (Khu Tây - Cạnh Công viên)</option>
-                            <option value="1">Lô số 2 (Trung tâm Khu phố)</option>
-                            <option value="2">Lô số 3 (Khu Đông - Cạnh Cửa hàng)</option>
+                            <option value="0">Khu Tây (Cạnh Công viên)</option>
+                            <option value="1">Trung tâm Khu phố</option>
+                            <option value="2">Khu Đông (Cạnh Cửa hàng)</option>
                         </select>
                     </div>
                     <div class="form-group">

@@ -12,7 +12,7 @@
  */
 
 import { buildCatalogItem3D, buildProceduralLabItem3D } from './itemModels3d';
-import { STREET_WORLD } from './constants.ts';
+import { STREET_WORLD, normalizeMapTerrainTheme, resolveEditableLandmarks } from './constants.ts';
 
 export {
   buildCatalogItem3D,
@@ -822,7 +822,7 @@ function buildTownhouse3D(THREE, mats, x, z, style, shape, isNight, rotY = 0) {
 /**
  * Dựng 10 công trình cửa hàng / khu chức năng 3D sắc nét, tương phản rõ & thể hiện đúng chức năng
  */
-function buildShopBuilding3D(THREE, mats, x, z, type, shape, isNight, rotY = 0) {
+function buildShopBuilding3D(THREE, mats, x, z, type, shape, isNight, rotY = 0, extraTex = null) {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
   g.rotation.y = rotY || 0;
@@ -1081,13 +1081,28 @@ function buildShopBuilding3D(THREE, mats, x, z, type, shape, isNight, rotY = 0) 
       post.position.set(sx, 1.75, 0.1);
       g.add(counter, cloth, goods, box2, canopy, post);
     }
-    const sign = makeBox(THREE, 8.8, 0.82, 0.45, mats.get('#B45309', { roughness: 0.55 }));
-    sign.position.set(0, 4.35, 1.65);
-    g.add(sign);
+    const signFrame = makeBox(THREE, 9.4, 1.56, 0.44, mats.get('#FACC15', { roughness: 0.35, emissive: '#F59E0B', emissiveIntensity: isNight ? 1.15 : 0.22 }));
+    signFrame.position.set(0, 4.68, 1.65);
+    const signBacking = makeBox(THREE, 9.0, 1.32, 0.48, mats.get('#451A03', { roughness: 0.45 }));
+    signBacking.position.set(0, 4.68, 1.67);
+    g.add(signFrame, signBacking);
+    [-4.15, 4.15].forEach((px) => {
+      const pole = makeCyl(THREE, 0.11, 0.13, 3.6, 8, mats.get('#78350F', { roughness: 0.7 }));
+      pole.position.set(px, 2.2, 1.65);
+      g.add(pole);
+    });
+    if (extraTex) {
+      const ledScreen = new THREE.Mesh(
+        new THREE.PlaneGeometry(8.72, 1.16),
+        new THREE.MeshBasicMaterial({ map: extraTex })
+      );
+      ledScreen.position.set(0, 4.68, 1.92);
+      g.add(ledScreen);
+    }
     if (isNight) {
       for (let bi = -3.6; bi <= 3.6; bi += 1.2) {
         const festoon = makeSphere(THREE, 0.14, 7, 6, mats.get('#FEF08A', { emissive: '#FACC15', emissiveIntensity: 2.3 }), false, false);
-        festoon.position.set(bi, 3.85, 1.65);
+        festoon.position.set(bi, 3.72, 1.68);
         g.add(festoon);
       }
     }
@@ -6169,6 +6184,7 @@ export async function createScene3D(canvasEl) {
   }
 
   const ledBoards = [createLedBoardSlot(), createLedBoardSlot()];
+  const fleaLedSlot = createLedBoardSlot();
 
   function updateLedBoardSlot(slot, rawCfg, fallbackCfg, brand, isNight) {
     const cleanText = String(rawCfg?.text ?? '').replace(/\s+/g, ' ').trim() || fallbackCfg.text;
@@ -6297,8 +6313,36 @@ export async function createScene3D(canvasEl) {
     borderColor: '#FACC15',
     scrollSpeed: 1,
   };
+  function updateFleaMarketLedSlot(listings, brand, isNight) {
+    const cleanListings = Array.isArray(listings) ? listings.filter((x) => x && x.sellerName) : [];
+    const sellerNames = [];
+    for (let i = cleanListings.length - 1; i >= 0 && sellerNames.length < 4; i--) {
+      const s = String(cleanListings[i].sellerName || '').trim();
+      if (s && !sellerNames.includes(s)) sellerNames.push(s);
+    }
+    const text =
+      sellerNames.length > 0
+        ? sellerNames.map((n) => `🎪 ${n} đã đăng bán vật phẩm`).join('   ✦   ') + '   ✦   Ghé Chợ Trời mua ngay!'
+        : `🎪 Chợ Trời ${brand} — Nơi giao lưu & trao đổi vật phẩm cùng bạn bè các khu phố!`;
+    updateLedBoardSlot(
+      fleaLedSlot,
+      {
+        text,
+        headerText: '🎪 CHỢ TRỜI GIA ĐÌNH',
+        fontSize: 106,
+        textColor: '#FEF08A',
+        bgColor: '#451A03',
+        borderColor: '#FACC15',
+        scrollSpeed: 1.1,
+      },
+      FALLBACK_BOARD_1,
+      brand,
+      isNight
+    );
+  }
   updateLedBoardSlot(ledBoards[0], FALLBACK_BOARD_1, FALLBACK_BOARD_1, 'B2KS', false);
   updateLedBoardSlot(ledBoards[1], FALLBACK_BOARD_2, FALLBACK_BOARD_2, 'B2KS', false);
+  updateFleaMarketLedSlot([], 'B2KS', false);
 
   function getOrCreateRobotBannerTex(childId, text) {
     let entry = robotBannerCache.get(childId);
@@ -6351,6 +6395,7 @@ export async function createScene3D(canvasEl) {
     const phase = lighting?.phase || 'day';
     const brand = (state.familyName || 'B2KS').trim() || 'B2KS';
 
+    const mapTheme = normalizeMapTerrainTheme(state.mapTheme);
     const grassTint =
       wCond === 'snow'
         ? phase === 'night'
@@ -6360,7 +6405,11 @@ export async function createScene3D(canvasEl) {
           ? '#5E7591'
           : phase === 'sunset'
             ? '#CBD5E1'
-            : '#FFFFFF';
+            : mapTheme === 'low_hills'
+              ? '#D9F99D'
+              : mapTheme === 'winding_paths'
+                ? '#DCFCE7'
+                : '#FFFFFF';
 
     // Extended pasture perimeter (so map never floats in empty void even in Perspective horizon view!)
     const outerGrass = new THREE.Mesh(
@@ -6375,6 +6424,122 @@ export async function createScene3D(canvasEl) {
     outerGrass.position.set(W / 2, 0, H / 2);
     outerGrass.receiveShadow = true;
     grp.add(outerGrass);
+
+    // Terrain Theme Features (classic | low_hills | lake_park | riverside | winding_paths)
+    const waterMat = mats.get(lighting.isNight ? '#0369A1' : '#38BDF8', {
+      roughness: 0.16,
+      metalness: 0.25,
+      emissive: lighting.isNight ? '#075985' : '#0284C7',
+      emissiveIntensity: lighting.isNight ? 0.42 : 0.12,
+    });
+    const shoreMat = mats.get('#FDE68A', { roughness: 0.85 });
+    const bridgeWoodMat = mats.get('#92400E', { roughness: 0.72 });
+
+    if (mapTheme === 'low_hills') {
+      const moundMat = mats.get(phase === 'night' ? '#334155' : '#65A30D', { roughness: 0.88, flatShading: true });
+      const moundMatAlt = mats.get(phase === 'night' ? '#1E293B' : '#4D7C0F', { roughness: 0.9, flatShading: true });
+      [
+        [105, 690, 5.2, 2.3],
+        [120, 1300, 4.6, 2.1],
+        [1415, 1520, 4.2, 1.9],
+        [2260, 1980, 7.2, 2.8],
+        [680, 2070, 5.8, 2.2],
+        [1920, 2070, 5.4, 2.1],
+        [3060, 1080, 4.6, 2.0],
+        [2320, 710, 4.8, 2.0],
+      ].forEach(([mx, my, mr, mh], mIdx) => {
+        const mound = new THREE.Mesh(new THREE.SphereGeometry(mr, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), mIdx % 2 === 0 ? moundMat : moundMatAlt);
+        mound.scale.set(1.25, mh / mr, 0.95);
+        mound.position.set(mx * WORLD_SCALE, 0.02, my * WORLD_SCALE);
+        mound.receiveShadow = true;
+        grp.add(mound);
+      });
+    } else if (mapTheme === 'lake_park') {
+      [
+        { cx: 2280, cy: 1985, rx: 8.6, rz: 5.6, hasPier: true },
+        { cx: 2300, cy: 715, rx: 5.2, rz: 3.1, hasPier: false },
+      ].forEach((lk) => {
+        const lx = lk.cx * WORLD_SCALE;
+        const lz = lk.cy * WORLD_SCALE;
+        const shore = makeCyl(THREE, 1, 1, 0.14, 24, shoreMat, false, true);
+        shore.scale.set(lk.rx + 0.9, 1, lk.rz + 0.9);
+        shore.position.set(lx, 0.07, lz);
+        const pond = makeCyl(THREE, 1, 1, 0.16, 24, waterMat, false, true);
+        pond.scale.set(lk.rx, 1, lk.rz);
+        pond.position.set(lx, 0.09, lz);
+        grp.add(shore, pond);
+        // Decorative lily pads & glowing lotus
+        [
+          [-1.8, -0.6], [1.4, 0.9], [0.2, -1.2], [-0.9, 1.3],
+        ].forEach(([ox, oz]) => {
+          const pad = makeCyl(THREE, 0.42, 0.42, 0.06, 10, mats.get('#22C55E', { roughness: 0.7 }));
+          pad.position.set(lx + ox, 0.19, lz + oz);
+          const lotus = makeSphere(THREE, 0.18, 8, 6, mats.get('#F472B6', { emissive: lighting.isNight ? '#EC4899' : null, emissiveIntensity: 0.6 }));
+          lotus.position.set(lx + ox, 0.25, lz + oz);
+          grp.add(pad, lotus);
+        });
+        if (lk.hasPier) {
+          const pier = makeBox(THREE, 2.2, 0.22, 5.2, bridgeWoodMat, true, true);
+          pier.position.set(lx - lk.rx * 0.55, 0.34, lz - lk.rz * 0.45);
+          grp.add(pier);
+          [-0.95, 0.95].forEach((px) => {
+            const post = makeCyl(THREE, 0.12, 0.12, 0.9, 6, bridgeWoodMat);
+            post.position.set(lx - lk.rx * 0.55 + px, 0.6, lz - lk.rz * 0.15);
+            grp.add(post);
+          });
+        }
+      });
+    } else if (mapTheme === 'riverside') {
+      // North outer scenic river channel (behind northern fence) + South waterfront river channel
+      [
+        { zPx: 105, widthM: W + 60, depthM: 6.4 },
+        { zPx: 2145, widthM: W + 60, depthM: 7.4 },
+      ].forEach((rv, rIdx) => {
+        const bank = makeBox(THREE, rv.widthM, 0.14, rv.depthM + 1.8, shoreMat, false, true);
+        bank.position.set(W / 2, 0.06, rv.zPx * WORLD_SCALE);
+        const river = makeBox(THREE, rv.widthM, 0.17, rv.depthM, waterMat, false, true);
+        river.position.set(W / 2, 0.09, rv.zPx * WORLD_SCALE);
+        grp.add(bank, river);
+        if (rIdx === 1) {
+          // Arched wooden footbridges across south waterfront
+          [1245, 2605].forEach((bxPx) => {
+            const deck = makeBox(THREE, 5.8, 0.32, rv.depthM + 2.2, bridgeWoodMat, true, true);
+            deck.position.set(bxPx * WORLD_SCALE, 0.45, rv.zPx * WORLD_SCALE);
+            const railL = makeBox(THREE, 0.2, 0.72, rv.depthM + 2.2, bridgeWoodMat);
+            railL.position.set(bxPx * WORLD_SCALE - 2.75, 0.9, rv.zPx * WORLD_SCALE);
+            const railR = makeBox(THREE, 0.2, 0.72, rv.depthM + 2.2, bridgeWoodMat);
+            railR.position.set(bxPx * WORLD_SCALE + 2.75, 0.9, rv.zPx * WORLD_SCALE);
+            grp.add(deck, railL, railR);
+          });
+          // Colorful moored wooden rowboat
+          const boat = makeBox(THREE, 3.2, 0.55, 1.3, mats.get('#EA580C', { roughness: 0.6 }));
+          boat.position.set(2220 * WORLD_SCALE, 0.32, rv.zPx * WORLD_SCALE);
+          boat.rotation.y = 0.22;
+          grp.add(boat);
+        }
+      });
+    } else if (mapTheme === 'winding_paths') {
+      const stoneMat = mats.get('#D6D3D1', { roughness: 0.78 });
+      const stoneRimMat = mats.get('#A8A29E', { roughness: 0.85 });
+      const drawWindingTrail = (ptsPx) => {
+        for (let i = 0; i < ptsPx.length - 1; i++) {
+          const [x1, y1] = ptsPx[i];
+          const [x2, y2] = ptsPx[i + 1];
+          const steps = 10;
+          for (let s = 0; s <= steps; s++) {
+            const t = s / steps;
+            const px = x1 + (x2 - x1) * t;
+            const py = y1 + (y2 - y1) * t + Math.sin(t * Math.PI * 2) * 18;
+            const slab = makeCyl(THREE, 1.05, 1.15, 0.14, 8, s % 2 === 0 ? stoneMat : stoneRimMat, false, true);
+            slab.position.set(px * WORLD_SCALE, 0.08, py * WORLD_SCALE);
+            grp.add(slab);
+          }
+        }
+      };
+      drawWindingTrail([[180, 720], [520, 680], [980, 730], [1420, 690], [2250, 705]]);
+      drawWindingTrail([[240, 1280], [720, 1340], [1450, 1310], [2280, 1340]]);
+      drawWindingTrail([[320, 1890], [920, 1950], [1680, 1890], [2340, 1960]]);
+    }
 
     // Distant rolling pastel hills along the northern, eastern, western & southern horizon
     const hillMat = mats.get(phase === 'night' ? '#1E293B' : phase === 'sunset' ? '#475569' : PASTEL_PALETTE.hillFar, {
@@ -6495,53 +6660,53 @@ export async function createScene3D(canvasEl) {
       });
     });
 
-    // Plots & Family House
+    // Plots & Family House (no empty plot annotations so parents can arrange buildings freely)
     const byId = new Map(locations.map((l) => [l.id, l]));
     const getLoc = (id, fx, fy) => {
       const f = byId.get(id);
       return { x: f ? f.x : fx, y: f ? f.y : fy, shape: f?.shape || 'classic', name: f?.name || id, rotY: f?.rotY || 0 };
     };
+    const landmarks = resolveEditableLandmarks(state);
+    const lmLb = landmarks.find((l) => l.id === 'leaderboard') || { x: 670, y: 695, rotY: 0 };
+    const lmBb1 = landmarks.find((l) => l.id === 'billboard_1') || { x: 340, y: 270, rotY: 0 };
+    const lmBb2 = landmarks.find((l) => l.id === 'billboard_2') || { x: 2165, y: 270, rotY: 0 };
+
     const plots = [
-      { x: 440, y: 340, label: 'Lô số 1' },
-      { x: 860, y: 340, label: 'Lô số 2' },
-      { x: 440, y: 880, label: 'Lô số 3' },
+      { x: 440, y: 340 },
+      { x: 860, y: 340 },
+      { x: 440, y: 880 },
     ];
     const occupiedBoxes = [
-      { x: 670, y: 695, hw: 135, hd: 95 }, // Leader Board
-      { x: 470, y: 236, hw: 170, hd: 55 }, // Left Northern Fence Grand Billboard (shifted clear of house)
-      { x: 2165, y: 236, hw: 170, hd: 55 }, // Right Northern Fence Grand Billboard
+      { x: lmLb.x, y: lmLb.y, hw: 135, hd: 95 },
+      { x: lmBb1.x, y: lmBb1.y, hw: 170, hd: 55 },
+      { x: lmBb2.x, y: lmBb2.y, hw: 170, hd: 55 },
     ];
     const houseVisible = byId.has('house');
     const houseOv = state.buildingLayouts?.house;
-    plots.forEach((p, idx) => {
-      occupiedBoxes.push({ x: p.x, y: p.y, hw: 155, hd: 120 });
-      if (houseVisible && idx === state.house.plotIndex && !houseOv) {
-        const house3d = buildTownhouse3D(THREE, mats, p.x * WORLD_SCALE, p.y * WORLD_SCALE, state.house.style, 'classic', lighting.isNight, 0);
+    if (houseVisible) {
+      if (!houseOv) {
+        const activePlot = plots[state.house?.plotIndex ?? 1] || plots[1];
+        occupiedBoxes.push({ x: activePlot.x, y: activePlot.y, hw: 155, hd: 120 });
+        const house3d = buildTownhouse3D(THREE, mats, activePlot.x * WORLD_SCALE, activePlot.y * WORLD_SCALE, state.house.style, 'classic', lighting.isNight, 0);
         grp.add(house3d);
-        nightBuildingAnchors.push({ x: p.x * WORLD_SCALE, y: 4.0, z: p.y * WORLD_SCALE + 3.2, color: '#FDE68A', intensity: 18 });
-        labelTargets.push({ x: p.x * WORLD_SCALE, y: 12.2, z: p.y * WORLD_SCALE, text: `🏡 Nhà Phố ${brand}`, kind: 'building' });
-      } else if (!(houseVisible && houseOv && idx === state.house.plotIndex)) {
-        const lot = makeBox(THREE, 8.0, 0.08, 4.8, mats.get('#ECFDF5', { roughness: 0.9 }), false, true);
-        lot.position.set(p.x * WORLD_SCALE, 0.04, p.y * WORLD_SCALE);
-        grp.add(lot);
-        labelTargets.push({ x: p.x * WORLD_SCALE, y: 1.8, z: p.y * WORLD_SCALE, text: `🌱 ${p.label}`, kind: 'building' });
+        nightBuildingAnchors.push({ x: activePlot.x * WORLD_SCALE, y: 4.0, z: activePlot.y * WORLD_SCALE + 3.2, color: '#FDE68A', intensity: 18 });
+        labelTargets.push({ x: activePlot.x * WORLD_SCALE, y: 12.2, z: activePlot.y * WORLD_SCALE, text: `🏡 Nhà Phố ${brand}`, kind: 'building' });
+      } else {
+        const hLoc = getLoc('house', 860, 425);
+        const hy = hLoc.y - 85;
+        const hRot = hLoc.rotY || 0;
+        occupiedBoxes.push({ x: hLoc.x, y: hy, hw: 155, hd: 120 });
+        const house3d = buildTownhouse3D(THREE, mats, hLoc.x * WORLD_SCALE, hy * WORLD_SCALE, state.house.style, hLoc.shape, lighting.isNight, hRot);
+        grp.add(house3d);
+        nightBuildingAnchors.push({
+          x: hLoc.x * WORLD_SCALE + Math.sin(hRot) * 3.2,
+          y: 4.0,
+          z: hy * WORLD_SCALE + Math.cos(hRot) * 3.2,
+          color: '#FDE68A',
+          intensity: 18,
+        });
+        labelTargets.push({ x: hLoc.x * WORLD_SCALE, y: 12.2, z: hy * WORLD_SCALE, text: `🏡 Nhà Phố ${brand}`, kind: 'building' });
       }
-    });
-    if (houseVisible && houseOv) {
-      const hLoc = getLoc('house', 860, 425);
-      const hy = hLoc.y - 85;
-      const hRot = hLoc.rotY || 0;
-      occupiedBoxes.push({ x: hLoc.x, y: hy, hw: 155, hd: 120 });
-      const house3d = buildTownhouse3D(THREE, mats, hLoc.x * WORLD_SCALE, hy * WORLD_SCALE, state.house.style, hLoc.shape, lighting.isNight, hRot);
-      grp.add(house3d);
-      nightBuildingAnchors.push({
-        x: hLoc.x * WORLD_SCALE + Math.sin(hRot) * 3.2,
-        y: 4.0,
-        z: hy * WORLD_SCALE + Math.cos(hRot) * 3.2,
-        color: '#FDE68A',
-        intensity: 18,
-      });
-      labelTargets.push({ x: hLoc.x * WORLD_SCALE, y: 12.2, z: hy * WORLD_SCALE, text: `🏡 Nhà Phố ${brand}`, kind: 'building' });
     }
 
     // 11 Shop / Facility Buildings
@@ -6570,7 +6735,17 @@ export async function createScene3D(canvasEl) {
         hw: sd.id === 'zoo' ? 195 : sd.id === 'church' ? 170 : 150,
         hd: sd.id === 'zoo' ? 145 : 120,
       });
-      const b = buildShopBuilding3D(THREE, mats, bx * WORLD_SCALE, by * WORLD_SCALE, sd.type, loc.shape, lighting.isNight, bRot);
+      const b = buildShopBuilding3D(
+        THREE,
+        mats,
+        bx * WORLD_SCALE,
+        by * WORLD_SCALE,
+        sd.type,
+        loc.shape,
+        lighting.isNight,
+        bRot,
+        sd.type === 'flea_market' ? fleaLedSlot.tex : null
+      );
       grp.add(b);
       animatedProps.push(b);
       nightBuildingAnchors.push({
@@ -6810,10 +6985,10 @@ export async function createScene3D(canvasEl) {
       });
     });
 
-    // Large Central 3D Leader Board (stars, English Unit, Speaking Level, Badges)
+    // Large 3D Leader Board (stars, English Unit, Speaking Level, Badges) positioned via parent layout
     const lbGroup = new THREE.Group();
-    lbGroup.position.set(670 * WORLD_SCALE, 0, 695 * WORLD_SCALE);
-    lbGroup.rotation.y = Math.PI * 0.25;
+    lbGroup.position.set(lmLb.x * WORLD_SCALE, 0, lmLb.y * WORLD_SCALE);
+    lbGroup.rotation.y = lmLb.rotY || 0;
     const lbBase = makeBox(THREE, 9.0, 0.36, 1.8, mats.get('#94A3B8', { roughness: 0.72 }));
     lbBase.position.y = 0.18;
     const lbWood = mats.get('#7C4D2B', { roughness: 0.64 });
@@ -6837,13 +7012,13 @@ export async function createScene3D(canvasEl) {
     lbGroup.add(lbBase, lbTrim, lbFrame, lbScreen, lbTrophy);
     grp.add(lbGroup);
 
-    // Twin Monumental Scrolling LED Ad Billboards flush against northern picket fence (left-mid & right-mid, aligned with buildings)
-    function buildGrandBillboard3D(bx2d, by2d, slot, accentHex) {
+    // Twin Monumental Scrolling LED Ad Billboards (editable position & rotation in Parent Map Editor)
+    function buildGrandBillboard3D(bx2d, by2d, slot, accentHex, rotY = 0) {
       const adGroup = new THREE.Group();
       const wx = bx2d * WORLD_SCALE;
       const wz = by2d * WORLD_SCALE;
       adGroup.position.set(wx, 0, wz);
-      adGroup.rotation.y = 0; // Same orientation as northern row buildings (+Z facing avenue)
+      adGroup.rotation.y = rotY || 0;
 
       const neonCol = /^#[0-9a-fA-F]{6}$/.test(String(accentHex || '').trim()) ? String(accentHex).trim() : '#38BDF8';
       const steelDark = mats.get('#1E293B', { roughness: 0.42, metalness: 0.55 });
@@ -6991,13 +7166,19 @@ export async function createScene3D(canvasEl) {
 
       grp.add(adGroup);
       animatedProps.push(adGroup);
-      nightBuildingAnchors.push({ x: wx, y: 8.2, z: wz + 3.2, color: neonCol, intensity: 18 });
+      nightBuildingAnchors.push({
+        x: wx + Math.sin(rotY) * 3.2,
+        y: 8.2,
+        z: wz + Math.cos(rotY) * 3.2,
+        color: neonCol,
+        intensity: 18,
+      });
     }
 
     const bb1Accent = state.billboards?.board1?.borderColor || FALLBACK_BOARD_1.borderColor;
     const bb2Accent = state.billboards?.board2?.borderColor || FALLBACK_BOARD_2.borderColor;
-    buildGrandBillboard3D(470, 236, ledBoards[0], bb1Accent);   // Left-side middle along northern fence (clear of house)
-    buildGrandBillboard3D(2165, 236, ledBoards[1], bb2Accent); // Right-side middle along northern fence
+    buildGrandBillboard3D(lmBb1.x, lmBb1.y, ledBoards[0], bb1Accent, lmBb1.rotY || 0);
+    buildGrandBillboard3D(lmBb2.x, lmBb2.y, ledBoards[1], bb2Accent, lmBb2.rotY || 0);
 
     return grp;
   }
@@ -7212,11 +7393,14 @@ export async function createScene3D(canvasEl) {
     const b2Cfg = state.billboards?.board2 || FALLBACK_BOARD_2;
     updateLedBoardSlot(ledBoards[0], b1Cfg, FALLBACK_BOARD_1, brandName, Boolean(lighting.isNight));
     updateLedBoardSlot(ledBoards[1], b2Cfg, FALLBACK_BOARD_2, brandName, Boolean(lighting.isNight));
+    updateFleaMarketLedSlot(state.fleaMarketListings, brandName, Boolean(lighting.isNight));
     ledBoards[0].tex.offset.x = (ledBoards[0].tex.offset.x + deltaSec * 0.14 * ledBoards[0].scrollSpeed) % 1;
     ledBoards[1].tex.offset.x = (ledBoards[1].tex.offset.x + deltaSec * 0.14 * ledBoards[1].scrollSpeed) % 1;
+    fleaLedSlot.tex.offset.x = (fleaLedSlot.tex.offset.x + deltaSec * 0.16 * fleaLedSlot.scrollSpeed) % 1;
 
     // 1. Rebuild static world only when scene / building layouts / night state / rooms change
     const locSig = locations.map((l) => `${l.id}:${l.x}:${l.y}:${l.shape}:${Math.round((l.rotY || 0) * 1000)}`).join('|');
+    const lmSig = resolveEditableLandmarks(state).map((lm) => `${lm.id}:${lm.x}:${lm.y}:${Math.round((lm.rotY || 0) * 1000)}`).join('|');
     const decorSig = Array.isArray(state.decorativeBuildings)
       ? state.decorativeBuildings.map((d) => `${d.id}:${d.variant}:${d.paletteId}:${d.x}:${d.y}:${d.rotY || 0}:${d.floors || 1}`).join('|')
       : 'auto';
@@ -7232,7 +7416,7 @@ export async function createScene3D(canvasEl) {
             JSON.stringify(state.members.find((m) => m.id === (houseRooms.find((r) => r.id === me.privateRoomId)?.ownerIds?.[0]))?.roomSlots || {}) +
             '|' +
             (state.members.find((m) => m.id === (houseRooms.find((r) => r.id === me.privateRoomId)?.ownerIds?.[0]))?.roomWall || '')
-          : `${visitingSlug || ''}|${locSig}|${decorSig}|${state.decorativeBuildingsUpdatedAt || 0}|${state.house?.plotIndex}|${state.house?.style}|${state.familyName}|${weather?.condition}|${arcadeRoom?.status}|${soccerRoom?.status}|${b1Cfg?.borderColor || ''}|${b2Cfg?.borderColor || ''}`;
+          : `${visitingSlug || ''}|${locSig}|${lmSig}|${normalizeMapTerrainTheme(state.mapTheme)}|${decorSig}|${state.decorativeBuildingsUpdatedAt || 0}|${state.house?.plotIndex}|${state.house?.style}|${state.familyName}|${weather?.condition}|${arcadeRoom?.status}|${soccerRoom?.status}|${b1Cfg?.borderColor || ''}|${b2Cfg?.borderColor || ''}`;
     const worldSig = `${me.scene}|${lighting.phase}|${roomSig}`;
 
     if (worldSig !== lastWorldSignature) {

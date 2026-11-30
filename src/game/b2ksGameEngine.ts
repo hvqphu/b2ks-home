@@ -20,15 +20,18 @@ import {
   EnglishGradeProgress,
   EnglishQuestion,
   FleaMarketListing,
+  FleaMarketPayoutRecord,
   ForeignNpcState,
   HelperRobotConfig,
   HelperRobotRenderItem,
+  MapTerrainTheme,
   Member,
   NavDestination,
   OtherFamilySummary,
   OwnedPet,
   PenaltyZoneId,
   PetStage,
+  PlayerFeedbackItem,
   RemoteNeighborhoodActor,
   RobotReminderItem,
   RobotSkinId,
@@ -64,6 +67,7 @@ import {
   HOUSE_WORLD,
   LEGACY_VOUCHERS,
   MAGIC_PORTAL_POS,
+  MAP_TERRAIN_THEMES,
   MAX_PARENT_POINTS,
   NEIGHBORHOOD_LOCATIONS,
   PANTS_VISUAL_OPTIONS,
@@ -85,6 +89,8 @@ import {
   normalizeBillboardSettings,
   normalizeDecorativeBuildings,
   normalizeFamilySlug,
+  normalizeMapTerrainTheme,
+  resolveEditableLandmarks,
   resolveNeighborhoodLocations
 } from './constants';
 import {
@@ -555,6 +561,10 @@ export function initB2KSGameEngine() {
   let visitorMessages: VisitorMessage[] = [];
   let lastVisitorPresencePushAt = 0;
   let lastVisitingSharedFetchAt = 0;
+  let lastLocalFleaMarketMutationAt = 0;
+  const claimingFleaPayoutIds = new Set<string>();
+  let lastVisitorMessagesSig = '';
+  let lastTasksModalListSig = '';
 
   let phoneRemotePickerOpen = false;
   let phoneSelectedRemoteSlug: string | null = null;
@@ -564,6 +574,22 @@ export function initB2KSGameEngine() {
   let phoneDirectoryError: string | null = null;
   const phoneUnlockedRemoteSlugs = new Set<string>();
   let lastRemotePhoneFetchAt = 0;
+
+  function parseFleaMarketPayload(raw: unknown): { items: FleaMarketListing[]; updatedAt: number; hasPayload: boolean } {
+    if (Array.isArray(raw)) {
+      return { items: raw.filter((x): x is FleaMarketListing => Boolean(x && typeof x === 'object' && x.id)), updatedAt: 0, hasPayload: true };
+    }
+    if (raw && typeof raw === 'object') {
+      const obj = raw as { items?: unknown; updatedAt?: unknown };
+      if (Array.isArray(obj.items) || typeof obj.updatedAt === 'number') {
+        const items = Array.isArray(obj.items)
+          ? obj.items.filter((x): x is FleaMarketListing => Boolean(x && typeof x === 'object' && x.id))
+          : [];
+        return { items, updatedAt: Number(obj.updatedAt) || 0, hasPayload: true };
+      }
+    }
+    return { items: [], updatedAt: 0, hasPayload: false };
+  }
 
   function getFirebaseRootForSlug(slug: string): string {
     const clean = normalizeFamilySlug(slug);
@@ -763,7 +789,9 @@ export function initB2KSGameEngine() {
         decorativeBuildings: visitingWorld.hostDecorativeBuildings,
         decorativeBuildingsUpdatedAt: visitingWorld.hostDecorativeBuildingsUpdatedAt,
         billboards: visitingWorld.hostBillboards,
-        billboardText: visitingWorld.hostBillboards.board1.text
+        billboardText: visitingWorld.hostBillboards.board1.text,
+        mapTheme: visitingWorld.hostMapTheme || 'classic',
+        fleaMarketListings: visitingWorld.hostFleaMarketListings || []
       };
     }
     return state;
@@ -1072,15 +1100,17 @@ export function initB2KSGameEngine() {
     const visitFbRoot = cleanSlug === 'b2ks' ? 'b2ks_family_rpg_v16' : `b2ks_family_ns_${cleanSlug}`;
 
     try {
-      const [metaRes, sharedRes, dirRes] = await Promise.all([
+      const [metaRes, sharedRes, dirRes, fleaRes] = await Promise.all([
         fetch(`${fbUrl}/${visitFbRoot}/auth_meta.json`, { cache: 'no-store' }),
         fetch(`${fbUrl}/${visitFbRoot}/shared.json`, { cache: 'no-store' }),
-        fetch(`${fbUrl}/b2ks_family_directory/${cleanSlug}.json`, { cache: 'no-store' })
+        fetch(`${fbUrl}/b2ks_family_directory/${cleanSlug}.json`, { cache: 'no-store' }),
+        fetch(`${fbUrl}/${visitFbRoot}/flea_market.json`, { cache: 'no-store' })
       ]);
-      const [remoteMeta, remoteShared, remoteDir] = await Promise.all([
+      const [remoteMeta, remoteShared, remoteDir, remoteFlea] = await Promise.all([
         metaRes.json().catch(() => null),
         sharedRes.json().catch(() => null),
-        dirRes.json().catch(() => null)
+        dirRes.json().catch(() => null),
+        fleaRes.json().catch(() => null)
       ]);
 
       if (remoteDir && remoteDir.deleted === true) {
@@ -1133,6 +1163,12 @@ export function initB2KSGameEngine() {
       const hostDecor = Array.isArray(remoteShared.decorativeBuildings)
         ? normalizeDecorativeBuildings(remoteShared.decorativeBuildings)
         : DEFAULT_DECORATIVE_BUILDINGS.map((d) => ({ ...d }));
+      const parsedFlea = parseFleaMarketPayload(remoteFlea);
+      const hostListings = parsedFlea.hasPayload
+        ? parsedFlea.items
+        : Array.isArray(remoteShared.fleaMarketListings)
+          ? remoteShared.fleaMarketListings
+          : [];
 
       const nextVisitingWorld: VisitingWorldState = {
         visitSlug: cleanSlug,
@@ -1144,6 +1180,8 @@ export function initB2KSGameEngine() {
         hostDecorativeBuildings: hostDecor,
         hostDecorativeBuildingsUpdatedAt: Number(remoteShared.decorativeBuildingsUpdatedAt) || 0,
         hostBillboards,
+        hostMapTheme: normalizeMapTerrainTheme(remoteShared.mapTheme),
+        hostFleaMarketListings: hostListings,
         hostMembers: Array.isArray(remoteShared.members) ? remoteShared.members : [],
         hostPosMap: {},
         hostPosTimestamps: {}
@@ -1948,6 +1986,8 @@ export function initB2KSGameEngine() {
         board2: { ...DEFAULT_BILLBOARD_SETTINGS.board2 }
       },
       billboardsUpdatedAt: 0,
+      mapTheme: 'classic',
+      mapThemeUpdatedAt: 0,
       allowVisitors: true,
       visitorPasscode: '',
       visitorSettingsUpdatedAt: 0,
@@ -2058,6 +2098,7 @@ export function initB2KSGameEngine() {
     if (typeof m.nameUpdatedAt !== 'number') m.nameUpdatedAt = 0;
     if (typeof m.adminPointsUpdatedAt !== 'number') m.adminPointsUpdatedAt = 0;
     if (typeof m.pointsUpdatedAt !== 'number') m.pointsUpdatedAt = m.adminPointsUpdatedAt || 0;
+    if (!Array.isArray(m.appliedPayoutIds)) m.appliedPayoutIds = [];
     if (typeof m.tvSecondsUsedToday !== 'number') m.tvSecondsUsedToday = 0;
     if (typeof m.tvBonusSecondsToday !== 'number') m.tvBonusSecondsToday = 0;
     if (!m.tvLastDate) m.tvLastDate = new Date().toDateString();
@@ -2251,6 +2292,8 @@ export function initB2KSGameEngine() {
     if (typeof state.billboardUpdatedAt !== 'number') state.billboardUpdatedAt = 0;
     state.billboards = normalizeBillboardSettings(state.billboards, state.billboardText);
     if (typeof state.billboardsUpdatedAt !== 'number') state.billboardsUpdatedAt = state.billboardUpdatedAt || 0;
+    state.mapTheme = normalizeMapTerrainTheme(state.mapTheme);
+    if (typeof state.mapThemeUpdatedAt !== 'number') state.mapThemeUpdatedAt = 0;
     if (typeof state.allowVisitors !== 'boolean') state.allowVisitors = true;
     if (typeof state.visitorPasscode !== 'string') state.visitorPasscode = '';
     if (typeof state.visitorSettingsUpdatedAt !== 'number') state.visitorSettingsUpdatedAt = 0;
@@ -2472,7 +2515,8 @@ export function initB2KSGameEngine() {
           speakingLevel: Math.max(prev?.speakingLevel || 1, m.speakingLevel || 1),
           speakingStreak: m.speakingStreak || 0,
           speakingHistory: (m.speakingHistory || []).slice(0, 60),
-          helperRobot: m.helperRobot || prev?.helperRobot
+          helperRobot: m.helperRobot || prev?.helperRobot,
+          appliedPayoutIds: unionStringLists(prev?.appliedPayoutIds || [], m.appliedPayoutIds || []).slice(-250)
         };
       });
       localStorage.setItem(key, JSON.stringify(existing));
@@ -2530,6 +2574,9 @@ export function initB2KSGameEngine() {
         }
         if (entry.helperRobot && (!m.helperRobot || (entry.helperRobot.updatedAt || 0) > (m.helperRobot.updatedAt || 0))) {
           m.helperRobot = entry.helperRobot;
+        }
+        if (Array.isArray(entry.appliedPayoutIds)) {
+          m.appliedPayoutIds = unionStringLists(m.appliedPayoutIds || [], entry.appliedPayoutIds).slice(-250);
         }
         if (entry.comicReadStats && Array.isArray(entry.comicReadStats.completedIds)) {
           if (!m.comicReadStats) {
@@ -2778,12 +2825,15 @@ export function initB2KSGameEngine() {
   }
 
   function syncFleaMarketToFirebase(listings: FleaMarketListing[]) {
-    state.fleaMarketListings = listings;
+    const cleanList = Array.isArray(listings) ? listings : [];
+    const now = Date.now();
+    lastLocalFleaMarketMutationAt = now;
+    state.fleaMarketListings = cleanList;
     if (!deviceConfig.firebaseUrl) return;
     fetch(`${deviceConfig.firebaseUrl}/${getFirebaseBasePath()}/flea_market.json`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(listings)
+      body: JSON.stringify({ items: cleanList, updatedAt: now })
     }).catch(() => {});
   }
 
@@ -3694,7 +3744,7 @@ export function initB2KSGameEngine() {
   }
 
   function openReactModal(modal: ActiveReactModal) {
-    const ALLOWED_VISITING_REACT: Set<ActiveReactModal> = new Set(['magic_portal', 'admin_announcement']);
+    const ALLOWED_VISITING_REACT: Set<ActiveReactModal> = new Set(['magic_portal', 'admin_announcement', 'flea_market', 'feedback']);
     if (isVisitingWorld() && modal && !ALLOWED_VISITING_REACT.has(modal)) {
       guardRestrictedWhileVisiting();
       return;
@@ -3876,18 +3926,24 @@ export function initB2KSGameEngine() {
     `;
   }
 
-  function renderTasksModal() {
+  function renderTasksModal(fromSync = false) {
     const user = getCurrentUser();
     const creatorBox = document.getElementById('parent-task-creator');
+    const kids = state.members.filter((m) => !isParent(m));
+    const kidsSig = kids.map((k) => `${k.id}:${k.name}:${k.role}`).join('|');
     if (creatorBox) {
       if (isParent(user)) {
         creatorBox.style.display = 'block';
         const assigneeSel = document.getElementById('task-assignee') as HTMLSelectElement | null;
-        if (assigneeSel) {
-          const kids = state.members.filter((m) => !isParent(m));
+        if (assigneeSel && (!fromSync || assigneeSel.dataset.kidsSig !== kidsSig)) {
+          const prevVal = assigneeSel.value;
+          assigneeSel.dataset.kidsSig = kidsSig;
           assigneeSel.innerHTML = kids.length > 0
             ? kids.map((kid) => `<option value="${kid.id}">${escapeHtml(kid.name)} (${kid.role})</option>`).join('')
             : '<option value="">-- Chưa có bé (thêm ở Phụ Huynh) --</option>';
+          if (prevVal && Array.from(assigneeSel.options).some((o) => o.value === prevVal)) {
+            assigneeSel.value = prevVal;
+          }
         }
       } else {
         creatorBox.style.display = 'none';
@@ -3895,15 +3951,13 @@ export function initB2KSGameEngine() {
     }
     const list = document.getElementById('tasks-list');
     if (!list) return;
-    if (state.tasks.length === 0) {
-      list.innerHTML = '<p style="color:#666; text-align:center;">Chưa có nhiệm vụ nào.</p>';
-      return;
-    }
-    list.innerHTML = state.tasks
-      .slice()
-      .reverse()
-      .map((t) => buildTaskCardHtml(t, user, false))
-      .join('');
+    const nextHtml = state.tasks.length === 0
+      ? '<p style="color:#666; text-align:center;">Chưa có nhiệm vụ nào.</p>'
+      : state.tasks.slice().reverse().map((t) => buildTaskCardHtml(t, user, false)).join('');
+    const nextSig = `${user.id}|${isParent(user) ? 1 : 0}|${nextHtml.length}|${state.tasks.map((t) => `${t.id}:${t.status}:${t.submittedAt || 0}:${t.completedAt || 0}:${JSON.stringify(t.progressMap || {})}`).join(',')}`;
+    if (fromSync && lastTasksModalListSig === nextSig) return;
+    lastTasksModalListSig = nextSig;
+    list.innerHTML = nextHtml;
   }
 
   function toggleHomeworkUpload() {
@@ -5364,7 +5418,13 @@ export function initB2KSGameEngine() {
     return { channelUnreadCount, channelSenders, allUnreadSenders };
   }
 
-  function renderSmartphoneScreen() {
+  let lastPhoneViewRenderSig = '';
+  let lastPhoneMsgFeedSig = '';
+  let lastPhoneTasksListSig = '';
+  let lastPhoneRobotListSig = '';
+  let lastPhoneMapsListSig = '';
+
+  function renderSmartphoneScreen(fromSync = false) {
     const body = document.getElementById('phone-screen-body');
     if (!body) return;
     const me = getCurrentUser();
@@ -5386,6 +5446,12 @@ export function initB2KSGameEngine() {
 
     if (smartphoneCurrentView === 'home') {
       const wInfo = currentWeather || getCachedWeatherInfo();
+      const homeSig = `home|${me.id}|${me.points}|${locText}|${unreadTotal}|${unreadSummary.allUnreadSenders.join(',')}|${pendingTasks}|${activeNavTargetId || ''}|${wInfo.tempC}|${wInfo.label}|${wInfo.locationLabel}|${visiting ? 1 : 0}|${activeWorldBrand}`;
+      if (fromSync && body.getAttribute('data-phone-view') === 'home' && lastPhoneViewRenderSig === homeSig) {
+        return;
+      }
+      lastPhoneViewRenderSig = homeSig;
+      body.setAttribute('data-phone-view', 'home');
       const senderHint =
         unreadSummary.allUnreadSenders.length > 0
           ? `<div style="font-size:10.5px; color:#DC2626; font-weight:700;">Mới từ: ${escapeHtml(unreadSummary.allUnreadSenders.join(', '))}</div>`
@@ -5699,12 +5765,14 @@ export function initB2KSGameEngine() {
       );
 
       let msgRowsHtml = '';
+      let msgFeedSig = '';
       if (activeChannel.kind === 'family') {
         const msgs = (state.familyMessages as any[]).filter((msg) =>
           activeChannel.id === 'family_group'
             ? msg.recipientId === 'family_group'
             : (msg.senderId === me.id && msg.recipientId === activeChannel.id) || (msg.senderId === activeChannel.id && msg.recipientId === me.id)
         );
+        msgFeedSig = `fam|${activeChannel.id}|${msgs.length}|${msgs[msgs.length - 1]?.id || ''}`;
         msgRowsHtml =
           msgs.length === 0
             ? `<div style="text-align:center; color:#7F8C8D; font-size:12px; margin:auto;">Chưa có tin nhắn nào trong 72 giờ qua.</div>`
@@ -5730,6 +5798,7 @@ export function initB2KSGameEngine() {
             (vm.fromSessionId === targetSid && vm.toSessionId === mySid)
           );
         });
+        msgFeedSig = `vis|${activeChannel.id}|${vMsgs.length}|${vMsgs[vMsgs.length - 1]?.id || ''}`;
         const chatTargetDisplayName = remoteFam ? remoteFam.familyName : activeWorldBrand;
         msgRowsHtml =
           vMsgs.length === 0
@@ -5744,8 +5813,25 @@ export function initB2KSGameEngine() {
                 .join('');
       }
 
+      // Preserve existing messenger input, channel menu, and remote passcode input while syncing!
+      if (fromSync && body.getAttribute('data-phone-view') === 'messenger') {
+        const feedEl = document.getElementById('phone-msg-feed');
+        if (feedEl) {
+          if (lastPhoneMsgFeedSig !== msgFeedSig) {
+            const wasAtBottom = feedEl.scrollHeight - feedEl.scrollTop - feedEl.clientHeight < 48;
+            feedEl.innerHTML = msgRowsHtml;
+            lastPhoneMsgFeedSig = msgFeedSig;
+            if (wasAtBottom) feedEl.scrollTop = feedEl.scrollHeight;
+          }
+          return;
+        }
+      }
+
+      body.setAttribute('data-phone-view', 'messenger');
+      lastPhoneMsgFeedSig = msgFeedSig;
+
       const remotePickerHtml = !visiting && phoneRemotePickerOpen
-        ? `<div style="background:#F5F3FF; border:2px solid #6D28D9; border-radius:12px; padding:8px; margin-bottom:6px; max-height:190px; overflow-y:auto;">
+        ? `<div id="phone-remote-picker-box" style="background:#F5F3FF; border:2px solid #6D28D9; border-radius:12px; padding:8px; margin-bottom:6px; max-height:190px; overflow-y:auto;">
             <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:6px;">
               <b style="font-size:11.5px; color:#4C1D95;">🌍 Chọn gia đình / khu phố để nhắn tin:</b>
               <button type="button" class="btn btn-sm" style="padding:2px 7px; font-size:10.5px; background:#EDE9FE; color:#4C1D95; border:1px solid #8B5CF6; box-shadow:none;" onclick="refreshPhoneDirectory()">🔄</button>
@@ -5875,6 +5961,46 @@ export function initB2KSGameEngine() {
     }
 
     if (smartphoneCurrentView === 'tasks') {
+      const kids = state.members.filter((m) => !isParent(m));
+      const kidsSig = kids.map((k) => `${k.id}:${k.name}:${k.role}`).join('|');
+      const tasksListHtml =
+        state.tasks.length === 0
+          ? '<p style="color:#666; text-align:center; font-size:12.5px;">Chưa có nhiệm vụ nào.</p>'
+          : state.tasks.slice().reverse().map((t) => buildTaskCardHtml(t, me, true)).join('');
+      const tasksSig = `${me.id}|${isParent(me) ? 1 : 0}|${tasksListHtml.length}|${state.tasks.map((t) => `${t.id}:${t.status}:${t.submittedAt || 0}:${t.completedAt || 0}:${JSON.stringify(t.progressMap || {})}`).join(',')}`;
+
+      // Non-destructive partial update while syncing so form inputs/selects NEVER reset!
+      if (fromSync && body.getAttribute('data-phone-view') === 'tasks') {
+        const ptsEl = document.getElementById('phone-tasks-points');
+        if (ptsEl) ptsEl.textContent = `${me.points}⭐`;
+        const creatorEl = document.getElementById('phone-parent-task-creator');
+        if (creatorEl) {
+          creatorEl.style.display = isParent(me) ? 'block' : 'none';
+          const assigneeSel = document.getElementById('phone-task-assignee') as HTMLSelectElement | null;
+          if (assigneeSel && assigneeSel.dataset.kidsSig !== kidsSig) {
+            const prevVal = assigneeSel.value;
+            assigneeSel.dataset.kidsSig = kidsSig;
+            assigneeSel.innerHTML =
+              kids.length > 0
+                ? kids.map((kid) => `<option value="${kid.id}">${escapeHtml(kid.name)}</option>`).join('')
+                : '<option value="">-- Chưa có bé --</option>';
+            if (prevVal && Array.from(assigneeSel.options).some((o) => o.value === prevVal)) {
+              assigneeSel.value = prevVal;
+            }
+          }
+        }
+        const listEl = document.getElementById('phone-tasks-list');
+        if (listEl && lastPhoneTasksListSig !== tasksSig) {
+          const prevScroll = listEl.scrollTop;
+          listEl.innerHTML = tasksListHtml;
+          listEl.scrollTop = prevScroll;
+          lastPhoneTasksListSig = tasksSig;
+        }
+        return;
+      }
+
+      body.setAttribute('data-phone-view', 'tasks');
+      lastPhoneTasksListSig = tasksSig;
       const notifStatus = getNotificationStatus();
       const notifBannerHtml = notifStatus.supported
         ? `
@@ -5895,7 +6021,7 @@ export function initB2KSGameEngine() {
         <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
           <button type="button" class="btn btn-sm" style="background:#34495E;" onclick="switchSmartphoneView('home')">◀ Trang chủ</button>
           <b style="font-size:14px; color:#C0392B;">📋 Tasks & Đồng Đội</b>
-          <span class="points-pill">${me.points}⭐</span>
+          <span id="phone-tasks-points" class="points-pill">${me.points}⭐</span>
         </div>
         ${notifBannerHtml}
         <div id="phone-parent-task-creator" style="display:${isParent(me) ? 'block' : 'none'}; background:#FFF8E7; padding:9px; border:2px solid #2C3E50; border-radius:10px; margin-bottom:10px;">
@@ -5906,13 +6032,10 @@ export function initB2KSGameEngine() {
               <option value="homework">📚 Bài tập</option>
               <option value="family_quest">🤝 Đồng đội</option>
             </select>
-            <select id="phone-task-assignee" style="padding:5px; border:2px solid #2C3E50; border-radius:6px; font-size:12px;">
-              ${(() => {
-                const kids = state.members.filter((m) => !isParent(m));
-                return kids.length > 0
-                  ? kids.map((kid) => `<option value="${kid.id}">${escapeHtml(kid.name)}</option>`).join('')
-                  : '<option value="">-- Chưa có bé --</option>';
-              })()}
+            <select id="phone-task-assignee" data-kids-sig="${escapeHtml(kidsSig)}" style="padding:5px; border:2px solid #2C3E50; border-radius:6px; font-size:12px;">
+              ${kids.length > 0
+                ? kids.map((kid) => `<option value="${kid.id}">${escapeHtml(kid.name)}</option>`).join('')
+                : '<option value="">-- Chưa có bé --</option>'}
             </select>
           </div>
           <div style="display:flex; gap:6px; margin-bottom:6px;">
@@ -5929,7 +6052,7 @@ export function initB2KSGameEngine() {
           <button type="button" class="btn btn-primary btn-sm" style="width:100%;" onclick="createTaskFromSmartphone()">Giao nhiệm vụ ngay</button>
         </div>
         <div id="phone-tasks-list" style="flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:8px;">
-          ${state.tasks.length === 0 ? '<p style="color:#666; text-align:center; font-size:12.5px;">Chưa có nhiệm vụ nào.</p>' : state.tasks.slice().reverse().map((t) => buildTaskCardHtml(t, me, true)).join('')}
+          ${tasksListHtml}
         </div>
       `;
       return;
@@ -5944,6 +6067,7 @@ export function initB2KSGameEngine() {
       if (activeChild && canEdit) smartphoneRobotChildId = activeChild.id;
 
       if (!activeChild) {
+        body.setAttribute('data-phone-view', 'robot');
         body.innerHTML = `
           <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
             <button type="button" class="btn btn-sm" style="background:#34495E;" onclick="switchSmartphoneView('home')">◀ Trang chủ</button>
@@ -5960,21 +6084,6 @@ export function initB2KSGameEngine() {
       ensureMemberProps(activeChild);
       const rCfg = activeChild.helperRobot!;
       const nowMs = Date.now();
-      const childPills = canEdit
-        ? `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
-            ${kids.map((k) => `<button type="button" class="btn btn-sm" style="background:${k.id === activeChild.id ? '#4F46E5' : '#E2E8F0'}; color:${k.id === activeChild.id ? '#FFF' : '#1E293B'};" onclick="selectPhoneRobotChild('${k.id}')">${k.role === 'Con trai' ? '👦' : '👧'} ${escapeHtml(k.name)}</button>`).join('')}
-           </div>`
-        : '';
-      const skinGrid = ROBOT_SKIN_OPTIONS.map((sk) => {
-        const selected = rCfg.skin === sk.id;
-        return `
-          <button type="button" ${canEdit ? `onclick="setPhoneRobotSkin('${activeChild.id}', '${sk.id}')"` : 'disabled'} style="padding:6px 4px; border-radius:10px; border:2px solid ${selected ? '#4F46E5' : '#CBD5E1'}; background:${selected ? '#EEF2FF' : '#FFF'}; cursor:${canEdit ? 'pointer' : 'default'}; text-align:center;">
-            <div style="font-size:18px;">${sk.icon}</div>
-            <div style="font-size:11px; font-weight:800; color:#1E293B;">${escapeHtml(sk.name)}</div>
-          </button>
-        `;
-      }).join('');
-
       const remListHtml =
         rCfg.reminders.length === 0
           ? `<div style="text-align:center; font-size:11.5px; color:#64748B; padding:8px;">Chưa có lịch nhắc nào — Robot đang nghỉ tại phòng riêng của ${escapeHtml(activeChild.name)}.</div>`
@@ -6001,6 +6110,37 @@ export function initB2KSGameEngine() {
                 `;
               })
               .join('');
+
+      const remSig = `${activeChild.id}|${rCfg.skin}|${rCfg.updatedAt}|${rCfg.reminders.map((r) => `${r.id}:${nowMs >= r.startAt && nowMs <= r.endAt ? 1 : nowMs > r.endAt ? 2 : 0}`).join(',')}`;
+      if (fromSync && body.getAttribute('data-phone-view') === 'robot' && body.getAttribute('data-robot-child') === activeChild.id) {
+        const remContainer = document.getElementById('phone-robot-reminders-list');
+        if (remContainer && lastPhoneRobotListSig !== remSig) {
+          const prevScroll = remContainer.scrollTop;
+          remContainer.innerHTML = remListHtml;
+          remContainer.scrollTop = prevScroll;
+          lastPhoneRobotListSig = remSig;
+        }
+        return;
+      }
+
+      body.setAttribute('data-phone-view', 'robot');
+      body.setAttribute('data-robot-child', activeChild.id);
+      lastPhoneRobotListSig = remSig;
+
+      const childPills = canEdit
+        ? `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
+            ${kids.map((k) => `<button type="button" class="btn btn-sm" style="background:${k.id === activeChild.id ? '#4F46E5' : '#E2E8F0'}; color:${k.id === activeChild.id ? '#FFF' : '#1E293B'};" onclick="selectPhoneRobotChild('${k.id}')">${k.role === 'Con trai' ? '👦' : '👧'} ${escapeHtml(k.name)}</button>`).join('')}
+           </div>`
+        : '';
+      const skinGrid = ROBOT_SKIN_OPTIONS.map((sk) => {
+        const selected = rCfg.skin === sk.id;
+        return `
+          <button type="button" ${canEdit ? `onclick="setPhoneRobotSkin('${activeChild.id}', '${sk.id}')"` : 'disabled'} style="padding:6px 4px; border-radius:10px; border:2px solid ${selected ? '#4F46E5' : '#CBD5E1'}; background:${selected ? '#EEF2FF' : '#FFF'}; cursor:${canEdit ? 'pointer' : 'default'}; text-align:center;">
+            <div style="font-size:18px;">${sk.icon}</div>
+            <div style="font-size:11px; font-weight:800; color:#1E293B;">${escapeHtml(sk.name)}</div>
+          </button>
+        `;
+      }).join('');
 
       body.innerHTML = `
         <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
@@ -6030,7 +6170,7 @@ export function initB2KSGameEngine() {
             <button type="button" class="btn btn-primary btn-sm" style="width:100%;" onclick="addPhoneRobotReminder('${activeChild.id}')">🤖 Lưu Lịch Nhắc Nhở</button>
           </div>
         ` : ''}
-        <div style="flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:6px;">
+        <div id="phone-robot-reminders-list" style="flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:6px;">
           ${remListHtml}
         </div>
       `;
@@ -6041,6 +6181,26 @@ export function initB2KSGameEngine() {
       const worldLocState = getActiveWorldLocationsState();
       const currentTarget = getResolvedNavTarget();
       const resolvedLocs = resolveNeighborhoodLocations(worldLocState);
+      const mapsStructSig = `${activeWorldBrand}|${currentTarget?.id || ''}|${resolvedLocs.map((l) => `${l.id}:${l.name}`).join(',')}`;
+
+      // When syncing from Firebase, ONLY update distance labels & preserve scroll / selection!
+      if (fromSync && body.getAttribute('data-phone-view') === 'maps' && lastPhoneMapsListSig === mapsStructSig) {
+        resolvedLocs.forEach((loc) => {
+          const distEl = body.querySelector(`[data-map-dist="${loc.id}"]`);
+          if (distEl) {
+            const ent = getLocationEntrancePos(loc);
+            const distM = me.scene === 'neighborhood' ? Math.round(Math.hypot(me.x - ent.x, me.y - ent.y) / 10) : null;
+            distEl.textContent = distM !== null ? `📏 Cách ${distM}m` : '🏘️ Ngoài khu phố';
+          }
+        });
+        return;
+      }
+
+      const prevMapsList = document.getElementById('phone-maps-list');
+      const prevMapsScroll = body.getAttribute('data-phone-view') === 'maps' && prevMapsList ? prevMapsList.scrollTop : 0;
+      body.setAttribute('data-phone-view', 'maps');
+      lastPhoneMapsListSig = mapsStructSig;
+
       const listHtml = resolvedLocs.map((loc) => {
         const ent = getLocationEntrancePos(loc);
         const distM = me.scene === 'neighborhood' ? Math.round(Math.hypot(me.x - ent.x, me.y - ent.y) / 10) : null;
@@ -6049,7 +6209,7 @@ export function initB2KSGameEngine() {
           <div style="background:${isCurrent ? '#ECFDF5' : '#FFFFFF'}; border:2px solid ${isCurrent ? '#16A34A' : '#2C3E50'}; border-radius:12px; padding:8px 10px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
             <div style="min-width:0;">
               <div style="font-weight:700; font-size:12.5px; color:#1E293B; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${loc.icon} ${escapeHtml(loc.name)}</div>
-              <div style="font-size:10.5px; color:#64748B;">${distM !== null ? `📏 Cách ${distM}m` : '🏘️ Ngoài khu phố'}</div>
+              <div data-map-dist="${loc.id}" style="font-size:10.5px; color:#64748B;">${distM !== null ? `📏 Cách ${distM}m` : '🏘️ Ngoài khu phố'}</div>
             </div>
             ${isCurrent
               ? `<button type="button" class="btn btn-sm btn-danger" onclick="cancelNavigationTarget(); renderSmartphoneScreen()">✖ Hủy</button>`
@@ -6074,10 +6234,14 @@ export function initB2KSGameEngine() {
             💡 Chọn địa điểm bên dưới để hiện <b>mũi tên chỉ đường</b> trên Minimap góc phải!
           </div>
         `}
-        <div style="flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:7px; padding-right:2px;">
+        <div id="phone-maps-list" style="flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:7px; padding-right:2px;">
           ${listHtml}
         </div>
       `;
+      if (prevMapsScroll > 0) {
+        const nextMapsList = document.getElementById('phone-maps-list');
+        if (nextMapsList) nextMapsList.scrollTop = prevMapsScroll;
+      }
     }
   }
 
@@ -8495,6 +8659,18 @@ export function initB2KSGameEngine() {
       return { ok: true, msg: `✅ Đã đổi tên gia đình thành "${state.familyName}"!` };
     },
     getResolvedLocations: (includeHidden = false) => resolveNeighborhoodLocations(state, Boolean(includeHidden)),
+    getResolvedLandmarks: () => resolveEditableLandmarks(state),
+    getMapTheme: () => normalizeMapTerrainTheme(state.mapTheme),
+    setMapTheme: (theme: MapTerrainTheme) => {
+      const nextTheme = normalizeMapTerrainTheme(theme);
+      state.mapTheme = nextTheme;
+      state.mapThemeUpdatedAt = Date.now();
+      saveGame(true);
+      updateHUD();
+      notifySubscribers();
+      const label = MAP_TERRAIN_THEMES.find((t) => t.id === nextTheme)?.name || nextTheme;
+      return { ok: true, msg: `🗺️ Đã chuyển địa hình khu phố sang: ${label}!` };
+    },
     setBuildingLayouts: (layouts: Record<string, BuildingLayoutOverride>) => {
       state.buildingLayouts = layouts || {};
       state.buildingLayoutsUpdatedAt = Date.now();
@@ -9912,6 +10088,235 @@ export function initB2KSGameEngine() {
       });
       return out;
     },
+    getActiveFleaMarketListings: () =>
+      isVisitingWorld() && visitingWorld
+        ? visitingWorld.hostFleaMarketListings || []
+        : state.fleaMarketListings || [],
+    buyFleaMarketListing: async (listing: FleaMarketListing) => {
+      const me = getCurrentUser();
+      ensureMemberProps(me);
+      const visiting = isVisitingWorld() && visitingWorld ? visitingWorld : null;
+      if (!visiting && listing.sellerId === me.id) {
+        return { ok: false, msg: '⚠️ Bạn không thể tự mua vật phẩm của chính mình!' };
+      }
+      if (me.points < listing.price) {
+        AudioEngine.playError();
+        return { ok: false, msg: `❌ Bạn cần ${listing.price}⭐ để mua vật phẩm này!` };
+      }
+      const targetFbRoot = visiting ? visiting.visitFbRoot : getFirebaseBasePath();
+      const targetBrand = visiting ? visiting.visitFamilyName : (state.familyName || 'B2KS');
+
+      if (!deviceConfig.firebaseUrl) {
+        // Pure local offline fallback
+        const currentList = state.fleaMarketListings || [];
+        if (!currentList.some((x) => x.id === listing.id)) {
+          return { ok: false, msg: '⚠️ Vật phẩm này không còn trên kệ!' };
+        }
+        const now = Date.now();
+        me.points -= listing.price;
+        me.pointsUpdatedAt = now;
+        touchMemberData(me, now);
+        if (listing.itemKind === 'lab' && listing.labItemData) {
+          me.customLabItems = [listing.labItemData, ...(me.customLabItems || [])];
+        } else {
+          me.inventory.push(listing.itemId);
+        }
+        const seller = state.members.find((m) => m.id === listing.sellerId);
+        if (seller) {
+          ensureMemberProps(seller);
+          if (isParent(seller)) {
+            const cap = getMaxParentPoints();
+            if (seller.points < cap) seller.points = Math.min(cap, seller.points + listing.price);
+          } else {
+            seller.points += listing.price;
+          }
+          seller.pointsUpdatedAt = now;
+          touchMemberData(seller, now);
+        }
+        state.fleaMarketListings = currentList.filter((x) => x.id !== listing.id);
+        logActivity({
+          memberId: me.id,
+          memberName: me.name,
+          action: 'flea_market',
+          detail: `Mua "${listing.itemName}" từ ${listing.sellerName} giá ${listing.price}⭐`,
+          pointsDelta: -listing.price
+        });
+        saveGame(false);
+        updateHUD();
+        AudioEngine.playCoin();
+        triggerSpeechBubble(me, `Bought ${listing.itemName} at Flea Market! 🎪`, true);
+        return { ok: true, msg: `🛍️ Đã mua "${listing.itemName}" với giá ${listing.price}⭐!` };
+      }
+
+      try {
+        // 1. Check latest authoritative Firebase flea_market state before charging points
+        const checkRes = await fetch(`${deviceConfig.firebaseUrl}/${targetFbRoot}/flea_market.json`, { cache: 'no-store' });
+        const checkData = await checkRes.json().catch(() => null);
+        const parsed = parseFleaMarketPayload(checkData);
+        const authoritativeList = parsed.hasPayload
+          ? parsed.items
+          : visiting
+            ? visiting.hostFleaMarketListings || []
+            : state.fleaMarketListings || [];
+        const liveItem = authoritativeList.find((x) => x.id === listing.id);
+        if (!liveItem) {
+          if (visiting && visitingWorld) visitingWorld.hostFleaMarketListings = authoritativeList;
+          else state.fleaMarketListings = authoritativeList;
+          notifySubscribers();
+          AudioEngine.playError();
+          return { ok: false, msg: '⚠️ Rất tiếc, vật phẩm này vừa được người khác mua hoặc thu hồi!' };
+        }
+
+        const now = Date.now();
+        const nextList = authoritativeList.filter((x) => x.id !== listing.id);
+
+        // 2. Remove item from target neighborhood flea_market.json
+        await fetch(`${deviceConfig.firebaseUrl}/${targetFbRoot}/flea_market.json`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items: nextList, updatedAt: now })
+        });
+
+        // 3. Write atomic deterministic payout claim for the seller in target neighborhood
+        const payoutId = `pay_${listing.id}`;
+        const payoutRecord: FleaMarketPayoutRecord = {
+          id: payoutId,
+          listingId: listing.id,
+          sellerId: listing.sellerId,
+          sellerName: listing.sellerName,
+          buyerId: me.id,
+          buyerName: me.name,
+          buyerFamilyName: state.familyName || 'B2KS',
+          buyerHomeSlug: getActiveFamilySlug(),
+          itemName: listing.itemName,
+          itemIcon: listing.itemIcon,
+          amount: listing.price,
+          ts: now
+        };
+        await fetch(
+          `${deviceConfig.firebaseUrl}/${targetFbRoot}/flea_market_payouts/${encodeURIComponent(payoutId)}.json`,
+          {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payoutRecord)
+          }
+        );
+
+        // 4. Credit item & deduct points for buyer locally and persist home member_data
+        me.points -= listing.price;
+        me.pointsUpdatedAt = Math.max(now, (me.pointsUpdatedAt || 0) + 1);
+        touchMemberData(me, now);
+        if (listing.itemKind === 'lab' && listing.labItemData) {
+          me.customLabItems = [listing.labItemData, ...(me.customLabItems || [])];
+        } else {
+          me.inventory.push(listing.itemId);
+        }
+
+        if (visiting && visitingWorld) {
+          visitingWorld.hostFleaMarketListings = nextList;
+        } else {
+          lastLocalFleaMarketMutationAt = now;
+          state.fleaMarketListings = nextList;
+        }
+
+        logActivity({
+          memberId: me.id,
+          memberName: me.name,
+          action: 'flea_market',
+          detail: visiting
+            ? `Mua "${listing.itemName}" tại Chợ Trời ${targetBrand} giá ${listing.price}⭐`
+            : `Mua "${listing.itemName}" từ ${listing.sellerName} giá ${listing.price}⭐`,
+          pointsDelta: -listing.price
+        });
+        saveGame(true);
+        updateHUD();
+        notifySubscribers();
+        AudioEngine.playCoin();
+        triggerSpeechBubble(me, `Bought ${listing.itemName} at Flea Market! 🎪`, true);
+        return { ok: true, msg: `🛍️ Đã mua "${listing.itemName}" với giá ${listing.price}⭐!` };
+      } catch {
+        AudioEngine.playError();
+        return { ok: false, msg: '❌ Lỗi kết nối khi mua vật phẩm. Vui lòng thử lại!' };
+      }
+    },
+    submitPlayerFeedback: async (category: 'bug' | 'feature' | 'praise' | 'other', message: string) => {
+      const cleanMsg = String(message || '').trim().slice(0, 600);
+      if (!cleanMsg) return { ok: false, msg: '⚠️ Vui lòng nhập nội dung góp ý!' };
+      const me = getCurrentUser();
+      const now = Date.now();
+      const item: PlayerFeedbackItem = {
+        id: `fb_${now}_${Math.random().toString(36).slice(2, 6)}`,
+        familySlug: getActiveFamilySlug(),
+        familyName: state.familyName || 'B2KS',
+        memberId: me.id,
+        memberName: me.name,
+        memberRole: me.role,
+        category: category || 'other',
+        message: cleanMsg,
+        createdAt: now,
+        readByAdmin: false
+      };
+      if (!deviceConfig.firebaseUrl) {
+        return { ok: false, msg: '⚠️ Cần kết nối mạng Firebase để gửi góp ý cho Admin!' };
+      }
+      try {
+        const res = await fetch(
+          `${deviceConfig.firebaseUrl}/b2ks_global_feedback/${encodeURIComponent(item.id)}.json`,
+          {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(item)
+          }
+        );
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        AudioEngine.playSuccess();
+        return { ok: true, msg: '💌 Đã gửi góp ý tới Admin thành công! Cảm ơn bạn nhiều!' };
+      } catch {
+        AudioEngine.playError();
+        return { ok: false, msg: '❌ Không gửi được góp ý lúc này, hãy thử lại sau!' };
+      }
+    },
+    adminListFeedback: async () => {
+      if (!(getActiveFamilySlug() === 'b2ks' && getCurrentUser().role === 'Bố')) return [];
+      if (!deviceConfig.firebaseUrl) return [];
+      try {
+        const res = await fetch(`${deviceConfig.firebaseUrl}/b2ks_global_feedback.json`, { cache: 'no-store' });
+        const raw = await res.json();
+        if (!raw || typeof raw !== 'object') return [];
+        const items = Object.values(raw).filter(
+          (x): x is PlayerFeedbackItem => Boolean(x && typeof x === 'object' && (x as any).id && (x as any).message)
+        );
+        return items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      } catch {
+        return [];
+      }
+    },
+    adminMarkFeedbackRead: async (id: string, read = true) => {
+      if (!(getActiveFamilySlug() === 'b2ks' && getCurrentUser().role === 'Bố')) return false;
+      if (!deviceConfig.firebaseUrl || !id) return false;
+      try {
+        await fetch(`${deviceConfig.firebaseUrl}/b2ks_global_feedback/${encodeURIComponent(id)}/readByAdmin.json`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(Boolean(read))
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    adminDeleteFeedback: async (id: string) => {
+      if (!(getActiveFamilySlug() === 'b2ks' && getCurrentUser().role === 'Bố')) return false;
+      if (!deviceConfig.firebaseUrl || !id) return false;
+      try {
+        await fetch(`${deviceConfig.firebaseUrl}/b2ks_global_feedback/${encodeURIComponent(id)}.json`, {
+          method: 'DELETE'
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    },
     isVisitingWorld,
     getVisitingWorld: () => (visitingWorld ? { ...visitingWorld } : null),
     enterNeighborhoodPortal,
@@ -10229,6 +10634,7 @@ export function initB2KSGameEngine() {
         const pPortal = locById.get('magic_portal');
         const pArcade = locById.get('arcade');
         const pSoccer = locById.get('soccer');
+        const pFlea = locById.get('flea_market');
 
         if (pPortal) {
           const pt = getLocationEntrancePos(pPortal);
@@ -10238,6 +10644,16 @@ export function initB2KSGameEngine() {
             radius: 100,
             label: `🌀 Cánh Cửa Thần Kỳ (Về ${homeBrand} / Đổi phố)`,
             action: () => openReactModal('magic_portal')
+          });
+        }
+        if (pFlea) {
+          const pt = getLocationEntrancePos(pFlea);
+          items.push({
+            x: pt.x,
+            y: pt.y,
+            radius: 95,
+            label: `🎪 Ghé Chợ Trời ${activeBrand} (Xem & Mua hàng)`,
+            action: () => openReactModal('flea_market')
           });
         }
         if (pArcade) {
@@ -10641,9 +11057,9 @@ export function initB2KSGameEngine() {
     const slotModal = document.getElementById('slot-picker-modal');
     if (slotModal && slotModal.style.display === 'flex') renderPrivateRoomSlotBar(false);
     const tasksModal = document.getElementById('tasks-modal');
-    if (tasksModal && tasksModal.style.display === 'flex') renderTasksModal();
+    if (tasksModal && tasksModal.style.display === 'flex') renderTasksModal(true);
     const phoneModal = document.getElementById('smartphone-modal');
-    if (phoneModal && phoneModal.style.display === 'flex') renderSmartphoneScreen();
+    if (phoneModal && phoneModal.style.display === 'flex') renderSmartphoneScreen(true);
   }
 
   function pullFromFirebase() {
@@ -10728,6 +11144,11 @@ export function initB2KSGameEngine() {
             state.billboardsUpdatedAt = remote.billboardsUpdatedAt || 0;
             sideChanged = true;
           }
+          if ((remote.mapThemeUpdatedAt || 0) > (state.mapThemeUpdatedAt || 0) && remote.mapTheme) {
+            state.mapTheme = normalizeMapTerrainTheme(remote.mapTheme);
+            state.mapThemeUpdatedAt = remote.mapThemeUpdatedAt || 0;
+            sideChanged = true;
+          }
           if ((remote.houseUpdatedAt || 0) > (state.houseUpdatedAt || 0) && remote.house && typeof remote.house === 'object') {
             state.house = { ...remote.house };
             state.houseUpdatedAt = remote.houseUpdatedAt || 0;
@@ -10779,6 +11200,8 @@ export function initB2KSGameEngine() {
           const localBillboardTs = state.billboardUpdatedAt || 0;
           const localBillboards = state.billboards;
           const localBillboardsTs = state.billboardsUpdatedAt || 0;
+          const localMapTheme = state.mapTheme;
+          const localMapThemeTs = state.mapThemeUpdatedAt || 0;
           const localHouse = state.house;
           const localHouseTs = state.houseUpdatedAt || 0;
           const localMaxParentPts = state.maxParentPoints;
@@ -10843,6 +11266,13 @@ export function initB2KSGameEngine() {
           } else if (remote.billboards && typeof remote.billboards === 'object') {
             state.billboards = normalizeBillboardSettings(remote.billboards, state.billboardText);
             state.billboardsUpdatedAt = remote.billboardsUpdatedAt || 0;
+          }
+          if (localMapThemeTs > (remote.mapThemeUpdatedAt || 0) && localMapTheme) {
+            state.mapTheme = normalizeMapTerrainTheme(localMapTheme);
+            state.mapThemeUpdatedAt = localMapThemeTs;
+          } else if (remote.mapTheme) {
+            state.mapTheme = normalizeMapTerrainTheme(remote.mapTheme);
+            state.mapThemeUpdatedAt = remote.mapThemeUpdatedAt || 0;
           }
           if (localHouseTs > (remote.houseUpdatedAt || 0) && localHouse) {
             state.house = localHouse;
@@ -11238,6 +11668,86 @@ export function initB2KSGameEngine() {
         .catch(() => {});
     }
 
+    // Pull home neighborhood live flea market & pending payouts (atomic & cross-device safe)
+    fetch(`${deviceConfig.firebaseUrl}/${fbBase}/flea_market.json`, { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((rawFlea) => {
+        if (Date.now() - lastLocalFleaMarketMutationAt < 2500) return;
+        const parsed = parseFleaMarketPayload(rawFlea);
+        if (!parsed.hasPayload) return;
+        const curSig = (state.fleaMarketListings || []).map((x) => `${x.id}:${x.price}`).join(',');
+        const nextSig = parsed.items.map((x) => `${x.id}:${x.price}`).join(',');
+        if (curSig !== nextSig) {
+          state.fleaMarketListings = parsed.items;
+          notifySubscribers();
+        }
+      })
+      .catch(() => {});
+
+    fetch(`${deviceConfig.firebaseUrl}/${fbBase}/flea_market_payouts.json`, { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((payMap) => {
+        if (!payMap || typeof payMap !== 'object') return;
+        const meNow = getCurrentUser();
+        ensureMemberProps(meNow);
+        if (!Array.isArray(meNow.appliedPayoutIds)) meNow.appliedPayoutIds = [];
+        const payouts = Object.values(payMap).filter(
+          (p): p is FleaMarketPayoutRecord =>
+            Boolean(p && typeof p === 'object' && (p as any).id && (p as any).sellerId === meNow.id)
+        );
+        let anyClaimed = false;
+        const now = Date.now();
+        payouts.forEach((p) => {
+          if (meNow.appliedPayoutIds!.includes(p.id) || claimingFleaPayoutIds.has(p.id)) return;
+          claimingFleaPayoutIds.add(p.id);
+          meNow.appliedPayoutIds!.push(p.id);
+          if (meNow.appliedPayoutIds!.length > 250) {
+            meNow.appliedPayoutIds = meNow.appliedPayoutIds!.slice(-250);
+          }
+          let actualGain = Math.max(0, Number(p.amount) || 0);
+          if (isParent(meNow)) {
+            const cap = getMaxParentPoints();
+            if (meNow.points < cap) {
+              actualGain = Math.min(cap - meNow.points, actualGain);
+              meNow.points += actualGain;
+            } else {
+              actualGain = 0;
+            }
+          } else {
+            meNow.points += actualGain;
+          }
+          meNow.pointsUpdatedAt = Math.max(now, (meNow.pointsUpdatedAt || 0) + 1);
+          touchMemberData(meNow, now);
+          anyClaimed = true;
+          const buyerLabel = p.buyerFamilyName && p.buyerFamilyName !== (state.familyName || 'B2KS')
+            ? `${p.buyerName} (${p.buyerFamilyName})`
+            : p.buyerName;
+          logActivity({
+            memberId: meNow.id,
+            memberName: meNow.name,
+            action: 'flea_market',
+            detail: `Bán "${p.itemName}" cho ${buyerLabel} nhận +${actualGain}⭐`,
+            pointsDelta: actualGain
+          });
+          showToast(`🎪 "${p.itemName}" đã được ${buyerLabel} mua! Bạn nhận +${actualGain}⭐!`);
+          fetch(`${deviceConfig.firebaseUrl}/${fbBase}/flea_market_payouts/${encodeURIComponent(p.id)}.json`, {
+            method: 'DELETE'
+          })
+            .catch(() => {})
+            .finally(() => {
+              claimingFleaPayoutIds.delete(p.id);
+            });
+        });
+        if (anyClaimed) {
+          AudioEngine.playCoin();
+          saveGame(true);
+          updateHUD();
+          refreshOpenMemberViews();
+          notifySubscribers();
+        }
+      })
+      .catch(() => {});
+
     fetchGlobalAdminAnnouncement(false);
 
     // Sync active world's visitors & visitor messages (works both at home for incoming guests & while visiting)
@@ -11292,9 +11802,13 @@ export function initB2KSGameEngine() {
         if (nextUnread > prevUnread) {
           AudioEngine.playTone(784, 'sine', 0.12, 0.06);
         }
-        lastHudSignature = '';
-        updateHUD();
-        refreshOpenMemberViews();
+        const msgSig = `${activeSlugForSync}|${visitorMessages.length}|${visitorMessages[visitorMessages.length - 1]?.id || ''}|${nextUnread}`;
+        if (msgSig !== lastVisitorMessagesSig || nextUnread !== prevUnread) {
+          lastVisitorMessagesSig = msgSig;
+          lastHudSignature = '';
+          updateHUD();
+          refreshOpenMemberViews();
+        }
       })
       .catch(() => {});
 
@@ -11342,6 +11856,24 @@ export function initB2KSGameEngine() {
           }
           if (remoteHost.billboards && typeof remoteHost.billboards === 'object') {
             visitingWorld.hostBillboards = normalizeBillboardSettings(remoteHost.billboards, remoteHost.billboardText || '');
+          }
+          if (remoteHost.mapTheme) {
+            visitingWorld.hostMapTheme = normalizeMapTerrainTheme(remoteHost.mapTheme);
+          }
+        })
+        .catch(() => {});
+
+      fetch(`${deviceConfig.firebaseUrl}/${visitRef.visitFbRoot}/flea_market.json`, { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((rawHostFlea) => {
+          if (!visitingWorld || visitingWorld.visitSlug !== visitSlugNow) return;
+          const parsed = parseFleaMarketPayload(rawHostFlea);
+          if (!parsed.hasPayload) return;
+          const curSig = (visitingWorld.hostFleaMarketListings || []).map((x) => `${x.id}:${x.price}`).join(',');
+          const nextSig = parsed.items.map((x) => `${x.id}:${x.price}`).join(',');
+          if (curSig !== nextSig) {
+            visitingWorld.hostFleaMarketListings = parsed.items;
+            notifySubscribers();
           }
         })
         .catch(() => {});

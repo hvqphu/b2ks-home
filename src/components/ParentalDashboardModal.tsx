@@ -49,6 +49,8 @@ import {
   CrossWorldRequest,
   DecorativeBuildingItem,
   DecorativeBuildingVariant,
+  EditableLandmarkItem,
+  MapTerrainTheme,
   OtherFamilySummary,
   SpeakingBankQuestion,
   SpeakingLevel,
@@ -66,7 +68,7 @@ import {
   DEFAULT_MEMBER_AGES,
   MAP_FENCE_Y,
   MAP_H_ROADS,
-  MAP_STATIC_LANDMARKS,
+  MAP_TERRAIN_THEMES,
   MAP_V_ROADS,
   NEIGHBORHOOD_LOCATIONS,
   STREET_WORLD,
@@ -78,6 +80,8 @@ import {
   getLocationVisualCenter,
   normalizeBillboardSettings,
   normalizeDecorativeBuildings,
+  normalizeMapTerrainTheme,
+  resolveEditableLandmarks,
 } from '../game/constants';
 import {
   getPetAccessoryDef,
@@ -151,11 +155,15 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
   const [draftDecor, setDraftDecor] = useState<DecorativeBuildingItem[]>(() =>
     normalizeDecorativeBuildings(bridge.getState().decorativeBuildings)
   );
-  const [selectedMapKind, setSelectedMapKind] = useState<'functional' | 'decor'>('functional');
+  const [draftMapTheme, setDraftMapTheme] = useState<MapTerrainTheme>(() =>
+    normalizeMapTerrainTheme(bridge.getMapTheme?.() || bridge.getState().mapTheme)
+  );
+  const [selectedMapKind, setSelectedMapKind] = useState<'functional' | 'decor' | 'landmark'>('functional');
   const [selectedLocId, setSelectedLocId] = useState<string>('house');
   const [selectedDecorId, setSelectedDecorId] = useState<string>('');
+  const [selectedLandmarkId, setSelectedLandmarkId] = useState<string>('billboard_1');
   const [refreshingWeather, setRefreshingWeather] = useState(false);
-  const draggingItemRef = useRef<{ kind: 'functional' | 'decor'; id: string } | null>(null);
+  const draggingItemRef = useRef<{ kind: 'functional' | 'decor' | 'landmark'; id: string } | null>(null);
   const mapBoardRef = useRef<HTMLDivElement | null>(null);
 
   // Family Quest form state
@@ -223,6 +231,10 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
       setDraftDecor(normalizeDecorativeBuildings(bridge.getState().decorativeBuildings));
     }
   }, [state.decorativeBuildingsUpdatedAt]);
+
+  useEffect(() => {
+    setDraftMapTheme(normalizeMapTerrainTheme(bridge.getMapTheme?.() || bridge.getState().mapTheme));
+  }, [state.mapThemeUpdatedAt]);
 
   useEffect(() => {
     setBillboardsDraft(
@@ -749,10 +761,17 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
 
   const hiddenFunctionalLocations = previewLocations.filter((l) => l.hidden);
 
+  const previewLandmarks: EditableLandmarkItem[] = useMemo(
+    () => resolveEditableLandmarks({ buildingLayouts: draftLayouts }),
+    [draftLayouts]
+  );
+
   const selectedLocation =
     previewLocations.find((l) => l.id === selectedLocId) || previewLocations[0];
   const selectedDecor =
     draftDecor.find((d) => d.id === selectedDecorId) || null;
+  const selectedLandmark =
+    previewLandmarks.find((lm) => lm.id === selectedLandmarkId) || previewLandmarks[0];
 
   const mapOverlapInfo = useMemo(() => {
     const items = [
@@ -775,12 +794,15 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
           box: getBuildingWorldBox(dec.x, dec.y, fp, dec.rotY || 0),
         };
       }),
+      ...previewLandmarks.map((lm) => {
+        const fp = getBuildingFootprint(lm.id, 'landmark');
+        return {
+          key: `landmark:${lm.id}`,
+          name: lm.name,
+          box: getBuildingWorldBox(lm.x, lm.y, fp, lm.rotY || 0),
+        };
+      }),
     ];
-    const staticBoxes = MAP_STATIC_LANDMARKS.map((st) => ({
-      key: `static:${st.id}`,
-      name: st.name,
-      box: { cx: st.x, cy: st.y, widthPx: st.widthPx, depthPx: st.depthPx, rotY: 0 },
-    }));
 
     const overlappingKeys = new Set<string>();
     const warnings: Array<{ key: string; name: string; reasons: string[] }> = [];
@@ -797,11 +819,6 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
           reasons.push(items[j].name);
         }
       }
-      for (const st of staticBoxes) {
-        if (doWorldShapesOverlap(item.box, st.box, 2)) {
-          reasons.push(st.name);
-        }
-      }
 
       if (reasons.length > 0) {
         overlappingKeys.add(item.key);
@@ -810,7 +827,7 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
     });
 
     return { overlappingKeys, warnings };
-  }, [previewLocations, draftDecor, familyBrand]);
+  }, [previewLocations, draftDecor, previewLandmarks, familyBrand]);
 
   const updateFunctionalDraft = (
     loc: (typeof previewLocations)[number],
@@ -830,19 +847,46 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
     }));
   };
 
+  const updateLandmarkDraft = (
+    lm: EditableLandmarkItem,
+    patch: Partial<BuildingLayoutOverride>
+  ) => {
+    setDraftLayouts((prev) => ({
+      ...prev,
+      [lm.id]: {
+        ...(prev[lm.id] || {}),
+        x: lm.x,
+        y: lm.y,
+        rotY: lm.rotY || 0,
+        ...patch,
+      },
+    }));
+  };
+
   const handleMapPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const drag = draggingItemRef.current;
     if (!drag || !mapBoardRef.current) return;
     const rect = mapBoardRef.current.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     const relX = Math.max(0.03, Math.min(0.97, (e.clientX - rect.left) / rect.width));
-    const relY = Math.max(0.12, Math.min(0.95, (e.clientY - rect.top) / rect.height));
+    const relY = Math.max(0.11, Math.min(0.95, (e.clientY - rect.top) / rect.height));
     const worldX = Math.round(relX * STREET_WORLD.width);
     const worldY = Math.round(relY * STREET_WORLD.height);
     if (drag.kind === 'functional') {
       const fp = getBuildingFootprint(drag.id, 'functional');
       const nextX = Math.max(120, Math.min(STREET_WORLD.width - 120, worldX));
       const nextY = Math.max(300, Math.min(STREET_WORLD.height - 90, worldY + fp.baseOffsetY));
+      setDraftLayouts((prev) => ({
+        ...prev,
+        [drag.id]: {
+          ...(prev[drag.id] || {}),
+          x: nextX,
+          y: nextY,
+        },
+      }));
+    } else if (drag.kind === 'landmark') {
+      const nextX = Math.max(90, Math.min(STREET_WORLD.width - 90, worldX));
+      const nextY = Math.max(245, Math.min(STREET_WORLD.height - 70, worldY));
       setDraftLayouts((prev) => ({
         ...prev,
         [drag.id]: {
@@ -863,18 +907,21 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
   const handleSaveBuildingLayouts = () => {
     bridge.setBuildingLayouts?.(draftLayouts);
     bridge.setDecorativeBuildings?.(draftDecor);
+    bridge.setMapTheme?.(draftMapTheme);
     bridge.playSuccess();
-    bridge.showToast('🗺️ Đã lưu toàn bộ bản đồ, hướng xoay & trạng thái ẩn/hiện công trình!');
+    bridge.showToast('🗺️ Đã lưu bản đồ, dạng địa hình, 2 bảng LED, bảng vàng & công trình!');
     forceRefresh();
   };
 
   const handleResetBuildingLayouts = () => {
     setDraftLayouts({});
     setDraftDecor(DEFAULT_DECORATIVE_BUILDINGS.map((d) => ({ ...d })));
+    setDraftMapTheme('classic');
     bridge.resetBuildingLayouts?.();
     bridge.resetDecorativeBuildings?.();
+    bridge.setMapTheme?.('classic');
     bridge.playClick();
-    bridge.showToast('↺ Đã khôi phục bản đồ & toàn bộ công trình trang trí mặc định!');
+    bridge.showToast('↺ Đã khôi phục bản đồ, địa hình & toàn bộ công trình mặc định!');
     forceRefresh();
   };
 
@@ -3202,6 +3249,9 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 border border-emerald-700 font-bold text-emerald-950">
                     🌳 Trang trí &amp; Kiến trúc ({draftDecor.length} mục)
                   </span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 border border-amber-700 font-bold text-amber-950">
+                    📺 2 Bảng LED &amp; Bảng Vàng (có thể dời &amp; xoay)
+                  </span>
                   {hiddenFunctionalLocations.length > 0 && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-100 border border-rose-400 font-bold text-rose-800">
                       🙈 Đang ẩn: {hiddenFunctionalLocations.length}
@@ -3226,6 +3276,56 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                     ))}
                   </div>
                 )}
+              </div>
+
+              {/* Map Terrain Theme Selector */}
+              <div className="rounded-xl border-2 border-[#2C3E50] bg-white p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="font-extrabold text-sm text-[#2C3E50]">
+                      🏞️ Chọn Dạng Địa Hình Bản Đồ Khu Phố (5 Phong Cách)
+                    </h4>
+                    <p className="text-[11px] text-slate-500">
+                      Thay đổi cảnh quan đồi cỏ, hồ nước, bờ sông hay lối đá uốn lượn — tạo bản sắc riêng khác biệt cho khu phố nhà bạn!
+                    </p>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-lg bg-teal-50 border border-teal-300 text-[11px] font-bold text-teal-900">
+                    Đang chọn: {MAP_TERRAIN_THEMES.find((t) => t.id === draftMapTheme)?.icon}{' '}
+                    {MAP_TERRAIN_THEMES.find((t) => t.id === draftMapTheme)?.name}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+                  {MAP_TERRAIN_THEMES.map((theme) => {
+                    const active = draftMapTheme === theme.id;
+                    return (
+                      <button
+                        key={theme.id}
+                        type="button"
+                        onClick={() => {
+                          bridge.playClick();
+                          setDraftMapTheme(theme.id);
+                        }}
+                        className={`text-left rounded-xl border-2 p-2.5 transition cursor-pointer flex flex-col justify-between gap-1.5 ${
+                          active
+                            ? 'bg-teal-600 border-slate-950 text-white shadow-md'
+                            : 'bg-slate-50 border-slate-300 text-slate-800 hover:border-teal-500'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="text-lg">{theme.icon}</span>
+                          <span
+                            className="w-4 h-4 rounded-full border border-white/80 shrink-0"
+                            style={{ backgroundColor: theme.previewColor }}
+                          />
+                        </div>
+                        <div className="text-xs font-extrabold leading-tight">{theme.name}</div>
+                        <div className={`text-[10px] leading-snug line-clamp-2 ${active ? 'text-teal-50' : 'text-slate-500'}`}>
+                          {theme.desc}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* Interactive 1:1 Scaled 2D Map Editor Canvas */}
@@ -3271,9 +3371,71 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                   className="relative w-full aspect-[3200/2200] rounded-xl border-2 border-[#2C3E50] overflow-hidden select-none touch-none"
                   style={{
                     background:
-                      'linear-gradient(180deg, #BAE6FD 0%, #BAE6FD 10.23%, #A7F3D0 10.23%, #86EFAC 100%)',
+                      draftMapTheme === 'low_hills'
+                        ? 'linear-gradient(180deg, #BAE6FD 0%, #BAE6FD 10.23%, #BEF264 10.23%, #84CC16 100%)'
+                        : draftMapTheme === 'winding_paths'
+                          ? 'linear-gradient(180deg, #BAE6FD 0%, #BAE6FD 10.23%, #BBF7D0 10.23%, #6EE7B7 100%)'
+                          : 'linear-gradient(180deg, #BAE6FD 0%, #BAE6FD 10.23%, #A7F3D0 10.23%, #86EFAC 100%)',
                   }}
                 >
+                  {/* Terrain Theme Visual Overlay on 1:1 Editor */}
+                  {draftMapTheme === 'lake_park' && (
+                    <>
+                      <div
+                        className="absolute rounded-full bg-sky-400/85 border-[3px] border-amber-200 pointer-events-none"
+                        style={{
+                          left: `${(2280 / STREET_WORLD.width) * 100}%`,
+                          top: `${(1985 / STREET_WORLD.height) * 100}%`,
+                          width: `${(340 / STREET_WORLD.width) * 100}%`,
+                          height: `${(224 / STREET_WORLD.height) * 100}%`,
+                          transform: 'translate(-50%, -50%)',
+                        }}
+                      />
+                      <div
+                        className="absolute rounded-full bg-sky-400/85 border-[2px] border-amber-200 pointer-events-none"
+                        style={{
+                          left: `${(2300 / STREET_WORLD.width) * 100}%`,
+                          top: `${(715 / STREET_WORLD.height) * 100}%`,
+                          width: `${(210 / STREET_WORLD.width) * 100}%`,
+                          height: `${(124 / STREET_WORLD.height) * 100}%`,
+                          transform: 'translate(-50%, -50%)',
+                        }}
+                      />
+                    </>
+                  )}
+                  {draftMapTheme === 'riverside' && (
+                    <>
+                      <div
+                        className="absolute left-0 right-0 bg-sky-500/85 border-y-2 border-amber-200 pointer-events-none"
+                        style={{
+                          top: `${(47 / STREET_WORLD.height) * 100}%`,
+                          height: `${(116 / STREET_WORLD.height) * 100}%`,
+                        }}
+                      />
+                      <div
+                        className="absolute left-0 right-0 bg-sky-500/85 border-y-2 border-amber-200 pointer-events-none"
+                        style={{
+                          top: `${(2085 / STREET_WORLD.height) * 100}%`,
+                          height: `${(130 / STREET_WORLD.height) * 100}%`,
+                        }}
+                      />
+                    </>
+                  )}
+                  {draftMapTheme === 'low_hills' &&
+                    [[110, 690, 190, 110], [120, 1300, 170, 100], [2260, 1980, 260, 144], [2320, 710, 180, 104]].map(([hx, hy, hw, hh], hi) => (
+                      <div
+                        key={hi}
+                        className="absolute rounded-full bg-lime-700/25 border border-lime-800/35 pointer-events-none"
+                        style={{
+                          left: `${(hx / STREET_WORLD.width) * 100}%`,
+                          top: `${(hy / STREET_WORLD.height) * 100}%`,
+                          width: `${(hw / STREET_WORLD.width) * 100}%`,
+                          height: `${(hh / STREET_WORLD.height) * 100}%`,
+                          transform: 'translate(-50%, -50%)',
+                        }}
+                      />
+                    ))}
+
                   {/* Northern Fence Line (y = MAP_FENCE_Y = 225) */}
                   <div
                     className="absolute left-0 right-0 border-b-[2px] border-dashed border-white/95 pointer-events-none"
@@ -3332,24 +3494,53 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                     </div>
                   ))}
 
-                  {/* Fixed Reference Landmarks (Leaderboard & 2 LED Billboards at exact scale) */}
-                  {MAP_STATIC_LANDMARKS.map((st) => (
-                    <div
-                      key={st.id}
-                      style={{
-                        left: `${(st.x / STREET_WORLD.width) * 100}%`,
-                        top: `${(st.y / STREET_WORLD.height) * 100}%`,
-                        width: `${(st.widthPx / STREET_WORLD.width) * 100}%`,
-                        height: `${(st.depthPx / STREET_WORLD.height) * 100}%`,
-                        transform: 'translate(-50%, -50%)',
-                      }}
-                      className="absolute rounded border border-amber-700/80 bg-amber-100/85 text-amber-950 flex items-center justify-center gap-0.5 text-[8.5px] font-bold pointer-events-none z-[5]"
-                      title={`${st.name} (Cố định)`}
-                    >
-                      <span>{st.icon}</span>
-                      <span className="hidden md:inline truncate px-0.5">{st.name}</span>
-                    </div>
-                  ))}
+                  {/* Editable Landmarks (Leaderboard & 2 LED Billboards at exact 1:1 scale, draggable & rotatable) */}
+                  {previewLandmarks.map((lm) => {
+                    const rotY = lm.rotY || 0;
+                    const deg = Math.round((rotY * 180) / Math.PI);
+                    const isSelected = selectedMapKind === 'landmark' && selectedLandmarkId === lm.id;
+                    const hasOverlap = mapOverlapInfo.overlappingKeys.has(`landmark:${lm.id}`);
+                    return (
+                      <div
+                        key={lm.id}
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          draggingItemRef.current = { kind: 'landmark', id: lm.id };
+                          setSelectedMapKind('landmark');
+                          setSelectedLandmarkId(lm.id);
+                          (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+                        }}
+                        style={{
+                          left: `${(lm.x / STREET_WORLD.width) * 100}%`,
+                          top: `${(lm.y / STREET_WORLD.height) * 100}%`,
+                          width: `${(lm.widthPx / STREET_WORLD.width) * 100}%`,
+                          height: `${(lm.depthPx / STREET_WORLD.height) * 100}%`,
+                          transform: `translate(-50%, -50%) rotate(${-deg}deg)`,
+                        }}
+                        className={`absolute cursor-grab active:cursor-grabbing border-2 rounded flex items-center justify-center gap-0.5 text-[8.5px] font-bold shadow-sm transition-shadow ${
+                          hasOverlap
+                            ? isSelected
+                              ? 'bg-rose-300/95 border-rose-900 ring-2 ring-rose-600 text-rose-950 z-30'
+                              : 'bg-rose-200/90 border-rose-700 ring-2 ring-rose-500 text-rose-950 z-20'
+                            : isSelected
+                              ? 'bg-amber-300 border-slate-950 ring-2 ring-amber-500 text-slate-950 z-30'
+                              : 'bg-amber-100/95 border-amber-800 text-amber-950 z-15 hover:bg-amber-200'
+                        }`}
+                        title={`${lm.name} (${lm.widthPx}×${lm.depthPx}px • X=${lm.x}, Y=${lm.y}, Xoay=${((deg % 360) + 360) % 360}°)`}
+                      >
+                        <div style={{ transform: `rotate(${deg}deg)` }} className="flex items-center gap-0.5 pointer-events-none truncate px-0.5">
+                          <span>{hasOverlap ? '⚠️' : lm.icon}</span>
+                          <span className="hidden md:inline truncate">{lm.name}</span>
+                        </div>
+                        <span
+                          className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 text-[8px] leading-none font-black text-amber-900 bg-white/95 rounded-full px-0.5 border border-amber-700 pointer-events-none"
+                          title="Mặt hiển thị chính"
+                        >
+                          ▼
+                        </span>
+                      </div>
+                    );
+                  })}
 
                   {/* Decorative Buildings (1:1 scaled rotated footprints) */}
                   {draftDecor.map((dec) => {
@@ -3854,6 +4045,127 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                             </button>
                           );
                         })}
+                      </div>
+                    </div>
+                  </div>
+                  );
+                })()}
+                {/* Inspector Panel: Landmark (Billboards & Leaderboard) */}
+                {selectedMapKind === 'landmark' && selectedLandmark && (() => {
+                  const lmDeg = ((Math.round(((selectedLandmark.rotY || 0) * 180) / Math.PI) % 360) + 360) % 360;
+                  const dirHint =
+                    lmDeg === 0 ? '⬇️ Nam (0°)' : lmDeg === 90 ? '➡️ Đông (90°)' : lmDeg === 180 ? '⬆️ Bắc (180°)' : lmDeg === 270 ? '⬅️ Tây (270°)' : `🧭 ${lmDeg}°`;
+                  const isOverlapping = mapOverlapInfo.overlappingKeys.has(`landmark:${selectedLandmark.id}`);
+                  return (
+                  <div className={`rounded-xl border-2 p-3 space-y-2.5 ${isOverlapping ? 'border-rose-500 bg-rose-50/75' : 'border-amber-400 bg-amber-50/80'}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-xs">
+                        <div className="font-extrabold text-amber-950 flex items-center gap-1.5 flex-wrap">
+                          <span>{selectedLandmark.icon} Bảng Khu Phố: {selectedLandmark.name}</span>
+                          <span className="px-2 py-0.5 rounded-md bg-white border border-slate-300 text-[10px] font-bold text-slate-700 tabular-nums">
+                            {selectedLandmark.widthPx}×{selectedLandmark.depthPx}px
+                          </span>
+                          {isOverlapping && (
+                            <span className="px-2 py-0.5 rounded-md bg-rose-600 text-white text-[10px]">
+                              ⚠️ Đang đè vật thể / vỉa hè
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-600 tabular-nums">
+                          Tọa độ: X = <b>{selectedLandmark.x}</b> · Y = <b>{selectedLandmark.y}</b> · Hướng mặt chính: <b>{dirHint}</b>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDraftLayouts((prev) => {
+                            const next = { ...prev };
+                            delete next[selectedLandmark.id];
+                            return next;
+                          });
+                          bridge.playClick();
+                          bridge.showToast(`↺ Đã đặt lại vị trí mặc định cho "${selectedLandmark.name}". Bấm "Lưu bản đồ" để áp dụng!`);
+                        }}
+                        className="btn btn-sm bg-white border border-amber-500 text-amber-900"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Về vị trí gốc</span>
+                      </button>
+                    </div>
+
+                    {/* Precision Position Nudge & Rotation Controls */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 rounded-lg border border-amber-200 bg-white/90 p-2.5 text-xs">
+                      <div className="space-y-1.5">
+                        <div className="font-bold text-slate-700">📍 Tinh chỉnh tọa độ (±10px):</div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-bold text-slate-500">X:</span>
+                          <button type="button" onClick={() => updateLandmarkDraft(selectedLandmark, { x: Math.max(90, selectedLandmark.x - 10) })} className="px-2 py-1 rounded border border-slate-300 bg-slate-50 hover:bg-slate-200 font-bold cursor-pointer">◀ -10</button>
+                          <input
+                            type="number"
+                            value={selectedLandmark.x}
+                            onChange={(e) => {
+                              const v = Number(e.target.value);
+                              if (Number.isFinite(v)) updateLandmarkDraft(selectedLandmark, { x: Math.max(90, Math.min(STREET_WORLD.width - 90, Math.round(v))) });
+                            }}
+                            className="w-16 px-1.5 py-1 rounded border border-amber-500 font-bold text-center tabular-nums"
+                          />
+                          <button type="button" onClick={() => updateLandmarkDraft(selectedLandmark, { x: Math.min(STREET_WORLD.width - 90, selectedLandmark.x + 10) })} className="px-2 py-1 rounded border border-slate-300 bg-slate-50 hover:bg-slate-200 font-bold cursor-pointer">+10 ▶</button>
+                          <span className="font-bold text-slate-500 ml-1">Y:</span>
+                          <button type="button" onClick={() => updateLandmarkDraft(selectedLandmark, { y: Math.max(245, selectedLandmark.y - 10) })} className="px-2 py-1 rounded border border-slate-300 bg-slate-50 hover:bg-slate-200 font-bold cursor-pointer">▲ -10</button>
+                          <input
+                            type="number"
+                            value={selectedLandmark.y}
+                            onChange={(e) => {
+                              const v = Number(e.target.value);
+                              if (Number.isFinite(v)) updateLandmarkDraft(selectedLandmark, { y: Math.max(245, Math.min(STREET_WORLD.height - 70, Math.round(v))) });
+                            }}
+                            className="w-16 px-1.5 py-1 rounded border border-amber-500 font-bold text-center tabular-nums"
+                          />
+                          <button type="button" onClick={() => updateLandmarkDraft(selectedLandmark, { y: Math.min(STREET_WORLD.height - 70, selectedLandmark.y + 10) })} className="px-2 py-1 rounded border border-slate-300 bg-slate-50 hover:bg-slate-200 font-bold cursor-pointer">+10 ▼</button>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between font-bold text-slate-700">
+                          <span>🔄 Xoay hướng bảng:</span>
+                          <span className="text-amber-800 tabular-nums">{dirHint}</span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <button type="button" onClick={() => updateLandmarkDraft(selectedLandmark, { rotY: (((lmDeg - 90 + 360) % 360) * Math.PI) / 180 })} className="px-2 py-1 rounded border border-amber-300 bg-amber-50 hover:bg-amber-100 font-bold cursor-pointer">↺ -90°</button>
+                          {[
+                            { deg: 0, label: '⬇️ Nam' },
+                            { deg: 90, label: '➡️ Đông' },
+                            { deg: 180, label: '⬆️ Bắc' },
+                            { deg: 270, label: '⬅️ Tây' },
+                          ].map((preset) => (
+                            <button
+                              key={preset.deg}
+                              type="button"
+                              onClick={() => updateLandmarkDraft(selectedLandmark, { rotY: (preset.deg * Math.PI) / 180 })}
+                              className={`px-2 py-1 rounded border font-bold cursor-pointer ${
+                                lmDeg === preset.deg
+                                  ? 'bg-amber-600 border-amber-900 text-white'
+                                  : 'bg-white border-slate-300 text-slate-700 hover:border-amber-500'
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          ))}
+                          <button type="button" onClick={() => updateLandmarkDraft(selectedLandmark, { rotY: (((lmDeg + 90) % 360) * Math.PI) / 180 })} className="px-2 py-1 rounded border border-amber-300 bg-amber-50 hover:bg-amber-100 font-bold cursor-pointer">↻ +90°</button>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10.5px] text-slate-500 font-semibold shrink-0">Góc tự do:</span>
+                          <input
+                            type="range"
+                            min={0}
+                            max={345}
+                            step={15}
+                            value={lmDeg}
+                            onChange={(e) => updateLandmarkDraft(selectedLandmark, { rotY: (Number(e.target.value) * Math.PI) / 180 })}
+                            className="flex-1 accent-amber-600 cursor-pointer"
+                          />
+                          <span className="text-[11px] font-extrabold text-amber-800 w-9 text-right tabular-nums">{lmDeg}°</span>
+                        </div>
                       </div>
                     </div>
                   </div>

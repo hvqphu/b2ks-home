@@ -13,14 +13,17 @@ import {
   DecorativeBuildingTemplate,
   DecorativeBuildingVariant,
   EnglishQuestion,
+  EditableLandmarkItem,
+  MapTerrainTheme,
+  MapTerrainThemeDef,
   NavDestination,
   PetAccessoryDef,
   PetVariantDef
 } from '../types/b2ks';
 import { GLOBAL_SUCCESS_ENGLISH_BANK } from './englishCurriculum';
 
-export const APP_VERSION = 'v2.9.0';
-export const APP_UPDATED_AT = '30/11/2026 — 08:30';
+export const APP_VERSION = 'v3.0.0';
+export const APP_UPDATED_AT = '30/11/2026 — 11:00';
 export const MAGIC_PORTAL_POS = { x: 1760, y: 1325 };
 export const MAX_PARENT_POINTS = 500;
 export const DAILY_PARENT_ALLOWANCE = 150;
@@ -56,10 +59,60 @@ export const HOUSE_WORLD = { width: 1120, height: 800 };
 export const PRIVATE_ROOM_WORLD = { width: 760, height: 420 };
 
 export const PLOTS = [
-  { x: 440, y: 340, label: 'Lô số 1 (Khu Tây)' },
-  { x: 860, y: 340, label: 'Lô số 2 (Trung tâm)' },
-  { x: 440, y: 880, label: 'Lô số 3 (Đại lộ Nam)' }
+  { x: 440, y: 340, label: 'Khu Tây (Cạnh Công viên)' },
+  { x: 860, y: 340, label: 'Trung tâm Khu phố' },
+  { x: 440, y: 880, label: 'Đại lộ Nam (Gần Cửa hàng)' }
 ];
+
+export const MAP_TERRAIN_THEMES: MapTerrainThemeDef[] = [
+  {
+    id: 'classic',
+    name: 'Đồng Cỏ Truyền Thống',
+    icon: '🌿',
+    desc: 'Thảm cỏ xanh mướt bằng phẳng, thoáng rộng để tự do bố trí mọi công trình.',
+    previewColor: '#78C868',
+    accentColor: '#16A34A'
+  },
+  {
+    id: 'low_hills',
+    name: 'Đồi Cỏ Thấp Thơ Mộng',
+    icon: '⛰️',
+    desc: 'Những ngọn đồi cỏ thấp nhấp nhô, cụm hoa dại và bậc đá quanh công viên & rìa phố.',
+    previewColor: '#65C466',
+    accentColor: '#84CC16'
+  },
+  {
+    id: 'lake_park',
+    name: 'Hồ Nước Công Viên',
+    icon: '🏞️',
+    desc: 'Hồ nước xanh ngọc lung linh kèm cầu gỗ, hoa súng và hàng cây rợp bóng mát.',
+    previewColor: '#38BDF8',
+    accentColor: '#0284C7'
+  },
+  {
+    id: 'riverside',
+    name: 'Khu Phố Ven Sông',
+    icon: '🛶',
+    desc: 'Dòng sông uốn dọc rìa phố với bến thuyền, cầu vòm gỗ và hàng liễu rủ thơ mộng.',
+    previewColor: '#0EA5E9',
+    accentColor: '#0369A1'
+  },
+  {
+    id: 'winding_paths',
+    name: 'Đường Dạo Uốn Lượn',
+    icon: '🪨',
+    desc: 'Lối đi lát đá sỏi uốn lượn mềm mại qua các công viên kèm đèn lồng sân vườn.',
+    previewColor: '#A3E635',
+    accentColor: '#D97706'
+  }
+];
+
+export function normalizeMapTerrainTheme(raw?: unknown): MapTerrainTheme {
+  if (raw === 'low_hills' || raw === 'lake_park' || raw === 'riverside' || raw === 'winding_paths') {
+    return raw;
+  }
+  return 'classic';
+}
 
 export const ROOM_DECOR_SLOTS = [
   { id: 'slot_bedside', label: 'Cạnh giường ngủ', x: 225, y: 42 },
@@ -911,11 +964,39 @@ export const MAP_V_ROADS = [
 
 export const MAP_STATIC_LANDMARKS = [
   { id: 'leaderboard', name: 'Bảng Vàng Thi Đua', icon: '🏆', x: 670, y: 695, widthPx: 148, depthPx: 68 },
-  { id: 'billboard_1', name: 'Bảng LED Trái', icon: '📺', x: 470, y: 236, widthPx: 290, depthPx: 64 },
-  { id: 'billboard_2', name: 'Bảng LED Phải', icon: '📺', x: 2165, y: 236, widthPx: 290, depthPx: 64 }
+  { id: 'billboard_1', name: 'Bảng LED Trái', icon: '📺', x: 340, y: 270, widthPx: 290, depthPx: 64 },
+  { id: 'billboard_2', name: 'Bảng LED Phải', icon: '📺', x: 2165, y: 270, widthPx: 290, depthPx: 64 }
 ] as const;
 
-export function getBuildingFootprint(idOrVariant: string, kind: 'functional' | 'decor' = 'functional'): BuildingFootprintSpec {
+export function resolveEditableLandmarks(
+  state?: Pick<B2KSState, 'buildingLayouts'> | null
+): EditableLandmarkItem[] {
+  const overrides = state?.buildingLayouts || {};
+  return MAP_STATIC_LANDMARKS.map((lm) => {
+    const ov = overrides[lm.id];
+    const rawX = ov && typeof ov.x === 'number' && Number.isFinite(ov.x) ? Math.round(ov.x) : lm.x;
+    const rawY = ov && typeof ov.y === 'number' && Number.isFinite(ov.y) ? Math.round(ov.y) : lm.y;
+    const rawRot = ov && typeof ov.rotY === 'number' && Number.isFinite(ov.rotY) ? ov.rotY : 0;
+    return {
+      id: lm.id,
+      name: lm.name,
+      icon: lm.icon,
+      x: Math.max(90, Math.min(STREET_WORLD.width - 90, rawX)),
+      y: Math.max(245, Math.min(STREET_WORLD.height - 70, rawY)),
+      rotY: rawRot,
+      widthPx: lm.widthPx,
+      depthPx: lm.depthPx
+    };
+  });
+}
+
+export function getBuildingFootprint(idOrVariant: string, kind: 'functional' | 'decor' | 'landmark' = 'functional'): BuildingFootprintSpec {
+  if (kind === 'landmark' || idOrVariant === 'leaderboard' || idOrVariant === 'billboard_1' || idOrVariant === 'billboard_2') {
+    if (idOrVariant === 'leaderboard') {
+      return { widthPx: 148, depthPx: 68, baseOffsetY: 0, localCenterY: 0 };
+    }
+    return { widthPx: 290, depthPx: 64, baseOffsetY: 0, localCenterY: 0 };
+  }
   if (kind === 'decor') {
     if (idOrVariant === 'lotus_pond' || idOrVariant === 'gazebo') {
       return { widthPx: 196, depthPx: 156, baseOffsetY: 0, localCenterY: 6, isRound: true };

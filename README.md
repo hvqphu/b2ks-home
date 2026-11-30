@@ -12,9 +12,9 @@ Webgame nhập vai (RPG) dành cho gia đình (Bố, Mẹ và các con) kết h�
   - Sau khi đăng nhập, game tự hiển thị gợi ý vị trí nút **❓ Hướng dẫn** để người chơi mới dễ tra cứu.
 - **Khu phố tương tác & Ngôi nhà mở rộng linh hoạt theo số con**:
   - Di chuyển tự do bằng bàn phím (`W A S D` / Mũi tên) hoặc **Joystick** cảm ứng trên điện thoại.
-  - Ngôi nhà gia đình có phòng sinh hoạt chung, bàn ăn đố vui Tiếng Anh, tivi YouTube, **Tủ sách Truyện Tranh Tiếng Anh** (lật trang, phóng to/thu nhỏ, thưởng sao + buff thú cưng khi đọc xong) và **phòng riêng** cho từng thành viên (khóa/mở cửa, trưng bày vật phẩm).
+  - Ngôi nhà gia đình có phòng sinh hoạt chung, bàn ăn đố vui Tiếng Anh, tivi YouTube, **Tủ sách Truyện Tranh Tiếng Anh (9 đầu sách song ngữ)** (lật trang, phóng to/thu nhỏ, câu hỏi đọc hiểu & thứ tự đáp án ngẫu nhiên mỗi lượt, thưởng sao + buff thú cưng khi đọc xong) và **phòng riêng** cho từng thành viên (khóa/mở cửa, trưng bày vật phẩm).
   - **Tự động co giãn số tầng & phòng ngủ**: Gia đình mới khởi tạo với **Bố & Mẹ** sẽ khóa 2 phòng ngủ tầng 3; có **1 bé** sẽ khóa 1 phòng còn lại; có **2 bé** mở đủ 3 tầng; có từ **3 bé trở lên** nhà tự động nâng thêm tầng trên.
-  - **Minimap & Chỉ đường GPS** trên Điện thoại cá nhân.
+  - **Minimap & Chỉ đường GPS** trên Điện thoại cá nhân (giữ nguyên trạng thái đang thao tác khi đồng bộ nhiều người chơi).
   - **2 Góc nhìn 3D (Isometric 45° ↔ Phối cảnh XCity)** & **Thời tiết thực tế ngoài đời**: Bầu trời chuyển sắc bình minh/ngày/hoàng hôn/đêm sao cùng đèn đường, đèn xe, cửa sổ tòa nhà phát sáng ban đêm; màn hình chính Điện thoại Smartphone hiển thị chi tiết thời tiết (tên địa điểm, nhiệt độ, cảm giác như, độ ẩm, tốc độ gió).
 - **Hệ thống Nhiệm vụ & Đổi quà thực tế**:
   - Phụ huynh giao việc nhà, bài tập học tập (hỗ trợ đính kèm đề bài & chấm điểm), hoặc **Nhiệm vụ Đồng đội**.
@@ -28,22 +28,24 @@ Webgame nhập vai (RPG) dành cho gia đình (Bố, Mẹ và các con) kết h�
   - **10 loài × 5 giai đoạn tiến hóa**: Đổi trứng, ấp nở ngẫu nhiên giới tính (`♂️/♀️`) & 5 biến thể màu hiếm, đặt tên, đeo **Phụ kiện** và dẫn đi dạo ngoài khu phố (thú cưng tự xoay hướng theo hướng di chuyển của chủ).
   - **Cơ chế Độ No & Thưởng**: Khi dắt thú cưng đi cùng ngoài bản đồ, Độ No giảm nhẹ theo từng loài. Chỉ khi **đang dắt đi cùng** và **Độ No > 0%**, thú cưng mới kích hoạt **buff tăng tốc độ di chuyển** và **cộng thêm sao thưởng** (khi làm việc nhà, chấm bài tập, hoàn thành nhiệm vụ đồng đội, đọc xong truyện tranh). Nếu Độ No về `0%`, thú cưng hiện cảnh báo **❗ ĐÓI!** và tạm tắt toàn bộ buff cho tới khi được cho ăn.
 - **Giải trí & Xã hội gia đình**:
-  - **Sân Bóng Đá (Miễn phí 0⭐)** (vs AI, 1v1 Online, Khán giả), **Khu Arcade Online**, **Nhà Thờ Tin Lành (Đố Kinh Thánh 200 câu NIV & 1925)**, **Siêu Thị**, **Fashion Boutique**, **Salon Tóc**, **Chợ Trời gia đình**, và **Điện thoại Smartphone**.
+  - **Sân Bóng Đá (Miễn phí 0⭐)** (vs AI, 1v1 Online, Khán giả), **Khu Arcade Online**, **Nhà Thờ Tin Lành (Đố Kinh Thánh 200 câu NIV & 1925)**, **Siêu Thị**, **Fashion Boutique**, **Salon Tóc**, **Chợ Trời gia đình** (gắn **Bảng LED thông báo trực tiếp** tên thành viên vừa đăng bán vật phẩm, tự động cộng sao về cho người bán và mở cửa cho khách khu phố khác vào xem & mua), và **Điện thoại Smartphone**.
 - **🌀 Cánh Cửa Thần Kỳ & 🌍 Nhắn tin Xuyên Khu Phố an toàn**:
   - Bố, mẹ và các con có thể bước qua **Cánh Cửa Thần Kỳ** trên bản đồ để sang tham quan khu phố của gia đình khác (hoặc đón khách từ khu phố khác sang chơi) mà **không gây xung đột dữ liệu**.
-  - Khách tham quan chỉ ở ngoài trời và tham gia đúng **4 hoạt động chung**: **Trò chuyện trên bản đồ**, **Nhắn tin Điện thoại** (kênh nhóm Cánh Cửa & nhắn 1-1), **Chơi Khu Vui Chơi Online** và **Đá Sân Bóng Đá Online**; không thể vào nhà riêng/công trình chức năng hay nhận sao thưởng của gia đình chủ nhà.
+  - Khách tham quan ở ngoài trời có thể tham gia giao lưu: **Trò chuyện trên bản đồ**, **Nhắn tin Điện thoại** (kênh nhóm Cánh Cửa & nhắn 1-1), **Chơi Khu Vui Chơi Online**, **Đá Sân Bóng Đá Online** và **Xem & mua vật phẩm tại Chợ Trời** của khu phố chủ nhà; không thể vào nhà riêng/công trình chức năng nội bộ hay nhận sao thưởng của gia đình chủ nhà.
   - **Nhắn tin xuyên khu phố không cần qua cổng**: Ngay trong **📱 Điện thoại → Messenger**, bố, mẹ và các con có thể bấm chọn gia đình/khu phố khác để nhắn tin vào nhóm khu phố hoặc nhắn riêng 1-1 tới từng thành viên mà không cần phải di chuyển sang khu phố đó.
   - Phụ huynh có thể **bật/tắt quyền ghé thăm** hoặc đặt **Mật khẩu khách** riêng tại **📊 Phụ Huynh → Gia Đình & Nhật Ký**.
-- **Bảng Điều Khiển Phụ Huynh, Công Cụ Admin & Mini Window**:
+- **Bảng Điều Khiển Phụ Huynh, Công Cụ Admin, Góp Ý & Mini Window**:
   - Mở bảng Phụ Huynh bằng nút **📊 Phụ Huynh** (Passcode mặc định: **`1234`**).
   - **Menu Gia Đình & Nhật Ký**: Quản lý Tên gia đình, 2 Mật khẩu (*Mật khẩu vào Khu Phố* và *Passcode Phụ Huynh*), bật/tắt **Cánh Cửa Thần Kỳ** & **Mật khẩu khách**, thêm/bớt/sửa tên & tuổi thành viên, chọn 5 chủ đề Nhạc nền, xem Nhật Ký Gia Đình.
-  - **Menu Bản Đồ riêng biệt (Chuẩn tỉ lệ 1:1 & Xoay công trình)**: Vẽ các công trình đúng **tỉ lệ 1:1** ngoài bản đồ 3D kèm vỉa hè, hàng rào và **cảnh báo trùng/đè**; hỗ trợ kéo thả, tinh chỉnh tọa độ `±10px`, **xoay hướng (Nam / Đông / Bắc / Tây hoặc góc tự do)** cho cả công trình chức năng và trang trí, chọn **4 kiểu kiến trúc công trình**, **thêm/xóa/tùy biến tòa nhà trang trí** từ thư viện 11 mẫu kiến trúc, hoặc **ẩn / thêm lại các tòa nhà chức năng** mà vẫn giữ nguyên 100% dữ liệu của mọi thành viên.
-  - **2 Bảng Quảng Cáo LED Khu Phố**: Bố mẹ tùy chỉnh nội dung chạy chữ độc lập cho Bảng 1 & Bảng 2, cỡ chữ, màu chữ, màu nền, viền Neon và tốc độ chạy.
+  - **Menu Bản Đồ riêng biệt (Chuẩn tỉ lệ 1:1, 5 Địa hình & Xoay công trình)**: Bản đồ khu phố sạch sẽ không còn nhãn lô đất cố định; vẽ các công trình đúng **tỉ lệ 1:1** ngoài bản đồ 3D kèm vỉa hè, hàng rào và **cảnh báo trùng/đè**; cho phép chọn **5 dạng địa hình khu phố** (`Đồng bằng truyền thống`, `Đồi thấp xanh mát`, `Công viên Hồ nước`, `Khu phố Ven sông`, `Đường dạo Uốn lượn`), kéo thả & tinh chỉnh tọa độ `±10px`, **xoay hướng cho cả công trình chức năng, công trình trang trí, 2 Bảng Quảng Cáo LED và Bảng Xếp Hạng**, chọn **4 kiểu kiến trúc công trình**, **thêm/xóa/tùy biến tòa nhà trang trí** từ thư viện 11 mẫu kiến trúc, hoặc **ẩn / thêm lại các tòa nhà chức năng** mà vẫn giữ nguyên 100% dữ liệu của mọi thành viên.
+  - **2 Bảng Quảng Cáo LED Khu Phố**: Bố mẹ tùy chỉnh nội dung chạy chữ độc lập cho Bảng 1 & Bảng 2, cỡ chữ, màu chữ, màu nền, viền Neon, tốc độ chạy cũng như **vị trí và góc xoay** ngay trong menu Bản Đồ.
   - **Quản lý Ngân Hàng**: Xem tiến độ Lớp/Unit Tiếng Anh (Lớp 4–9) của các con, quản lý **Ngân Hàng Tiếng Anh (2.880 câu)**, **Speaking** & **Đố Kinh Thánh** (Xuất/Nhập CSV UTF-8 BOM). *(Riêng tab tùy chỉnh "Hoạt động & điểm" chỉ hiển thị cho Phụ Huynh khu phố gốc để bảo đảm công bằng giữa các khu phố).*
-  - **🛠️ Công cụ Admin (Dành riêng cho Quản trị viên trong thanh công cụ mở rộng `>`)**:
+  - **💬 Nút Góp Ý cho Admin**: Nằm trong thanh công cụ mở rộng phía dưới (**⋯ Thêm → 💬 Góp ý**), giúp bố, mẹ và các con ở mọi khu phố gửi góp ý, đề xuất tính năng hoặc báo lỗi trực tiếp tới Quản trị viên.
+  - **🛠️ Công cụ Admin (Dành riêng cho Quản trị viên trong thanh công cụ mở rộng `⋯ Thêm`)**:
     - **Quản lý các khu phố**: Xem danh sách toàn bộ khu phố, tạo khu phố mới (mặc định có Bố & Mẹ), xóa khu phố gốc bị cấm, và reset cả 2 mật khẩu của bất kỳ khu phố nào về mặc định (`1111` / `1234`).
     - **Điều chỉnh điểm Phụ huynh**: Xem và điều chỉnh **điểm sao hiện có**, **điểm tối đa** cũng như **điểm nhận hằng ngày** của Bố/Mẹ ở tất cả các khu phố.
     - **📢 Thông báo Admin toàn hệ thống**: Bật/tắt & soạn nội dung thông báo chung gửi tới mọi khu phố; khi bật, nút **📢 THÔNG BÁO** (kèm badge **!!** nếu chưa xem) tự hiển thị ở thanh trên cùng màn hình của tất cả người chơi.
+    - **💬 Hộp thư Góp ý**: Xem toàn bộ góp ý từ các gia đình (lọc tất cả / chưa đọc, đánh dấu đã đọc, xóa).
     - **Thư viện 2D/3D, Sổ Tay Thú Cưng & Xuất File ZIP GitHub**.
   - **🪟 Thu nhỏ (Mini Window Always-On-Top)**: Cửa sổ siêu gọn hiển thị trạng thái **🟢 Online / ⚫ Offline** và lọc riêng hoạt động của các con.
 
@@ -116,8 +118,9 @@ Game tách biệt dữ liệu từng khu phố (mỗi gia đình chơi độc l�
 - Gia đình tên khác (ví dụ `MinhAn`): `/b2ks_family_ns_minhan/` *(dữ liệu tách riêng từng gia đình)*
 - Danh bạ khu phố Admin: `/b2ks_family_directory/`
 - Thông báo Admin toàn hệ thống: `/b2ks_global_admin_announcement.json`
+- Hộp thư Góp ý từ người chơi gửi Admin: `/b2ks_global_feedback/`
 - Ngân hàng Tiếng Anh dùng chung (Global Success Lớp 4–9): `/b2ks_shared_english_bank.json` & `/b2ks_shared_english_bank_meta.json`
-- Các nút trong từng khu phố: `shared.json`, `auth_meta.json`, `member_data/`, `live_pos/`, `visitors/`, `visitor_messages/`, `cross_world_requests.json`, `flea_market.json`, `activity_logs.json`, `arcade_room.json`, `soccer_room.json`.
+- Các nút trong từng khu phố: `shared.json`, `auth_meta.json`, `member_data/`, `live_pos/`, `visitors/`, `visitor_messages/`, `cross_world_requests.json`, `flea_market.json`, `flea_market_payouts/`, `activity_logs.json`, `arcade_room.json`, `soccer_room.json`.
 
 ---
 

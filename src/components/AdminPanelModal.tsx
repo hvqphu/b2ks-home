@@ -2,10 +2,12 @@ import React, { useEffect, useState } from 'react';
 import JSZip from 'jszip';
 import {
   Building2,
+  CheckCheck,
   Coins,
   Download,
   KeyRound,
   Megaphone,
+  MessageSquare,
   Package,
   Palette,
   PawPrint,
@@ -17,7 +19,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { AdminNeighborhoodRecord, B2KSBridge } from '../types/b2ks';
+import { AdminNeighborhoodRecord, B2KSBridge, PlayerFeedbackItem } from '../types/b2ks';
 import {
   PET_ACCESSORY_CATALOG,
   PET_FOOD_CATALOG,
@@ -33,10 +35,17 @@ interface Props {
 }
 
 export const AdminPanelModal: React.FC<Props> = ({ bridge, onClose }) => {
-  const [tab, setTab] = useState<'neighborhoods' | 'parent_points' | 'announcement' | 'assets' | 'pet_codex' | 'export_zip'>('neighborhoods');
+  const [tab, setTab] = useState<'neighborhoods' | 'parent_points' | 'announcement' | 'feedback' | 'assets' | 'pet_codex' | 'export_zip'>('neighborhoods');
   const [downloadingZip, setDownloadingZip] = useState(false);
   const [records, setRecords] = useState<AdminNeighborhoodRecord[]>([]);
   const [loading, setLoading] = useState(false);
+
+  // Player feedback inbox
+  const [feedbackItems, setFeedbackItems] = useState<PlayerFeedbackItem[]>([]);
+  const [loadingFeedback, setLoadingFeedback] = useState(false);
+  const [feedbackFilter, setFeedbackFilter] = useState<'all' | 'unread'>('all');
+  const [busyFeedbackId, setBusyFeedbackId] = useState<string | null>(null);
+  const [confirmDeleteFeedbackId, setConfirmDeleteFeedbackId] = useState<string | null>(null);
 
   // Global Admin Announcement drafts
   const [annEnabled, setAnnEnabled] = useState<boolean>(() => Boolean(bridge.getAdminAnnouncement?.()?.enabled));
@@ -85,9 +94,21 @@ export const AdminPanelModal: React.FC<Props> = ({ bridge, onClose }) => {
     }
   };
 
+  const loadFeedback = async () => {
+    if (!bridge.adminListFeedback) return;
+    setLoadingFeedback(true);
+    try {
+      const items = await bridge.adminListFeedback();
+      setFeedbackItems(items);
+    } finally {
+      setLoadingFeedback(false);
+    }
+  };
+
   useEffect(() => {
     if (isAuthorized) {
       loadNeighborhoods();
+      loadFeedback();
       const latestAnn = bridge.getAdminAnnouncement?.();
       if (latestAnn) {
         setAnnEnabled(Boolean(latestAnn.enabled));
@@ -96,6 +117,8 @@ export const AdminPanelModal: React.FC<Props> = ({ bridge, onClose }) => {
       }
     }
   }, [isAuthorized]);
+
+  const unreadFeedbackCount = feedbackItems.filter((item) => !item.readByAdmin).length;
 
   if (!isAuthorized) {
     return (
@@ -242,6 +265,45 @@ export const AdminPanelModal: React.FC<Props> = ({ bridge, onClose }) => {
       else bridge.playError();
     } finally {
       setSavingAnn(false);
+    }
+  };
+
+  const handleToggleFeedbackRead = async (item: PlayerFeedbackItem) => {
+    if (!bridge.adminMarkFeedbackRead || busyFeedbackId) return;
+    const nextRead = !item.readByAdmin;
+    setBusyFeedbackId(item.id);
+    try {
+      const ok = await bridge.adminMarkFeedbackRead(item.id, nextRead);
+      if (ok) {
+        bridge.playClick();
+        setFeedbackItems((prev) =>
+          prev.map((x) => (x.id === item.id ? { ...x, readByAdmin: nextRead } : x))
+        );
+      } else {
+        bridge.playError();
+        bridge.showToast('❌ Không cập nhật được trạng thái góp ý!');
+      }
+    } finally {
+      setBusyFeedbackId(null);
+    }
+  };
+
+  const handleDeleteFeedback = async (id: string) => {
+    if (!bridge.adminDeleteFeedback || busyFeedbackId) return;
+    setBusyFeedbackId(id);
+    try {
+      const ok = await bridge.adminDeleteFeedback(id);
+      setConfirmDeleteFeedbackId(null);
+      if (ok) {
+        bridge.playClick();
+        setFeedbackItems((prev) => prev.filter((x) => x.id !== id));
+        bridge.showToast('🗑️ Đã xóa góp ý.');
+      } else {
+        bridge.playError();
+        bridge.showToast('❌ Không xóa được góp ý!');
+      }
+    } finally {
+      setBusyFeedbackId(null);
     }
   };
 
@@ -403,6 +465,25 @@ export const AdminPanelModal: React.FC<Props> = ({ bridge, onClose }) => {
               type="button"
               onClick={() => {
                 bridge.playClick();
+                setTab('feedback');
+                loadFeedback();
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
+                tab === 'feedback' ? 'bg-[#0284C7] text-white shadow' : 'bg-white text-[#2C3E50]'
+              }`}
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>Góp ý ({feedbackItems.length})</span>
+              {unreadFeedbackCount > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[9.5px] font-extrabold tabular-nums">
+                  {unreadFeedbackCount} mới
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                bridge.playClick();
                 setTab('assets');
               }}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
@@ -442,12 +523,12 @@ export const AdminPanelModal: React.FC<Props> = ({ bridge, onClose }) => {
           {tab !== 'assets' && tab !== 'pet_codex' && tab !== 'export_zip' && tab !== 'announcement' && (
             <button
               type="button"
-              disabled={loading}
-              onClick={loadNeighborhoods}
+              disabled={tab === 'feedback' ? loadingFeedback : loading}
+              onClick={() => (tab === 'feedback' ? loadFeedback() : loadNeighborhoods())}
               className="btn btn-sm btn-accent"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span>{loading ? 'Đang tải...' : 'Làm mới'}</span>
+              <RefreshCw className={`w-3.5 h-3.5 ${(tab === 'feedback' ? loadingFeedback : loading) ? 'animate-spin' : ''}`} />
+              <span>{(tab === 'feedback' ? loadingFeedback : loading) ? 'Đang tải...' : 'Làm mới'}</span>
             </button>
           )}
         </div>
@@ -857,6 +938,146 @@ export const AdminPanelModal: React.FC<Props> = ({ bridge, onClose }) => {
               </div>
             </form>
           )}
+
+          {tab === 'feedback' && (() => {
+            const visibleItems = feedbackFilter === 'unread'
+              ? feedbackItems.filter((x) => !x.readByAdmin)
+              : feedbackItems;
+            const catMeta: Record<PlayerFeedbackItem['category'], { label: string; icon: string }> = {
+              bug: { label: 'Báo lỗi', icon: '🐛' },
+              feature: { label: 'Đề xuất tính năng', icon: '💡' },
+              praise: { label: 'Khen ngợi', icon: '⭐' },
+              other: { label: 'Góp ý khác', icon: '💬' },
+            };
+            return (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-sky-200 bg-sky-50 p-3">
+                  <div className="text-xs text-sky-950">
+                    Hộp thư nhận góp ý từ nút <b>💬 Góp ý</b> của tất cả thành viên ở mọi khu phố.
+                  </div>
+                  <div className="flex items-center gap-1 bg-white p-1 rounded-lg border border-slate-300">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        bridge.playClick();
+                        setFeedbackFilter('all');
+                      }}
+                      className={`px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer ${
+                        feedbackFilter === 'all' ? 'bg-sky-600 text-white' : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      Tất cả ({feedbackItems.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        bridge.playClick();
+                        setFeedbackFilter('unread');
+                      }}
+                      className={`px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer ${
+                        feedbackFilter === 'unread' ? 'bg-rose-600 text-white' : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      Chưa đọc ({unreadFeedbackCount})
+                    </button>
+                  </div>
+                </div>
+
+                {loadingFeedback && feedbackItems.length === 0 ? (
+                  <div className="text-center py-8 text-xs text-slate-500">Đang tải danh sách góp ý...</div>
+                ) : visibleItems.length === 0 ? (
+                  <div className="rounded-xl border-2 border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500">
+                    {feedbackFilter === 'unread'
+                      ? 'Không có góp ý chưa đọc nào.'
+                      : 'Chưa có góp ý nào được gửi tới Admin.'}
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {visibleItems.map((item) => {
+                      const meta = catMeta[item.category] || catMeta.other;
+                      const isBusy = busyFeedbackId === item.id;
+                      const isConfirmDel = confirmDeleteFeedbackId === item.id;
+                      return (
+                        <div
+                          key={item.id}
+                          className={`rounded-xl border-2 p-3.5 space-y-2 ${
+                            item.readByAdmin
+                              ? 'border-slate-300 bg-white'
+                              : 'border-sky-600 bg-sky-50/60 shadow-sm'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-2 text-xs font-extrabold text-[#2C3E50]">
+                                <span>{meta.icon} {meta.label}</span>
+                                <span aria-hidden="true" className="text-slate-400">·</span>
+                                <span>{item.memberName} ({item.memberRole})</span>
+                                <span aria-hidden="true" className="text-slate-400">·</span>
+                                <span className="text-sky-700">🏡 {item.familyName}</span>
+                              </div>
+                              <div className="text-[11px] text-slate-500 tabular-nums">
+                                {item.createdAt ? new Date(item.createdAt).toLocaleString('vi-VN') : ''}
+                                {' · '}
+                                <span className={item.readByAdmin ? 'text-emerald-700 font-semibold' : 'text-rose-600 font-extrabold'}>
+                                  {item.readByAdmin ? 'Đã đọc' : 'Chưa đọc'}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleToggleFeedbackRead(item)}
+                                className="btn btn-sm bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                                style={{ color: '#1E293B' }}
+                              >
+                                <CheckCheck className="w-3.5 h-3.5" />
+                                <span>{item.readByAdmin ? 'Đánh dấu chưa đọc' : 'Đánh dấu đã đọc'}</span>
+                              </button>
+                              {isConfirmDel ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleDeleteFeedback(item.id)}
+                                    className="btn btn-sm btn-danger"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    <span>Xác nhận xóa</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteFeedbackId(null)}
+                                    className="btn btn-sm"
+                                    style={{ background: '#64748B' }}
+                                  >
+                                    Hủy
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => setConfirmDeleteFeedbackId(item.id)}
+                                  className="btn btn-sm bg-rose-100 text-rose-700 border border-rose-300 disabled:opacity-50"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span>Xóa</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                          <div className="rounded-lg border border-slate-200 bg-white p-2.5 text-sm text-slate-800 whitespace-pre-line leading-relaxed">
+                            {item.message}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {tab === 'assets' && <AssetLibraryTab bridge={bridge} />}
 
