@@ -10,19 +10,18 @@ import { ParentMiniWindow } from './components/ParentMiniWindow';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { ComicLibraryModal } from './components/ComicLibraryModal';
 import { GamePasswordGate } from './components/GamePasswordGate';
-import { SoundThemePicker } from './components/SoundThemePicker';
 import { AdminPanelModal } from './components/AdminPanelModal';
 import { AchievementsModal } from './components/AchievementsModal';
 import { SpeakingPracticeModal } from './components/SpeakingPracticeModal';
 import { ChurchBibleModal } from './components/ChurchBibleModal';
 import { MagicPortalModal } from './components/MagicPortalModal';
 import { FeedbackModal } from './components/FeedbackModal';
+import { SettingsModal } from './components/SettingsModal';
 
 export default function App() {
   const [activeModal, setActiveModal] = useState<ActiveReactModal>(null);
   const [bridge, setBridge] = useState<B2KSBridge | undefined>(() => window.B2KS);
   const [hudPwaHost, setHudPwaHost] = useState<HTMLElement | null>(null);
-  const [hudSoundHost, setHudSoundHost] = useState<HTMLElement | null>(null);
   const [unlocked, setUnlocked] = useState(false);
   const [showGuideHint, setShowGuideHint] = useState(false);
   const [guideAnchor, setGuideAnchor] = useState<{ left: number; top?: number; bottom?: number; arrowOffset: number; above: boolean } | null>(null);
@@ -47,7 +46,6 @@ export default function App() {
 
   useEffect(() => {
     setHudPwaHost(document.getElementById('hud-pwa-slot'));
-    setHudSoundHost(document.getElementById('hud-sound-slot'));
 
     window.__OPEN_B2KS_MODAL__ = (modal: ActiveReactModal) => {
       if (window.B2KS) setBridge(window.B2KS);
@@ -58,7 +56,6 @@ export default function App() {
       b.setGameUnlocked?.(false);
       setBridge(b);
       setHudPwaHost(document.getElementById('hud-pwa-slot'));
-      setHudSoundHost(document.getElementById('hud-sound-slot'));
     };
 
     if (window.B2KS) {
@@ -110,7 +107,6 @@ export default function App() {
   return (
     <>
       {hudPwaHost && createPortal(<PWAInstallButton />, hudPwaHost)}
-      {hudSoundHost && bridge && unlocked && createPortal(<SoundThemePicker bridge={bridge} />, hudSoundHost)}
       <OfflineIndicator />
 
       {bridge && !unlocked && (
@@ -189,6 +185,9 @@ export default function App() {
       )}
       {bridge && unlocked && activeModal === 'feedback' && (
         <FeedbackModal bridge={bridge} onClose={close} />
+      )}
+      {bridge && unlocked && activeModal === 'settings' && (
+        <SettingsModal bridge={bridge} onClose={close} />
       )}
       {bridge && unlocked && activeModal === 'admin_announcement' && (() => {
         const ann = bridge.getAdminAnnouncement?.();

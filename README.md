@@ -40,7 +40,7 @@ Webgame nhập vai (RPG) dành cho gia đình (Bố, Mẹ và các con) kết h�
   - **Menu Bản Đồ riêng biệt (Chuẩn tỉ lệ 1:1, 5 Địa hình & Xoay công trình)**: Bản đồ khu phố sạch sẽ không còn nhãn lô đất cố định; vẽ các công trình đúng **tỉ lệ 1:1** ngoài bản đồ 3D kèm vỉa hè, hàng rào và **cảnh báo trùng/đè**; cho phép chọn **5 dạng địa hình khu phố** (`Đồng bằng truyền thống`, `Đồi thấp xanh mát`, `Công viên Hồ nước`, `Khu phố Ven sông`, `Đường dạo Uốn lượn`), kéo thả & tinh chỉnh tọa độ `±10px`, **xoay hướng cho cả công trình chức năng, công trình trang trí, 2 Bảng Quảng Cáo LED và Bảng Xếp Hạng**, chọn **4 kiểu kiến trúc công trình**, **thêm/xóa/tùy biến tòa nhà trang trí** từ thư viện 11 mẫu kiến trúc, hoặc **ẩn / thêm lại các tòa nhà chức năng** mà vẫn giữ nguyên 100% dữ liệu của mọi thành viên.
   - **2 Bảng Quảng Cáo LED Khu Phố**: Bố mẹ tùy chỉnh nội dung chạy chữ độc lập cho Bảng 1 & Bảng 2, cỡ chữ, màu chữ, màu nền, viền Neon, tốc độ chạy cũng như **vị trí và góc xoay** ngay trong menu Bản Đồ.
   - **Quản lý Ngân Hàng**: Xem tiến độ Lớp/Unit Tiếng Anh (Lớp 4–9) của các con, quản lý **Ngân Hàng Tiếng Anh (2.880 câu)**, **Speaking** & **Đố Kinh Thánh** (Xuất/Nhập CSV UTF-8 BOM). *(Riêng tab tùy chỉnh "Hoạt động & điểm" chỉ hiển thị cho Phụ Huynh khu phố gốc để bảo đảm công bằng giữa các khu phố).*
-  - **💬 Nút Góp Ý cho Admin**: Nằm trong thanh công cụ mở rộng phía dưới (**⋯ Thêm → 💬 Góp ý**), giúp bố, mẹ và các con ở mọi khu phố gửi góp ý, đề xuất tính năng hoặc báo lỗi trực tiếp tới Quản trị viên.
+  - **💬 Nút Góp Ý & ⚙️ Menu Setting**: Trong thanh công cụ rút gọn phía dưới (**⋯ Thêm**), người chơi có thể mở **🎨 Tùy chỉnh** (nhân vật & phòng riêng), **💬 Góp ý** gửi phản hồi cho Admin và **⚙️ Setting** (gộp chung bật/tắt **Nhạc**, chọn **Chủ đề nhạc nền**, bật/tắt **Thông báo** bài tập mới và cài đặt **Gia đình / PIN / Firebase**).
   - **🛠️ Công cụ Admin (Dành riêng cho Quản trị viên trong thanh công cụ mở rộng `⋯ Thêm`)**:
     - **Quản lý các khu phố**: Xem danh sách toàn bộ khu phố, tạo khu phố mới (mặc định có Bố & Mẹ), xóa khu phố gốc bị cấm, và reset cả 2 mật khẩu của bất kỳ khu phố nào về mặc định (`1111` / `1234`).
     - **Điều chỉnh điểm Phụ huynh**: Xem và điều chỉnh **điểm sao hiện có**, **điểm tối đa** cũng như **điểm nhận hằng ngày** của Bố/Mẹ ở tất cả các khu phố.
@@ -110,7 +110,7 @@ Game tách biệt dữ liệu từng khu phố (mỗi gia đình chơi độc l�
    *(Khuyến nghị bật thêm cấu trúc bảo mật nâng cao hoặc giữ bí mật URL dự án Firebase của gia đình bạn).*
 4. Copy **Database URL** (dạng `https://your-family-default-rtdb.asia-southeast1.firebasedatabase.app`).
 5. **Áp dụng vào game** bằng 1 trong 2 cách:
-   - **Trực tiếp trong game:** Mở **🔗 Gia đình & PIN** (trên từng máy) → dán Database URL → bấm **Kết nối**.
+   - **Trực tiếp trong game:** Mở **⋯ Thêm → ⚙️ Setting → Gia đình, Đồng bộ & Mã PIN** (trên từng máy) → dán Database URL → bấm **Kết nối**.
    - **Đổi mặc định trong mã nguồn (nếu tự host cho gia đình riêng):** Mở `src/game/constants.ts`, sửa giá trị `DEFAULT_FIREBASE_URL` thành Database URL của gia đình bạn rồi build lại.
 
 ### Các nhánh dữ liệu tự động trên Firebase
@@ -142,4 +142,4 @@ npm run lint
 npm run build
 ```
 
-> Lưu ý cho chế độ **Khóa máy trẻ em**: Trên điện thoại của các con, Phụ Huynh có thể chọn nhân vật của bé rồi vào **🔗 Gia đình & PIN → Bật Khóa Máy Cho Nhân Vật Này** để tránh bé chuyển nhầm sang tài khoản của Bố/Mẹ hoặc anh/chị/em khác.
+> Lưu ý cho chế độ **Khóa máy trẻ em**: Trên điện thoại của các con, Phụ Huynh có thể chọn nhân vật của bé rồi vào **⋯ Thêm → ⚙️ Setting → Gia đình, Đồng bộ & Mã PIN → Bật Khóa Máy Cho Nhân Vật Này** để tránh bé chuyển nhầm sang tài khoản của Bố/Mẹ hoặc anh/chị/em khác.

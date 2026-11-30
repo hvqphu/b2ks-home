@@ -216,23 +216,23 @@
         /* Bottom High-Contrast Rounded-Square Icon Dock */
         #hud-bottom-dock {
             position: fixed;
-            bottom: 12px;
+            bottom: 10px;
             left: 50%;
             transform: translateX(-50%);
             z-index: 100;
             pointer-events: auto;
-            max-width: calc(100vw - 220px);
+            max-width: calc(100vw - 180px);
         }
 
         .hud-dock-surface {
             display: flex;
             align-items: center;
-            gap: 6px;
-            padding: 6px 8px;
-            border-radius: 18px;
+            gap: 4px;
+            padding: 4px 6px;
+            border-radius: 14px;
             background: #FFFFFF;
             border: 2px solid #0F172A;
-            box-shadow: 0 4px 0 #0F172A;
+            box-shadow: 0 3px 0 #0F172A;
             overflow-x: auto;
             scrollbar-width: none;
         }
@@ -246,11 +246,11 @@
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            gap: 2px;
-            min-width: 50px;
-            height: 48px;
-            padding: 4px 6px;
-            border-radius: 12px;
+            gap: 1px;
+            min-width: 40px;
+            height: 38px;
+            padding: 3px 5px;
+            border-radius: 10px;
             border: 1.5px solid #0F172A;
             background: #F1F5F9;
             color: #0F172A;
@@ -278,16 +278,16 @@
         .hud-tile-btn.tone-dark { background: #1E293B; border-color: #38BDF8; color: #FFFFFF; }
 
         .hud-tile-ico {
-            font-size: 18px;
+            font-size: 14.5px;
             line-height: 1;
         }
 
         .hud-tile-lbl {
-            font-size: 9.5px;
+            font-size: 8.5px;
             font-weight: 700;
-            line-height: 1.1;
+            line-height: 1.05;
             white-space: nowrap;
-            letter-spacing: -0.01em;
+            letter-spacing: -0.015em;
         }
 
         canvas#gameCanvas {
@@ -992,27 +992,27 @@
                 padding: 3px 9px;
             }
             #hud-bottom-dock {
-                bottom: 10px;
-                left: 102px;
-                right: 54px;
+                bottom: 8px;
+                left: 94px;
+                right: 48px;
                 transform: none;
                 max-width: none;
             }
             .hud-tile-btn {
-                min-width: 44px;
-                height: 44px;
-                padding: 3px 5px;
-                border-radius: 11px;
+                min-width: 36px;
+                height: 34px;
+                padding: 2px 4px;
+                border-radius: 9px;
             }
-            .hud-tile-ico { font-size: 16px; }
-            .hud-tile-lbl { font-size: 9px; }
+            .hud-tile-ico { font-size: 13.5px; }
+            .hud-tile-lbl { font-size: 8px; }
             #rpg-chat-bar {
-                left: 102px;
-                right: 54px;
+                left: 94px;
+                right: 48px;
                 transform: none;
                 width: auto;
                 max-width: none;
-                bottom: 70px;
+                bottom: 56px;
             }
             #mobile-controls {
                 width: 78px;
@@ -1289,7 +1289,7 @@
         </div>
     </div>
 
-    <!-- BOTTOM DOCK: Uniform Rounded-Square Action Icons -->
+    <!-- BOTTOM DOCK: Compact Rounded-Square Action Icons -->
     <div id="hud-bottom-dock">
         <div class="hud-dock-surface" id="hud-actions-group">
             <button type="button" class="hud-tile-btn tone-sky" id="hud-tasks-btn" onclick="openTasksModal()" title="Bảng Nhiệm vụ & Bài tập">
@@ -1305,10 +1305,6 @@
                 <span class="hud-tile-ico">🐾</span>
                 <span class="hud-tile-lbl">Thú cưng</span>
             </button>
-            <button type="button" class="hud-tile-btn tone-violet" id="hud-custom-btn" onclick="openModal('custom-modal')" title="Tùy chỉnh phòng, nhà phố & trang phục">
-                <span class="hud-tile-ico">🎨</span>
-                <span class="hud-tile-lbl">Tùy chỉnh</span>
-            </button>
             <button type="button" class="hud-tile-btn tone-dark" id="hud-guide-btn" onclick="openModal('guide-modal')" title="Hướng dẫn chơi 3D">
                 <span class="hud-tile-ico">❓</span>
                 <span class="hud-tile-lbl">Hướng dẫn</span>
@@ -1318,7 +1314,11 @@
                 <span class="hud-tile-lbl" id="hud-more-lbl">Thêm</span>
             </button>
 
-            <span id="hud-extra-tools" style="display:none; gap:5px; align-items:center;">
+            <span id="hud-extra-tools" style="display:none; gap:4px; align-items:center;">
+                <button type="button" class="hud-tile-btn tone-violet" id="hud-custom-btn" onclick="openModal('custom-modal')" title="Tùy chỉnh nhân vật & phòng riêng">
+                    <span class="hud-tile-ico">🎨</span>
+                    <span class="hud-tile-lbl">Tùy chỉnh</span>
+                </button>
                 <button type="button" class="hud-tile-btn tone-amber" id="hud-achievements-btn" onclick="openReactModal('achievements')" title="Bảng Huy Hiệu & Thành Tựu">
                     <span class="hud-tile-ico">🏆</span>
                     <span class="hud-tile-lbl">Thành tựu</span>
@@ -1336,27 +1336,18 @@
                     <span class="hud-tile-ico">🎁</span>
                     <span class="hud-tile-lbl">Tặng điểm</span>
                 </button>
-                <button type="button" class="hud-tile-btn tone-teal" id="hud-family-sync-btn" onclick="requestParentAccess(() => openModal('family-sync-modal'))" title="Đồng bộ gia đình & mã PIN">
-                    <span class="hud-tile-ico">🔗</span>
-                    <span class="hud-tile-lbl">Gia đình</span>
-                </button>
                 <button type="button" class="hud-tile-btn tone-violet" id="hud-admin-btn" style="display:none;" onclick="openReactModal('admin_panel')" title="Quản trị Admin">
                     <span class="hud-tile-ico">🛠️</span>
                     <span class="hud-tile-lbl">Admin</span>
-                </button>
-                <button type="button" class="hud-tile-btn tone-emerald" id="audio-toggle-btn" onclick="toggleAudio()" title="Bật / Tắt âm thanh">
-                    <span class="hud-tile-ico" id="audio-toggle-ico">🔊</span>
-                    <span class="hud-tile-lbl" id="audio-toggle-lbl">Nhạc</span>
-                </button>
-                <button type="button" class="hud-tile-btn tone-sky" id="hud-notif-btn" onclick="toggleTaskNotifications()" title="Bật / Kiểm tra thông báo bài tập mới">
-                    <span class="hud-tile-ico" id="hud-notif-ico">🔔</span>
-                    <span class="hud-tile-lbl" id="hud-notif-lbl">Thông báo</span>
                 </button>
                 <button type="button" class="hud-tile-btn tone-teal" id="hud-feedback-btn" onclick="openReactModal('feedback')" title="Gửi góp ý hoặc báo lỗi cho Admin">
                     <span class="hud-tile-ico">💬</span>
                     <span class="hud-tile-lbl">Góp ý</span>
                 </button>
-                <span id="hud-sound-slot" style="display:inline-flex; align-items:center;"></span>
+                <button type="button" class="hud-tile-btn tone-slate" id="hud-settings-btn" onclick="openReactModal('settings')" title="Cài đặt nhạc, chủ đề, thông báo & đồng bộ gia đình">
+                    <span class="hud-tile-ico">⚙️</span>
+                    <span class="hud-tile-lbl">Setting</span>
+                </button>
                 <span id="hud-pwa-slot" style="display:inline-flex; align-items:center;"></span>
             </span>
         </div>
@@ -1529,7 +1520,7 @@
                         <li><b>🌀 Cánh Cửa Thần Kỳ (Tham quan Khu phố khác):</b> Bước qua cổng ở khu phố để sang thăm khu phố gia đình bạn một cách an toàn tuyệt đối (không vào nhà riêng hay ảnh hưởng dữ liệu). Khi tham quan, bố, mẹ và các con có thể cùng tham gia giao lưu ngoài trời: <b>nói chuyện trên bản đồ</b>, <b>nhắn tin Điện thoại</b> (nhóm Cánh Cửa &amp; 1-1), <b>chơi Khu Vui Chơi Online</b>, <b>đá Sân Bóng Đá Online</b> và <b>mua sắm tại Chợ Trời</b> của khu phố chủ nhà.</li>
                         <li><b>🌍 Nhắn tin xuyên khu phố ngay trên Điện thoại (📱 Messenger):</b> Không cần phải đi qua Cánh Cửa Thần Kỳ, bố, mẹ và các con có thể bấm <b>🌍 Nhắn tin sang khu phố khác</b> ngay trong Messenger để chọn gia đình muốn liên lạc và nhắn nhóm khu phố hoặc nhắn riêng 1-1 cho từng thành viên bên kia.</li>
                         <li><b>Đồng bộ đa thiết bị (Realtime):</b> Tự động đồng bộ tên nhân vật, diện mạo, túi đồ, đồ trang trí phòng riêng, tiến độ học &amp; phòng chơi giữa các máy mà không làm gián đoạn thao tác đang nhập liệu.</li>
-                        <li><b>📢 Thông báo Admin, 💬 Góp ý &amp; 🔔 Push Notification:</b> Khi Quản trị viên bật thông báo chung, nút <b>📢 THÔNG BÁO !!</b> hiển thị trên thanh trên cùng cho tất cả khu phố; mọi thành viên có thể mở <b>⋯ Thêm → 💬 Góp ý</b> để gửi phản hồi/báo lỗi trực tiếp cho Admin; ngoài ra máy các con cũng nhận thông báo khi bố mẹ giao bài mới.</li>
+                        <li><b>📢 Thông báo Admin, 💬 Góp ý &amp; ⚙️ Setting:</b> Khi Quản trị viên bật thông báo chung, nút <b>📢 THÔNG BÁO !!</b> hiển thị trên thanh trên cùng cho tất cả khu phố; mở thanh công cụ rút gọn <b>⋯ Thêm</b> để truy cập <b>🎨 Tùy chỉnh</b>, <b>💬 Góp ý</b> cho Admin và <b>⚙️ Setting</b> (gộp chung bật/tắt <b>Nhạc</b>, chọn <b>Chủ đề nhạc</b>, bật/tắt <b>Thông báo</b> bài tập mới và cài đặt <b>Gia đình / PIN / Firebase</b>).</li>
                         <li><b>📊 Bảng Điều Khiển Phụ Huynh (PIN mặc định 1234):</b> Tách riêng menu <b>Gia Đình</b> (gồm cả <b>Nhật Ký Gia Đình</b> &amp; quyền bật/tắt <b>Cánh Cửa Thần Kỳ</b> / mật khẩu khách) và menu <b>Bản Đồ</b> vẽ chuẩn <b>tỉ lệ 1:1</b> với vỉa hè, cảnh báo công trình đè lên nhau, chọn <b>5 dạng địa hình khu phố</b> (Đồng bằng, Đồi thấp, Công viên Hồ nước, Ven sông, Đường dạo uốn lượn), tinh chỉnh tọa độ ±10px &amp; <b>xoay hướng cho cả công trình chức năng, công trình trang trí, 2 Bảng Quảng Cáo LED và Bảng Xếp Hạng</b>, hoặc tạm <b>ẩn / thêm lại</b> công trình chức năng mà vẫn giữ nguyên 100% dữ liệu thành viên.</li>
                         <li><b>🎓 Quản lý Ngân hàng &amp; Admin:</b> Nhập/xuất CSV ngân hàng <b>Tiếng Anh (Lớp 4–9)</b>, <b>Speaking</b> &amp; <b>Đố Kinh Thánh</b>; Admin có thêm Sổ Tay Thú Cưng, Hộp thư Góp ý, Xuất ZIP mã nguồn và Thông báo toàn hệ thống.</li>
                     </ul>
@@ -1863,18 +1854,17 @@
         </div>
     </div>
 
-    <!-- 5. VISUAL CUSTOMIZE CHARACTER, ROOM & HOUSE MODAL -->
+    <!-- 5. VISUAL CUSTOMIZE CHARACTER & ROOM MODAL -->
     <div class="modal-overlay" id="custom-modal">
         <div class="modal-content pixel-box">
             <div class="modal-header">
-                <h2>🎨 Tùy Chỉnh Nhân Vật, Nhà &amp; Phòng</h2>
+                <h2>🎨 Tùy Chỉnh Nhân Vật &amp; Phòng Riêng</h2>
                 <button class="btn btn-primary btn-sm" onclick="closeModal('custom-modal')">Đóng</button>
             </div>
 
             <div class="room-tabs" style="margin-bottom:14px;">
                 <button class="btn btn-sm btn-accent" onclick="switchCustomTab('char')">🧑 Nhân vật &amp; Quần áo</button>
                 <button class="btn btn-sm btn-purple" onclick="switchCustomTab('room')">🛏️ Phòng riêng</button>
-                <button class="btn btn-sm btn-primary" onclick="switchCustomTab('house')">🏢 Nhà phố gia đình</button>
             </div>
 
             <div id="custom-tab-char">
@@ -1942,31 +1932,6 @@
                 </div>
                 <p style="font-size:13px;"><b>🛋️ Đặt nội thất vào phòng riêng:</b> Bấm đặt vật phẩm tại vị trí nhân vật của bạn đang đứng trong phòng riêng:</p>
                 <div id="room-decor-inventory" class="grid-2"></div>
-            </div>
-
-            <div id="custom-tab-house" style="display:none;">
-                <div id="house-builder-locked" style="color:red; font-weight:600; display:none;">
-                    ⚠️ Chỉ có Bố hoặc Mẹ mới có quyền chọn vị trí xây nhà và kiểu dáng ngôi nhà!
-                </div>
-                <div id="house-builder-controls">
-                    <div class="form-group">
-                        <label>Vị trí lô đất trên đường phố:</label>
-                        <select id="house-plot-select">
-                            <option value="0">Khu Tây (Cạnh Công viên)</option>
-                            <option value="1">Trung tâm Khu phố</option>
-                            <option value="2">Khu Đông (Cạnh Cửa hàng)</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label>Kiểu dáng Nhà Phố Gia Đình:</label>
-                        <select id="house-style-select">
-                            <option value="modern">🏢 Nhà Phố Hiện Đại (Tường kem, ban công kính)</option>
-                            <option value="classic">🏛️ Nhà Phố Tân Cổ Điển (Mái ngói đỏ, cột trắng)</option>
-                            <option value="pastel">🏡 Nhà Phố Pastel Xanh Mint Dễ Thương</option>
-                        </select>
-                    </div>
-                    <button class="btn btn-primary" onclick="updateHouseDesign()">🏗️ Cập nhật Nhà Phố Gia Đình</button>
-                </div>
             </div>
         </div>
     </div>

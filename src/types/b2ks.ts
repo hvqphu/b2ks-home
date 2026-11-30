@@ -903,7 +903,8 @@ export type ActiveReactModal =
   | 'church_bible'
   | 'admin_announcement'
   | 'magic_portal'
-  | 'feedback';
+  | 'feedback'
+  | 'settings';
 
 export interface B2KSBridge {
   getState: () => B2KSState;
@@ -972,6 +973,8 @@ export interface B2KSBridge {
     enabled?: boolean;
   };
   requestNotificationPermission?: () => Promise<{ ok: boolean; permission: string; msg: string }>;
+  toggleTaskNotifications?: () => Promise<void>;
+  openFamilySyncModal?: () => void;
   sendTestNotification?: () => Promise<boolean>;
   setGameUnlocked?: (unlocked: boolean) => void;
   authenticateFamilyLogin?: (familyName: string, enteredPassword: string) => Promise<{ ok: boolean; msg: string; familyName: string }>;

@@ -3744,7 +3744,7 @@ export function initB2KSGameEngine() {
   }
 
   function openReactModal(modal: ActiveReactModal) {
-    const ALLOWED_VISITING_REACT: Set<ActiveReactModal> = new Set(['magic_portal', 'admin_announcement', 'flea_market', 'feedback']);
+    const ALLOWED_VISITING_REACT: Set<ActiveReactModal> = new Set(['magic_portal', 'admin_announcement', 'flea_market', 'feedback', 'settings']);
     if (isVisitingWorld() && modal && !ALLOWED_VISITING_REACT.has(modal)) {
       guardRestrictedWhileVisiting();
       return;
@@ -5243,20 +5243,6 @@ export function initB2KSGameEngine() {
         });
       }
       decorInv.innerHTML = html;
-    }
-
-    const lockH = document.getElementById('house-builder-locked');
-    const ctrlH = document.getElementById('house-builder-controls');
-    const plotSel = document.getElementById('house-plot-select') as HTMLSelectElement | null;
-    const styleSel = document.getElementById('house-style-select') as HTMLSelectElement | null;
-    if (isParent(user)) {
-      if (lockH) lockH.style.display = 'none';
-      if (ctrlH) ctrlH.style.display = 'block';
-      if (plotSel) plotSel.value = String(state.house.plotIndex);
-      if (styleSel) styleSel.value = state.house.style;
-    } else {
-      if (lockH) lockH.style.display = 'block';
-      if (ctrlH) ctrlH.style.display = 'none';
     }
   }
 
@@ -7448,6 +7434,7 @@ export function initB2KSGameEngine() {
     }
     const pm = document.getElementById('smartphone-modal');
     if (pm && pm.style.display === 'flex' && smartphoneCurrentView === 'tasks') renderSmartphoneScreen();
+    notifySubscribers();
   };
 
   w.toggleChatLog = () => {
@@ -8186,7 +8173,7 @@ export function initB2KSGameEngine() {
   };
 
   w.switchCustomTab = (tab: string) => {
-    ['char', 'room', 'house'].forEach((t) => {
+    ['char', 'room'].forEach((t) => {
       const el = document.getElementById(`custom-tab-${t}`);
       if (el) el.style.display = t === tab ? 'block' : 'none';
     });
@@ -8285,17 +8272,6 @@ export function initB2KSGameEngine() {
     AudioEngine.playSuccess();
     showToast(`🛋️ Đã đặt "${item.name}" vào phòng (số lượng trong túi -1)!`);
     saveGame(true);
-  };
-  w.updateHouseDesign = () => {
-    const user = getCurrentUser();
-    if (!isParent(user)) return;
-    state.house.plotIndex = parseInt((document.getElementById('house-plot-select') as HTMLSelectElement)?.value || '1', 10);
-    state.house.style = (document.getElementById('house-style-select') as HTMLSelectElement)?.value || 'modern';
-    state.houseUpdatedAt = Date.now();
-    closeModal('custom-modal');
-    AudioEngine.playSuccess();
-    showToast('🏢 Đã cập nhật kiến trúc Nhà Phố Gia Đình!');
-    saveGame();
   };
 
   w.sendDonation = () => {
@@ -8932,6 +8908,8 @@ export function initB2KSGameEngine() {
     },
     getNotificationStatus,
     requestNotificationPermission,
+    toggleTaskNotifications: () => w.toggleTaskNotifications(),
+    openFamilySyncModal: () => openModal('family-sync-modal'),
     sendTestNotification,
     setGameUnlocked: (unlocked: boolean) => {
       isGameUnlocked = unlocked;

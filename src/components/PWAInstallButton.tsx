@@ -16,7 +16,7 @@ export const PWAInstallButton: React.FC = () => {
         className="hud-tile-btn tone-sky"
         title="Cài đặt ứng dụng Khu Phố Gia Đình ra màn hình chính"
       >
-        <Download className="w-[18px] h-[18px]" />
+        <Download className="w-3.5 h-3.5" />
         <span className="hud-tile-lbl">Cài App</span>
       </button>
     );
@@ -31,7 +31,7 @@ export const PWAInstallButton: React.FC = () => {
           className="hud-tile-btn tone-sky"
           title="Cài ứng dụng lên iPhone / iPad"
         >
-          <Download className="w-[18px] h-[18px]" />
+          <Download className="w-3.5 h-3.5" />
           <span className="hud-tile-lbl">Cài iOS</span>
         </button>
 
