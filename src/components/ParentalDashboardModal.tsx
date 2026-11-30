@@ -67,10 +67,7 @@ import {
   DEFAULT_DECORATIVE_BUILDINGS,
   DEFAULT_MEMBER_AGES,
   MAP_FENCE_Y,
-  MAP_H_ROADS,
   MAP_TERRAIN_THEMES,
-  MAP_V_ROADS,
-  NEIGHBORHOOD_LOCATIONS,
   STREET_WORLD,
   doWorldShapesOverlap,
   doesWorldShapeHitRoadOrFence,
@@ -78,10 +75,15 @@ import {
   getBuildingFootprint,
   getBuildingWorldBox,
   getLocationVisualCenter,
+  getRiverCenterYAtX,
+  getTerrainLayoutConfig,
+  getThemePresetBuildingLayouts,
+  getThemePresetDecorativeBuildings,
   normalizeBillboardSettings,
   normalizeDecorativeBuildings,
   normalizeMapTerrainTheme,
   resolveEditableLandmarks,
+  resolveNeighborhoodLocations,
 } from '../game/constants';
 import {
   getPetAccessoryDef,
@@ -743,27 +745,25 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
   const activeBgmTheme = bridge.getBgmTheme?.() || state.bgmTheme || 'sunny_town';
   const isMuted = bridge.isAudioMuted?.() ?? false;
 
+  const draftTerrainCfg = useMemo(() => getTerrainLayoutConfig(draftMapTheme), [draftMapTheme]);
+
   const previewLocations = useMemo(() => {
-    const base = bridge.getResolvedLocations?.(true) || NEIGHBORHOOD_LOCATIONS;
-    return base.map((loc) => {
-      const ov = draftLayouts[loc.id];
-      const rotY = typeof ov?.rotY === 'number' && Number.isFinite(ov.rotY) ? ov.rotY : (loc.rotY || 0);
-      return {
-        ...loc,
-        x: typeof ov?.x === 'number' ? ov.x : loc.x,
-        y: typeof ov?.y === 'number' ? ov.y : loc.y,
-        shape: (ov?.shape || loc.shape || 'classic') as BuildingShape,
-        hidden: ov?.hidden !== undefined ? Boolean(ov.hidden) : Boolean(loc.hidden),
-        rotY,
-      };
-    });
-  }, [bridge, draftLayouts, tab]);
+    return resolveNeighborhoodLocations(
+      {
+        house: state.house,
+        buildingLayouts: draftLayouts,
+        familyName: familyBrand,
+        mapTheme: draftMapTheme,
+      },
+      true
+    );
+  }, [state.house, draftLayouts, familyBrand, draftMapTheme]);
 
   const hiddenFunctionalLocations = previewLocations.filter((l) => l.hidden);
 
   const previewLandmarks: EditableLandmarkItem[] = useMemo(
-    () => resolveEditableLandmarks({ buildingLayouts: draftLayouts }),
-    [draftLayouts]
+    () => resolveEditableLandmarks({ buildingLayouts: draftLayouts, mapTheme: draftMapTheme }),
+    [draftLayouts, draftMapTheme]
   );
 
   const selectedLocation =
@@ -809,9 +809,10 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
 
     items.forEach((item, idx) => {
       const reasons: string[] = [];
-      const env = doesWorldShapeHitRoadOrFence(item.box);
+      const env = doesWorldShapeHitRoadOrFence(item.box, draftMapTheme);
       if (env.hitRoad) reasons.push('vỉa hè / đường phố');
       if (env.hitFence) reasons.push('hàng rào / mép bản đồ');
+      if (env.hitWater) reasons.push('mặt nước hồ / sông');
 
       for (let j = 0; j < items.length; j++) {
         if (j === idx) continue;
@@ -827,7 +828,7 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
     });
 
     return { overlappingKeys, warnings };
-  }, [previewLocations, draftDecor, previewLandmarks, familyBrand]);
+  }, [previewLocations, draftDecor, previewLandmarks, familyBrand, draftMapTheme]);
 
   const updateFunctionalDraft = (
     loc: (typeof previewLocations)[number],
@@ -3229,10 +3230,25 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                       Kéo thả bất kỳ tòa nhà nào để dời vị trí. Bố mẹ có thể <b>ẩn / thêm lại</b> công trình chức năng (<b>dữ liệu điểm, túi đồ, thú cưng &amp; bài học của thành viên vẫn giữ nguyên 100%</b>), hoặc <b>thêm / xóa / tùy biến kiến trúc trang trí</b> từ thư viện bên dưới.
                     </p>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraftLayouts((prev) => getThemePresetBuildingLayouts(draftMapTheme, prev));
+                        setDraftDecor(getThemePresetDecorativeBuildings(draftMapTheme));
+                        bridge.playClick();
+                        bridge.showToast('✨ Đã sắp xếp lại toàn bộ công trình theo bố cục chuẩn của địa hình đang chọn!');
+                      }}
+                      className="btn btn-sm"
+                      style={{ background: '#0F766E' }}
+                      title="Xếp lại công trình theo bố cục chuẩn của địa hình đang chọn"
+                    >
+                      <Layers className="w-3.5 h-3.5" />
+                      <span>Xếp mẫu địa hình này</span>
+                    </button>
                     <button type="button" onClick={handleResetBuildingLayouts} className="btn btn-sm" style={{ background: '#64748B' }}>
                       <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Mặc định</span>
+                      <span>Mặc định gốc</span>
                     </button>
                     <button type="button" onClick={handleSaveBuildingLayouts} className="btn btn-sm btn-primary">
                       <Save className="w-3.5 h-3.5" />
@@ -3304,6 +3320,9 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                         onClick={() => {
                           bridge.playClick();
                           setDraftMapTheme(theme.id);
+                          setDraftLayouts((prev) => getThemePresetBuildingLayouts(theme.id, prev));
+                          setDraftDecor(getThemePresetDecorativeBuildings(theme.id));
+                          bridge.showToast(`🏞️ Đã đổi bố cục sang "${theme.name}" — hãy xem trước & bấm "Lưu bản đồ" để áp dụng!`);
                         }}
                         className={`text-left rounded-xl border-2 p-2.5 transition cursor-pointer flex flex-col justify-between gap-1.5 ${
                           active
@@ -3379,62 +3398,111 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                   }}
                 >
                   {/* Terrain Theme Visual Overlay on 1:1 Editor */}
-                  {draftMapTheme === 'lake_park' && (
+                  {draftMapTheme === 'lake_park' && draftTerrainCfg.lake && (
                     <>
                       <div
-                        className="absolute rounded-full bg-sky-400/85 border-[3px] border-amber-200 pointer-events-none"
+                        className="absolute rounded-full bg-sky-400/90 border-[3px] border-amber-200 pointer-events-none"
                         style={{
-                          left: `${(2280 / STREET_WORLD.width) * 100}%`,
-                          top: `${(1985 / STREET_WORLD.height) * 100}%`,
-                          width: `${(340 / STREET_WORLD.width) * 100}%`,
-                          height: `${(224 / STREET_WORLD.height) * 100}%`,
+                          left: `${(draftTerrainCfg.lake.cx / STREET_WORLD.width) * 100}%`,
+                          top: `${(draftTerrainCfg.lake.cy / STREET_WORLD.height) * 100}%`,
+                          width: `${((draftTerrainCfg.lake.lakeRx * 2) / STREET_WORLD.width) * 100}%`,
+                          height: `${((draftTerrainCfg.lake.lakeRy * 2) / STREET_WORLD.height) * 100}%`,
                           transform: 'translate(-50%, -50%)',
                         }}
                       />
                       <div
-                        className="absolute rounded-full bg-sky-400/85 border-[2px] border-amber-200 pointer-events-none"
+                        className="absolute rounded-full bg-emerald-400 border-[3px] border-amber-200 pointer-events-none"
                         style={{
-                          left: `${(2300 / STREET_WORLD.width) * 100}%`,
-                          top: `${(715 / STREET_WORLD.height) * 100}%`,
-                          width: `${(210 / STREET_WORLD.width) * 100}%`,
-                          height: `${(124 / STREET_WORLD.height) * 100}%`,
+                          left: `${(draftTerrainCfg.lake.cx / STREET_WORLD.width) * 100}%`,
+                          top: `${(draftTerrainCfg.lake.cy / STREET_WORLD.height) * 100}%`,
+                          width: `${((draftTerrainCfg.lake.islandRx * 2) / STREET_WORLD.width) * 100}%`,
+                          height: `${((draftTerrainCfg.lake.islandRy * 2) / STREET_WORLD.height) * 100}%`,
                           transform: 'translate(-50%, -50%)',
                         }}
                       />
                     </>
                   )}
-                  {draftMapTheme === 'riverside' && (
+                  {draftMapTheme === 'riverside' && draftTerrainCfg.midRiver && (() => {
+                    const rv = draftTerrainCfg.midRiver;
+                    const buildRivPts = (halfW: number) => {
+                      const topPts: string[] = [];
+                      const botPts: string[] = [];
+                      for (let x = 0; x <= STREET_WORLD.width; x += 80) {
+                        const cy = getRiverCenterYAtX(x);
+                        topPts.push(`${x},${Math.round(cy - halfW)}`);
+                        botPts.unshift(`${x},${Math.round(cy + halfW)}`);
+                      }
+                      return [...topPts, ...botPts].join(' ');
+                    };
+                    return (
+                      <svg
+                        viewBox={`0 0 ${STREET_WORLD.width} ${STREET_WORLD.height}`}
+                        preserveAspectRatio="none"
+                        className="absolute inset-0 w-full h-full pointer-events-none"
+                      >
+                        <polygon points={buildRivPts(rv.bankHalfW)} fill="#FDE68A" />
+                        <polygon points={buildRivPts(rv.waterHalfW)} fill="#0EA5E9" />
+                      </svg>
+                    );
+                  })()}
+                  {draftMapTheme === 'low_hills' && (
                     <>
                       <div
-                        className="absolute left-0 right-0 bg-sky-500/85 border-y-2 border-amber-200 pointer-events-none"
+                        className="absolute rounded-2xl bg-lime-400/55 border-2 border-stone-500/70 pointer-events-none"
                         style={{
-                          top: `${(47 / STREET_WORLD.height) * 100}%`,
-                          height: `${(116 / STREET_WORLD.height) * 100}%`,
+                          left: `${(540 / STREET_WORLD.width) * 100}%`,
+                          top: `${(740 / STREET_WORLD.height) * 100}%`,
+                          width: `${(2120 / STREET_WORLD.width) * 100}%`,
+                          height: `${(790 / STREET_WORLD.height) * 100}%`,
                         }}
                       />
-                      <div
-                        className="absolute left-0 right-0 bg-sky-500/85 border-y-2 border-amber-200 pointer-events-none"
-                        style={{
-                          top: `${(2085 / STREET_WORLD.height) * 100}%`,
-                          height: `${(130 / STREET_WORLD.height) * 100}%`,
-                        }}
-                      />
+                      {(draftTerrainCfg.hillMounds || []).map((m, hi) => (
+                        <div
+                          key={hi}
+                          className="absolute rounded-full bg-lime-700/25 border border-lime-800/35 pointer-events-none"
+                          style={{
+                            left: `${(m.x / STREET_WORLD.width) * 100}%`,
+                            top: `${(m.y / STREET_WORLD.height) * 100}%`,
+                            width: `${((m.rx * 2) / STREET_WORLD.width) * 100}%`,
+                            height: `${((m.ry * 2) / STREET_WORLD.height) * 100}%`,
+                            transform: 'translate(-50%, -50%)',
+                          }}
+                        />
+                      ))}
                     </>
                   )}
-                  {draftMapTheme === 'low_hills' &&
-                    [[110, 690, 190, 110], [120, 1300, 170, 100], [2260, 1980, 260, 144], [2320, 710, 180, 104]].map(([hx, hy, hw, hh], hi) => (
-                      <div
-                        key={hi}
-                        className="absolute rounded-full bg-lime-700/25 border border-lime-800/35 pointer-events-none"
-                        style={{
-                          left: `${(hx / STREET_WORLD.width) * 100}%`,
-                          top: `${(hy / STREET_WORLD.height) * 100}%`,
-                          width: `${(hw / STREET_WORLD.width) * 100}%`,
-                          height: `${(hh / STREET_WORLD.height) * 100}%`,
-                          transform: 'translate(-50%, -50%)',
-                        }}
+                  {draftMapTheme === 'winding_paths' && (
+                    <svg
+                      viewBox={`0 0 ${STREET_WORLD.width} ${STREET_WORLD.height}`}
+                      preserveAspectRatio="none"
+                      className="absolute inset-0 w-full h-full pointer-events-none"
+                    >
+                      <path
+                        d="M240,440 C620,480 1020,520 1280,840 M2080,560 C2380,500 2650,460 2880,480 M340,1480 C600,1520 720,1680 560,1860 M2340,1480 C2200,1660 2320,1820 2680,1820"
+                        fill="none"
+                        stroke="#E7E5E4"
+                        strokeWidth="26"
+                        strokeDasharray="28 16"
+                        strokeLinecap="round"
                       />
-                    ))}
+                    </svg>
+                  )}
+
+                  {/* Bridges Layer */}
+                  {draftTerrainCfg.bridges.map((br) => (
+                    <div
+                      key={br.id}
+                      className={`absolute pointer-events-none border-2 ${
+                        br.style === 'wood' ? 'bg-amber-700 border-amber-950' : 'bg-slate-200 border-slate-600'
+                      }`}
+                      style={{
+                        left: `${(br.x1 / STREET_WORLD.width) * 100}%`,
+                        top: `${(br.y1 / STREET_WORLD.height) * 100}%`,
+                        width: `${((br.x2 - br.x1) / STREET_WORLD.width) * 100}%`,
+                        height: `${((br.y2 - br.y1) / STREET_WORLD.height) * 100}%`,
+                      }}
+                    />
+                  ))}
 
                   {/* Northern Fence Line (y = MAP_FENCE_Y = 225) */}
                   <div
@@ -3442,57 +3510,130 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                     style={{ top: 0, height: `${(MAP_FENCE_Y / STREET_WORLD.height) * 100}%` }}
                   />
 
-                  {/* Brick Sidewalks Layer (1:1 exact world pixel bounds) */}
-                  {MAP_H_ROADS.map((hr) => (
-                    <div
-                      key={`sw_${hr.id}`}
-                      className="absolute left-0 right-0 bg-[#E6C29F] pointer-events-none"
-                      style={{
-                        top: `${(hr.swTop / STREET_WORLD.height) * 100}%`,
-                        height: `${((hr.swBot - hr.swTop) / STREET_WORLD.height) * 100}%`,
-                      }}
-                    />
-                  ))}
-                  {MAP_V_ROADS.map((vr) => (
-                    <div
-                      key={`sw_${vr.id}`}
-                      className="absolute bg-[#E6C29F] pointer-events-none"
-                      style={{
-                        top: `${(MAP_FENCE_Y / STREET_WORLD.height) * 100}%`,
-                        bottom: 0,
-                        left: `${(vr.swLeft / STREET_WORLD.width) * 100}%`,
-                        width: `${((vr.swRight - vr.swLeft) / STREET_WORLD.width) * 100}%`,
-                      }}
-                    />
-                  ))}
+                  {/* Roundabout Layer (winding_paths) */}
+                  {draftTerrainCfg.roundabout && (() => {
+                    const rb = draftTerrainCfg.roundabout;
+                    return (
+                      <>
+                        <div
+                          className="absolute rounded-full bg-[#E7E5E4] pointer-events-none"
+                          style={{
+                            left: `${(rb.cx / STREET_WORLD.width) * 100}%`,
+                            top: `${(rb.cy / STREET_WORLD.height) * 100}%`,
+                            width: `${((rb.outerSwR * 2) / STREET_WORLD.width) * 100}%`,
+                            height: `${((rb.outerSwR * 2) / STREET_WORLD.height) * 100}%`,
+                            transform: 'translate(-50%, -50%)',
+                          }}
+                        />
+                        <div
+                          className="absolute rounded-full bg-stone-600 border-2 border-amber-200 pointer-events-none"
+                          style={{
+                            left: `${(rb.cx / STREET_WORLD.width) * 100}%`,
+                            top: `${(rb.cy / STREET_WORLD.height) * 100}%`,
+                            width: `${((rb.roadOuterR * 2) / STREET_WORLD.width) * 100}%`,
+                            height: `${((rb.roadOuterR * 2) / STREET_WORLD.height) * 100}%`,
+                            transform: 'translate(-50%, -50%)',
+                          }}
+                        />
+                        <div
+                          className="absolute rounded-full bg-[#E7E5E4] pointer-events-none"
+                          style={{
+                            left: `${(rb.cx / STREET_WORLD.width) * 100}%`,
+                            top: `${(rb.cy / STREET_WORLD.height) * 100}%`,
+                            width: `${((rb.roadInnerR * 2) / STREET_WORLD.width) * 100}%`,
+                            height: `${((rb.roadInnerR * 2) / STREET_WORLD.height) * 100}%`,
+                            transform: 'translate(-50%, -50%)',
+                          }}
+                        />
+                        <div
+                          className="absolute rounded-full bg-emerald-400 pointer-events-none"
+                          style={{
+                            left: `${(rb.cx / STREET_WORLD.width) * 100}%`,
+                            top: `${(rb.cy / STREET_WORLD.height) * 100}%`,
+                            width: `${((rb.innerSwR * 2) / STREET_WORLD.width) * 100}%`,
+                            height: `${((rb.innerSwR * 2) / STREET_WORLD.height) * 100}%`,
+                            transform: 'translate(-50%, -50%)',
+                          }}
+                        />
+                      </>
+                    );
+                  })()}
 
-                  {/* Asphalt Roads Layer (1:1 exact world pixel bounds) */}
-                  {MAP_H_ROADS.map((hr) => (
-                    <div
-                      key={`rd_${hr.id}`}
-                      className="absolute left-0 right-0 bg-slate-600/90 border-y border-amber-300/80 pointer-events-none flex items-center"
-                      style={{
-                        top: `${(hr.roadTop / STREET_WORLD.height) * 100}%`,
-                        height: `${(hr.roadH / STREET_WORLD.height) * 100}%`,
-                      }}
-                    >
-                      <div className="w-full border-t border-dashed border-amber-200/85" />
-                    </div>
-                  ))}
-                  {MAP_V_ROADS.map((vr) => (
-                    <div
-                      key={`rd_${vr.id}`}
-                      className="absolute bg-slate-600/90 border-x border-amber-300/80 pointer-events-none flex justify-center"
-                      style={{
-                        top: `${(MAP_FENCE_Y / STREET_WORLD.height) * 100}%`,
-                        bottom: 0,
-                        left: `${(vr.roadLeft / STREET_WORLD.width) * 100}%`,
-                        width: `${(vr.roadW / STREET_WORLD.width) * 100}%`,
-                      }}
-                    >
-                      <div className="h-full border-l border-dashed border-amber-200/85" />
-                    </div>
-                  ))}
+                  {/* Brick Sidewalks Layer (1:1 exact world pixel bounds from active theme) */}
+                  {draftTerrainCfg.hRoads.map((hr) => {
+                    const x1 = hr.xStart ?? 0;
+                    const x2 = hr.xEnd ?? STREET_WORLD.width;
+                    return (
+                      <div
+                        key={`sw_${hr.id}`}
+                        className="absolute pointer-events-none"
+                        style={{
+                          backgroundColor: draftTerrainCfg.roadSurface === 'country' ? '#E7D3B0' : draftTerrainCfg.roadSurface === 'cobble' ? '#E7E5E4' : '#E6C29F',
+                          left: `${(x1 / STREET_WORLD.width) * 100}%`,
+                          width: `${((x2 - x1) / STREET_WORLD.width) * 100}%`,
+                          top: `${(hr.swTop / STREET_WORLD.height) * 100}%`,
+                          height: `${((hr.swBot - hr.swTop) / STREET_WORLD.height) * 100}%`,
+                        }}
+                      />
+                    );
+                  })}
+                  {draftTerrainCfg.vRoads.map((vr) => {
+                    const y1 = vr.yStart ?? MAP_FENCE_Y;
+                    const y2 = vr.yEnd ?? STREET_WORLD.height;
+                    return (
+                      <div
+                        key={`sw_${vr.id}`}
+                        className="absolute pointer-events-none"
+                        style={{
+                          backgroundColor: draftTerrainCfg.roadSurface === 'country' ? '#E7D3B0' : draftTerrainCfg.roadSurface === 'cobble' ? '#E7E5E4' : '#E6C29F',
+                          top: `${(y1 / STREET_WORLD.height) * 100}%`,
+                          height: `${((y2 - y1) / STREET_WORLD.height) * 100}%`,
+                          left: `${(vr.swLeft / STREET_WORLD.width) * 100}%`,
+                          width: `${((vr.swRight - vr.swLeft) / STREET_WORLD.width) * 100}%`,
+                        }}
+                      />
+                    );
+                  })}
+
+                  {/* Asphalt / Cobble / Country Roads Layer */}
+                  {draftTerrainCfg.hRoads.map((hr) => {
+                    const x1 = hr.xStart ?? 0;
+                    const x2 = hr.xEnd ?? STREET_WORLD.width;
+                    return (
+                      <div
+                        key={`rd_${hr.id}`}
+                        className="absolute border-y border-amber-300/80 pointer-events-none flex items-center"
+                        style={{
+                          backgroundColor: draftTerrainCfg.roadSurface === 'waterfront' ? '#1E293B' : draftTerrainCfg.roadSurface === 'cobble' ? '#57534E' : '#475569',
+                          left: `${(x1 / STREET_WORLD.width) * 100}%`,
+                          width: `${((x2 - x1) / STREET_WORLD.width) * 100}%`,
+                          top: `${(hr.roadTop / STREET_WORLD.height) * 100}%`,
+                          height: `${(hr.roadH / STREET_WORLD.height) * 100}%`,
+                        }}
+                      >
+                        <div className="w-full border-t border-dashed border-amber-200/85" />
+                      </div>
+                    );
+                  })}
+                  {draftTerrainCfg.vRoads.map((vr) => {
+                    const y1 = vr.yStart ?? MAP_FENCE_Y;
+                    const y2 = vr.yEnd ?? STREET_WORLD.height;
+                    return (
+                      <div
+                        key={`rd_${vr.id}`}
+                        className="absolute border-x border-amber-300/80 pointer-events-none flex justify-center"
+                        style={{
+                          backgroundColor: draftTerrainCfg.roadSurface === 'waterfront' ? '#1E293B' : draftTerrainCfg.roadSurface === 'cobble' ? '#57534E' : '#475569',
+                          top: `${(y1 / STREET_WORLD.height) * 100}%`,
+                          height: `${((y2 - y1) / STREET_WORLD.height) * 100}%`,
+                          left: `${(vr.roadLeft / STREET_WORLD.width) * 100}%`,
+                          width: `${(vr.roadW / STREET_WORLD.width) * 100}%`,
+                        }}
+                      >
+                        <div className="h-full border-l border-dashed border-amber-200/85" />
+                      </div>
+                    );
+                  })}
 
                   {/* Editable Landmarks (Leaderboard & 2 LED Billboards at exact 1:1 scale, draggable & rotatable) */}
                   {previewLandmarks.map((lm) => {

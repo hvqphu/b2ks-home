@@ -12,7 +12,15 @@
  */
 
 import { buildCatalogItem3D, buildProceduralLabItem3D } from './itemModels3d';
-import { STREET_WORLD, normalizeMapTerrainTheme, resolveEditableLandmarks } from './constants.ts';
+import {
+  MAP_FENCE_Y,
+  STREET_WORLD,
+  getRiverCenterYAtX,
+  getTerrainLayoutConfig,
+  isPointInBlockedWater,
+  normalizeMapTerrainTheme,
+  resolveEditableLandmarks,
+} from './constants.ts';
 
 export {
   buildCatalogItem3D,
@@ -5945,49 +5953,42 @@ export async function createScene3D(canvasEl) {
     { shirt: '#F97316', pants: '#1E293B', hair: '#B45309', hairStyle: 'braids', pantsStyle: 'shorts', outfit: '' },
     { shirt: '#14B8A6', pants: '#475569', hair: '#1E293B', hairStyle: 'curly', pantsStyle: 'pants', outfit: '🧣' },
   ];
-  const pedestrianRoutes = [
-    { axis: 'h', x: 180, y: 438, min: 80, max: 3100, speed: 36, dir: 1 },
-    { axis: 'h', x: 1480, y: 620, min: 80, max: 3100, speed: 32, dir: -1 },
-    { axis: 'h', x: 2420, y: 442, min: 1380, max: 3100, speed: 38, dir: -1 },
-    { axis: 'h', x: 420, y: 998, min: 80, max: 3100, speed: 34, dir: 1 },
-    { axis: 'h', x: 1850, y: 1180, min: 80, max: 3100, speed: 35, dir: -1 },
-    { axis: 'h', x: 2880, y: 1002, min: 1380, max: 3100, speed: 30, dir: 1 },
-    { axis: 'h', x: 640, y: 1612, min: 80, max: 3100, speed: 37, dir: 1 },
-    { axis: 'h', x: 2150, y: 1794, min: 80, max: 3100, speed: 33, dir: -1 },
-    { axis: 'h', x: 1200, y: 1796, min: 80, max: 2480, speed: 31, dir: 1 },
-    { axis: 'v', x: 1154, y: 340, min: 260, max: 2120, speed: 32, dir: 1 },
-    { axis: 'v', x: 1334, y: 1520, min: 260, max: 2120, speed: 35, dir: -1 },
-    { axis: 'v', x: 2514, y: 580, min: 260, max: 2120, speed: 33, dir: 1 },
-    { axis: 'v', x: 2694, y: 1840, min: 260, max: 2120, speed: 36, dir: -1 },
-    { axis: 'h', x: 960, y: 616, min: 120, max: 1120, speed: 29, dir: 1 },
-    { axis: 'h', x: 2840, y: 1616, min: 2700, max: 3120, speed: 28, dir: -1 },
-    { axis: 'v', x: 2696, y: 820, min: 650, max: 1580, speed: 31, dir: 1 },
-  ];
-  const pedestrianEntries = pedestrianRoutes.map((route, idx) => {
-    const pal = PEDESTRIAN_PALETTES[idx % PEDESTRIAN_PALETTES.length];
-    const mesh = buildChibiCharacter3D(
-      THREE,
-      mats,
-      textures.shadowTex,
-      {
-        id: `ped_${idx}`,
-        name: '',
-        role: idx % 3 === 0 ? 'Con' : idx % 2 === 0 ? 'Mẹ' : 'Bố',
-        hairStyle: pal.hairStyle,
-        hairColor: pal.hair,
-        shirtColor: pal.shirt,
-        shirtPattern: idx % 2 === 0 ? 'collar' : 'stripe',
-        pantsColor: pal.pants,
-        pantsStyle: pal.pantsStyle,
-        outfit: pal.outfit,
-      },
-      false
-    );
-    mesh.scale.setScalar(0.84);
-    mesh.position.set(route.x * WORLD_SCALE, 0.08, route.y * WORLD_SCALE);
-    pedestriansGroup.add(mesh);
-    return { mesh, route, phaseOffset: idx * 0.9 };
-  });
+  let currentPedestrianTheme = 'classic';
+  let pedestrianEntries = [];
+  function rebuildPedestriansForTheme(themeId) {
+    currentPedestrianTheme = normalizeMapTerrainTheme(themeId);
+    while (pedestriansGroup.children.length > 0) {
+      pedestriansGroup.remove(pedestriansGroup.children[0]);
+    }
+    const cfg = getTerrainLayoutConfig(currentPedestrianTheme);
+    const routes = (cfg.pedestrianRoutes || []).map((r) => ({ ...r }));
+    pedestrianEntries = routes.map((route, idx) => {
+      const pal = PEDESTRIAN_PALETTES[idx % PEDESTRIAN_PALETTES.length];
+      const mesh = buildChibiCharacter3D(
+        THREE,
+        mats,
+        textures.shadowTex,
+        {
+          id: `ped_${idx}`,
+          name: '',
+          role: idx % 3 === 0 ? 'Con' : idx % 2 === 0 ? 'Mẹ' : 'Bố',
+          hairStyle: pal.hairStyle,
+          hairColor: pal.hair,
+          shirtColor: pal.shirt,
+          shirtPattern: idx % 2 === 0 ? 'collar' : 'stripe',
+          pantsColor: pal.pants,
+          pantsStyle: pal.pantsStyle,
+          outfit: pal.outfit,
+        },
+        false
+      );
+      mesh.scale.setScalar(0.84);
+      mesh.position.set(route.x * WORLD_SCALE, 0.08, route.y * WORLD_SCALE);
+      pedestriansGroup.add(mesh);
+      return { mesh, route, phaseOffset: idx * 0.9 };
+    });
+  }
+  rebuildPedestriansForTheme('classic');
 
   // Tap-to-move ground marker
   const tapMarker = new THREE.Group();
@@ -6396,6 +6397,7 @@ export async function createScene3D(canvasEl) {
     const brand = (state.familyName || 'B2KS').trim() || 'B2KS';
 
     const mapTheme = normalizeMapTerrainTheme(state.mapTheme);
+    const terrainCfg = getTerrainLayoutConfig(mapTheme);
     const grassTint =
       wCond === 'snow'
         ? phase === 'night'
@@ -6407,11 +6409,15 @@ export async function createScene3D(canvasEl) {
             ? '#CBD5E1'
             : mapTheme === 'low_hills'
               ? '#D9F99D'
-              : mapTheme === 'winding_paths'
-                ? '#DCFCE7'
-                : '#FFFFFF';
+              : mapTheme === 'lake_park'
+                ? '#A7F3D0'
+                : mapTheme === 'riverside'
+                  ? '#BBF7D0'
+                  : mapTheme === 'winding_paths'
+                    ? '#DCFCE7'
+                    : '#FFFFFF';
 
-    // Extended pasture perimeter (so map never floats in empty void even in Perspective horizon view!)
+    // Extended pasture perimeter
     const outerGrass = new THREE.Mesh(
       new THREE.PlaneGeometry(480, 400),
       new THREE.MeshStandardMaterial({
@@ -6427,121 +6433,184 @@ export async function createScene3D(canvasEl) {
 
     // Terrain Theme Features (classic | low_hills | lake_park | riverside | winding_paths)
     const waterMat = mats.get(lighting.isNight ? '#0369A1' : '#38BDF8', {
-      roughness: 0.16,
+      roughness: 0.14,
       metalness: 0.25,
       emissive: lighting.isNight ? '#075985' : '#0284C7',
-      emissiveIntensity: lighting.isNight ? 0.42 : 0.12,
+      emissiveIntensity: lighting.isNight ? 0.45 : 0.14,
     });
     const shoreMat = mats.get('#FDE68A', { roughness: 0.85 });
     const bridgeWoodMat = mats.get('#92400E', { roughness: 0.72 });
+    const bridgePlankMat = mats.get('#B45309', { roughness: 0.68 });
+    const stoneArchMat = mats.get('#E2E8F0', { roughness: 0.76 });
+    const stoneParapetMat = mats.get('#94A3B8', { roughness: 0.72 });
 
-    if (mapTheme === 'low_hills') {
+    // 1. LOW HILLS — Highland plateau + outer terraced rolling green hills
+    if (mapTheme === 'low_hills' && Array.isArray(terrainCfg.hillMounds)) {
+      const plateauRimMat = mats.get(phase === 'night' ? '#475569' : '#78716C', { roughness: 0.88 });
+      const plateauTopMat = mats.get(phase === 'night' ? '#334155' : '#84CC16', { roughness: 0.88 });
+      const plateauWall = makeBox(THREE, 108, 0.24, 42, plateauRimMat, false, true);
+      plateauWall.position.set(1600 * WORLD_SCALE, 0.11, 1135 * WORLD_SCALE);
+      const plateauTop = makeBox(THREE, 106, 0.18, 40, plateauTopMat, false, true);
+      plateauTop.position.set(1600 * WORLD_SCALE, 0.22, 1135 * WORLD_SCALE);
+      grp.add(plateauWall, plateauTop);
+
       const moundMat = mats.get(phase === 'night' ? '#334155' : '#65A30D', { roughness: 0.88, flatShading: true });
       const moundMatAlt = mats.get(phase === 'night' ? '#1E293B' : '#4D7C0F', { roughness: 0.9, flatShading: true });
-      [
-        [105, 690, 5.2, 2.3],
-        [120, 1300, 4.6, 2.1],
-        [1415, 1520, 4.2, 1.9],
-        [2260, 1980, 7.2, 2.8],
-        [680, 2070, 5.8, 2.2],
-        [1920, 2070, 5.4, 2.1],
-        [3060, 1080, 4.6, 2.0],
-        [2320, 710, 4.8, 2.0],
-      ].forEach(([mx, my, mr, mh], mIdx) => {
-        const mound = new THREE.Mesh(new THREE.SphereGeometry(mr, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), mIdx % 2 === 0 ? moundMat : moundMatAlt);
-        mound.scale.set(1.25, mh / mr, 0.95);
-        mound.position.set(mx * WORLD_SCALE, 0.02, my * WORLD_SCALE);
+      terrainCfg.hillMounds.forEach((m, mIdx) => {
+        const mr = Math.max(m.rx, m.ry) * WORLD_SCALE;
+        const mound = new THREE.Mesh(
+          new THREE.SphereGeometry(mr, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+          mIdx % 2 === 0 ? moundMat : moundMatAlt
+        );
+        mound.scale.set((m.rx * WORLD_SCALE) / mr, m.h / mr, (m.ry * WORLD_SCALE) / mr);
+        mound.position.set(m.x * WORLD_SCALE, 0.02, m.y * WORLD_SCALE);
         mound.receiveShadow = true;
         grp.add(mound);
       });
-    } else if (mapTheme === 'lake_park') {
-      [
-        { cx: 2280, cy: 1985, rx: 8.6, rz: 5.6, hasPier: true },
-        { cx: 2300, cy: 715, rx: 5.2, rz: 3.1, hasPier: false },
-      ].forEach((lk) => {
-        const lx = lk.cx * WORLD_SCALE;
-        const lz = lk.cy * WORLD_SCALE;
-        const shore = makeCyl(THREE, 1, 1, 0.14, 24, shoreMat, false, true);
-        shore.scale.set(lk.rx + 0.9, 1, lk.rz + 0.9);
-        shore.position.set(lx, 0.07, lz);
-        const pond = makeCyl(THREE, 1, 1, 0.16, 24, waterMat, false, true);
-        pond.scale.set(lk.rx, 1, lk.rz);
-        pond.position.set(lx, 0.09, lz);
-        grp.add(shore, pond);
-        // Decorative lily pads & glowing lotus
-        [
-          [-1.8, -0.6], [1.4, 0.9], [0.2, -1.2], [-0.9, 1.3],
-        ].forEach(([ox, oz]) => {
-          const pad = makeCyl(THREE, 0.42, 0.42, 0.06, 10, mats.get('#22C55E', { roughness: 0.7 }));
-          pad.position.set(lx + ox, 0.19, lz + oz);
-          const lotus = makeSphere(THREE, 0.18, 8, 6, mats.get('#F472B6', { emissive: lighting.isNight ? '#EC4899' : null, emissiveIntensity: 0.6 }));
-          lotus.position.set(lx + ox, 0.25, lz + oz);
-          grp.add(pad, lotus);
-        });
-        if (lk.hasPier) {
-          const pier = makeBox(THREE, 2.2, 0.22, 5.2, bridgeWoodMat, true, true);
-          pier.position.set(lx - lk.rx * 0.55, 0.34, lz - lk.rz * 0.45);
-          grp.add(pier);
-          [-0.95, 0.95].forEach((px) => {
-            const post = makeCyl(THREE, 0.12, 0.12, 0.9, 6, bridgeWoodMat);
-            post.position.set(lx - lk.rx * 0.55 + px, 0.6, lz - lk.rz * 0.15);
-            grp.add(post);
-          });
-        }
-      });
-    } else if (mapTheme === 'riverside') {
-      // North outer scenic river channel (behind northern fence) + South waterfront river channel
-      [
-        { zPx: 105, widthM: W + 60, depthM: 6.4 },
-        { zPx: 2145, widthM: W + 60, depthM: 7.4 },
-      ].forEach((rv, rIdx) => {
-        const bank = makeBox(THREE, rv.widthM, 0.14, rv.depthM + 1.8, shoreMat, false, true);
-        bank.position.set(W / 2, 0.06, rv.zPx * WORLD_SCALE);
-        const river = makeBox(THREE, rv.widthM, 0.17, rv.depthM, waterMat, false, true);
-        river.position.set(W / 2, 0.09, rv.zPx * WORLD_SCALE);
-        grp.add(bank, river);
-        if (rIdx === 1) {
-          // Arched wooden footbridges across south waterfront
-          [1245, 2605].forEach((bxPx) => {
-            const deck = makeBox(THREE, 5.8, 0.32, rv.depthM + 2.2, bridgeWoodMat, true, true);
-            deck.position.set(bxPx * WORLD_SCALE, 0.45, rv.zPx * WORLD_SCALE);
-            const railL = makeBox(THREE, 0.2, 0.72, rv.depthM + 2.2, bridgeWoodMat);
-            railL.position.set(bxPx * WORLD_SCALE - 2.75, 0.9, rv.zPx * WORLD_SCALE);
-            const railR = makeBox(THREE, 0.2, 0.72, rv.depthM + 2.2, bridgeWoodMat);
-            railR.position.set(bxPx * WORLD_SCALE + 2.75, 0.9, rv.zPx * WORLD_SCALE);
-            grp.add(deck, railL, railR);
-          });
-          // Colorful moored wooden rowboat
-          const boat = makeBox(THREE, 3.2, 0.55, 1.3, mats.get('#EA580C', { roughness: 0.6 }));
-          boat.position.set(2220 * WORLD_SCALE, 0.32, rv.zPx * WORLD_SCALE);
-          boat.rotation.y = 0.22;
-          grp.add(boat);
-        }
-      });
-    } else if (mapTheme === 'winding_paths') {
-      const stoneMat = mats.get('#D6D3D1', { roughness: 0.78 });
-      const stoneRimMat = mats.get('#A8A29E', { roughness: 0.85 });
-      const drawWindingTrail = (ptsPx) => {
-        for (let i = 0; i < ptsPx.length - 1; i++) {
-          const [x1, y1] = ptsPx[i];
-          const [x2, y2] = ptsPx[i + 1];
-          const steps = 10;
-          for (let s = 0; s <= steps; s++) {
-            const t = s / steps;
-            const px = x1 + (x2 - x1) * t;
-            const py = y1 + (y2 - y1) * t + Math.sin(t * Math.PI * 2) * 18;
-            const slab = makeCyl(THREE, 1.05, 1.15, 0.14, 8, s % 2 === 0 ? stoneMat : stoneRimMat, false, true);
-            slab.position.set(px * WORLD_SCALE, 0.08, py * WORLD_SCALE);
-            grp.add(slab);
-          }
-        }
-      };
-      drawWindingTrail([[180, 720], [520, 680], [980, 730], [1420, 690], [2250, 705]]);
-      drawWindingTrail([[240, 1280], [720, 1340], [1450, 1310], [2280, 1340]]);
-      drawWindingTrail([[320, 1890], [920, 1950], [1680, 1890], [2340, 1960]]);
     }
 
-    // Distant rolling pastel hills along the northern, eastern, western & southern horizon
+    // 2. LAKE PARK — Giant centerpiece oasis lake + Central Island + 4 Wooden Bridges
+    if (mapTheme === 'lake_park' && terrainCfg.lake) {
+      const lk = terrainCfg.lake;
+      const lx = lk.cx * WORLD_SCALE;
+      const lz = lk.cy * WORLD_SCALE;
+      const rxM = lk.lakeRx * WORLD_SCALE;
+      const rzM = lk.lakeRy * WORLD_SCALE;
+      const irxM = lk.islandRx * WORLD_SCALE;
+      const irzM = lk.islandRy * WORLD_SCALE;
+
+      const outerShore = makeCyl(THREE, 1, 1, 0.12, 48, shoreMat, false, true);
+      outerShore.scale.set(rxM + 1.4, 1, rzM + 1.3);
+      outerShore.position.set(lx, 0.05, lz);
+
+      const lakeWater = makeCyl(THREE, 1, 1, 0.14, 48, waterMat, false, true);
+      lakeWater.scale.set(rxM, 1, rzM);
+      lakeWater.position.set(lx, 0.08, lz);
+
+      const islandCurb = makeCyl(THREE, 1, 1, 0.24, 40, shoreMat, false, true);
+      islandCurb.scale.set(irxM + 0.8, 1, irzM + 0.7);
+      islandCurb.position.set(lx, 0.12, lz);
+
+      const islandGrass = makeCyl(THREE, 1, 1, 0.26, 40, mats.get(phase === 'night' ? '#2B4C38' : '#4ADE80', { roughness: 0.88 }), false, true);
+      islandGrass.scale.set(irxM, 1, irzM);
+      islandGrass.position.set(lx, 0.14, lz);
+      grp.add(outerShore, lakeWater, islandCurb, islandGrass);
+
+      // Floating lily pads & lotus blossoms around the central island water ring
+      [
+        [-28, -9], [-24, 10], [26, -11], [27, 9],
+        [-14, -17], [15, -16], [-16, 17], [14, 17],
+      ].forEach(([ox, oz]) => {
+        const pad = makeCyl(THREE, 0.65, 0.65, 0.06, 12, mats.get('#22C55E', { roughness: 0.7 }));
+        pad.position.set(lx + ox, 0.18, lz + oz);
+        const lotus = makeSphere(THREE, 0.24, 8, 6, mats.get('#F472B6', { emissive: lighting.isNight ? '#EC4899' : null, emissiveIntensity: 0.6 }));
+        lotus.position.set(lx + ox, 0.26, lz + oz);
+        grp.add(pad, lotus);
+      });
+
+      // Colorful wooden sailboats moored in the lake
+      [
+        { ox: -27, oz: 0.5, rot: 0.35, hull: '#EA580C', sail: '#FFFFFF' },
+        { ox: 27.5, oz: -2.5, rot: -0.5, hull: '#0284C7', sail: '#FEF08A' },
+        { ox: 6.5, oz: -17.5, rot: 1.4, hull: '#DC2626', sail: '#F8FAFC' },
+      ].forEach((sb) => {
+        const boatGrp = new THREE.Group();
+        boatGrp.position.set(lx + sb.ox, 0.24, lz + sb.oz);
+        boatGrp.rotation.y = sb.rot;
+        const hull = makeBox(THREE, 3.6, 0.65, 1.5, mats.get(sb.hull, { roughness: 0.55 }), true, false);
+        const mast = makeCyl(THREE, 0.08, 0.08, 3.2, 6, bridgeWoodMat);
+        mast.position.y = 1.6;
+        const sail = makeBox(THREE, 0.1, 2.2, 1.5, mats.get(sb.sail, { roughness: 0.6 }));
+        sail.position.set(0.1, 1.75, 0.4);
+        boatGrp.add(hull, mast, sail);
+        grp.add(boatGrp);
+      });
+    }
+
+    // 3. RIVERSIDE — Sinuous winding river cutting through mid-map + Twin Grand Stone Arch Bridges
+    if (mapTheme === 'riverside' && terrainCfg.midRiver) {
+      const rv = terrainCfg.midRiver;
+      const segStartX = -160;
+      const segEndX = STREET_WORLD.width + 160;
+      const stepX = 80;
+      for (let rx = segStartX; rx < segEndX; rx += stepX) {
+        const rx2 = rx + stepX;
+        const midX = (rx + rx2) * 0.5;
+        const y1 = getRiverCenterYAtX(rx);
+        const y2 = getRiverCenterYAtX(rx2);
+        const midY = (y1 + y2) * 0.5;
+        const ang = Math.atan2(y2 - y1, rx2 - rx);
+        const segLen = Math.hypot(rx2 - rx, y2 - y1) * WORLD_SCALE + 0.45;
+
+        const bankMesh = makeBox(THREE, segLen, 0.13, rv.bankHalfW * 2 * WORLD_SCALE, shoreMat, false, true);
+        bankMesh.position.set(midX * WORLD_SCALE, 0.055, midY * WORLD_SCALE);
+        bankMesh.rotation.y = -ang;
+
+        const waterMesh = makeBox(THREE, segLen, 0.16, rv.waterHalfW * 2 * WORLD_SCALE, waterMat, false, true);
+        waterMesh.position.set(midX * WORLD_SCALE, 0.085, midY * WORLD_SCALE);
+        waterMesh.rotation.y = -ang;
+        grp.add(bankMesh, waterMesh);
+      }
+
+      // Moored scenic rowboats on the river
+      [
+        { x: 460, rot: 0.18, col: '#EA580C' },
+        { x: 1580, rot: -0.15, col: '#EAB308' },
+        { x: 2740, rot: 0.25, col: '#0284C7' },
+      ].forEach((rb) => {
+        const boat = makeBox(THREE, 3.4, 0.58, 1.35, mats.get(rb.col, { roughness: 0.55 }), true, false);
+        boat.position.set(rb.x * WORLD_SCALE, 0.24, getRiverCenterYAtX(rb.x) * WORLD_SCALE);
+        boat.rotation.y = rb.rot;
+        grp.add(boat);
+      });
+    }
+
+    // 4. BRIDGES (rendered for both lake_park & riverside)
+    terrainCfg.bridges.forEach((br) => {
+      const bw = (br.x2 - br.x1) * WORLD_SCALE;
+      const bd = (br.y2 - br.y1) * WORLD_SCALE;
+      const bx = ((br.x1 + br.x2) * 0.5) * WORLD_SCALE;
+      const bz = ((br.y1 + br.y2) * 0.5) * WORLD_SCALE;
+
+      const isWood = br.style === 'wood';
+      const deckMat = isWood ? bridgePlankMat : stoneArchMat;
+      const railMat = isWood ? bridgeWoodMat : stoneParapetMat;
+
+      const deck = makeBox(THREE, bw, 0.34, bd, deckMat, true, true);
+      deck.position.set(bx, 0.29, bz);
+      grp.add(deck);
+
+      if (br.orientation === 'v') {
+        const railL = makeBox(THREE, 0.32, 0.85, bd, railMat, true, false);
+        railL.position.set(bx - bw * 0.5 + 0.18, 0.72, bz);
+        const railR = makeBox(THREE, 0.32, 0.85, bd, railMat, true, false);
+        railR.position.set(bx + bw * 0.5 - 0.18, 0.72, bz);
+        grp.add(railL, railR);
+        // Pylons
+        for (let oz = -bd * 0.4; oz <= bd * 0.4 + 0.1; oz += bd * 0.4) {
+          [-bw * 0.5 + 0.18, bw * 0.5 - 0.18].forEach((ox) => {
+            const p = makeCyl(THREE, 0.22, 0.25, 1.35, 8, railMat, true, false);
+            p.position.set(bx + ox, 0.65, bz + oz);
+            grp.add(p);
+          });
+        }
+      } else {
+        const railT = makeBox(THREE, bw, 0.85, 0.32, railMat, true, false);
+        railT.position.set(bx, 0.72, bz - bd * 0.5 + 0.18);
+        const railB = makeBox(THREE, bw, 0.85, 0.32, railMat, true, false);
+        railB.position.set(bx, 0.72, bz + bd * 0.5 - 0.18);
+        grp.add(railT, railB);
+        for (let ox = -bw * 0.4; ox <= bw * 0.4 + 0.1; ox += bw * 0.4) {
+          [-bd * 0.5 + 0.18, bd * 0.5 - 0.18].forEach((oz) => {
+            const p = makeCyl(THREE, 0.22, 0.25, 1.35, 8, railMat, true, false);
+            p.position.set(bx + ox, 0.65, bz + oz);
+            grp.add(p);
+          });
+        }
+      }
+    });
+
+    // Distant rolling pastel hills along horizon
     const hillMat = mats.get(phase === 'night' ? '#1E293B' : phase === 'sunset' ? '#475569' : PASTEL_PALETTE.hillFar, {
       roughness: 0.9,
       flatShading: true,
@@ -6582,8 +6651,19 @@ export async function createScene3D(canvasEl) {
     postInst.computeBoundingSphere();
     grp.add(postInst);
 
-    // Sidewalks (warm light-brown brick paving, cool-toned under moonlight) & Asphalt Roads
-    const swTint = phase === 'night' ? '#8E9BB0' : phase === 'sunset' ? '#D6D3D1' : '#FFFFFF';
+    // Sidewalks & Roads matching active Terrain Layout Config
+    const swTint =
+      phase === 'night'
+        ? '#8E9BB0'
+        : phase === 'sunset'
+          ? '#D6D3D1'
+          : terrainCfg.roadSurface === 'country'
+            ? '#FDE68A'
+            : terrainCfg.roadSurface === 'waterfront'
+              ? '#FEF3C7'
+              : terrainCfg.roadSurface === 'cobble'
+                ? '#F5F5F4'
+                : '#FFFFFF';
     const swHorizMat = new THREE.MeshStandardMaterial({
       map: textures.sidewalkTex,
       color: new THREE.Color(swTint),
@@ -6596,71 +6676,161 @@ export async function createScene3D(canvasEl) {
       roughness: 0.84,
       metalness: 0.02,
     });
-    const roadMat = mats.get(PASTEL_PALETTE.asphalt, { roughness: 0.88 });
-    const yellowLineMat = mats.get(PASTEL_PALETTE.roadLine, { roughness: 0.55 });
+    const roadHex =
+      terrainCfg.roadSurface === 'country'
+        ? '#475569'
+        : terrainCfg.roadSurface === 'waterfront'
+          ? '#1E293B'
+          : terrainCfg.roadSurface === 'cobble'
+            ? '#57534E'
+            : PASTEL_PALETTE.asphalt;
+    const lineHex =
+      terrainCfg.roadSurface === 'waterfront'
+        ? '#E0F2FE'
+        : terrainCfg.roadSurface === 'cobble'
+          ? '#FDE68A'
+          : PASTEL_PALETTE.roadLine;
+
+    const roadMat = mats.get(roadHex, { roughness: 0.88 });
+    const yellowLineMat = mats.get(lineHex, { roughness: 0.55 });
     const whiteStripeMat = mats.get(PASTEL_PALETTE.crosswalk, { roughness: 0.65 });
 
-    const hRoads = [
-      { y: 465, h: 130, swTop: 415, swBot: 595 },
-      { y: 1025, h: 130, swTop: 975, swBot: 1155 },
-      { y: 1640, h: 130, swTop: 1590, swBot: 1770 },
-    ];
-    const vRoads = [
-      { x: 1180, w: 130, swLeft: 1130, swRight: 1310 },
-      { x: 2540, w: 130, swLeft: 2490, swRight: 2670 },
-    ];
+    // Roundabout Ring (for winding_paths)
+    if (terrainCfg.roundabout) {
+      const rb = terrainCfg.roundabout;
+      const rcx = rb.cx * WORLD_SCALE;
+      const rcz = rb.cy * WORLD_SCALE;
+
+      const outerSwMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(rb.outerSwR * WORLD_SCALE, rb.outerSwR * WORLD_SCALE, 0.15, 48),
+        swHorizMat
+      );
+      outerSwMesh.position.set(rcx, 0.06, rcz);
+      outerSwMesh.receiveShadow = true;
+
+      const roadRing = new THREE.Mesh(
+        new THREE.CylinderGeometry(rb.roadOuterR * WORLD_SCALE, rb.roadOuterR * WORLD_SCALE, 0.16, 48),
+        roadMat
+      );
+      roadRing.position.set(rcx, 0.08, rcz);
+      roadRing.receiveShadow = true;
+
+      const innerSwMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(rb.roadInnerR * WORLD_SCALE, rb.roadInnerR * WORLD_SCALE, 0.18, 40),
+        swHorizMat
+      );
+      innerSwMesh.position.set(rcx, 0.09, rcz);
+      innerSwMesh.receiveShadow = true;
+
+      const innerGarden = new THREE.Mesh(
+        new THREE.CylinderGeometry(rb.innerSwR * WORLD_SCALE, rb.innerSwR * WORLD_SCALE, 0.21, 36),
+        mats.get(phase === 'night' ? '#2B4C38' : '#4ADE80', { roughness: 0.88 })
+      );
+      innerGarden.position.set(rcx, 0.11, rcz);
+      innerGarden.receiveShadow = true;
+      grp.add(outerSwMesh, roadRing, innerSwMesh, innerGarden);
+
+      // Dashed yellow ring markers along roundabout middle lane
+      const midR = ((rb.roadInnerR + rb.roadOuterR) * 0.5) * WORLD_SCALE;
+      for (let a = 0; a < Math.PI * 2; a += 0.26) {
+        const dash = makeBox(THREE, 1.5, 0.025, 0.26, yellowLineMat, false, false);
+        dash.position.set(rcx + Math.cos(a) * midR, 0.175, rcz + Math.sin(a) * midR);
+        dash.rotation.y = -a + Math.PI / 2;
+        grp.add(dash);
+      }
+
+      // Stepping-stone garden curves in the 4 quadrants
+      const stoneMat = mats.get('#E7E5E4', { roughness: 0.78 });
+      const stoneRimMat = mats.get('#A8A29E', { roughness: 0.85 });
+      const drawCurveTrail = (pts) => {
+        for (let i = 0; i < pts.length - 1; i++) {
+          const [x1, y1] = pts[i];
+          const [x2, y2] = pts[i + 1];
+          for (let s = 0; s <= 7; s++) {
+            const t = s / 7;
+            const px = x1 + (x2 - x1) * t;
+            const py = y1 + (y2 - y1) * t + Math.sin(t * Math.PI * 2) * 18;
+            const slab = makeCyl(THREE, 0.95, 1.05, 0.14, 8, s % 2 === 0 ? stoneMat : stoneRimMat, false, true);
+            slab.position.set(px * WORLD_SCALE, 0.08, py * WORLD_SCALE);
+            grp.add(slab);
+          }
+        }
+      };
+      drawCurveTrail([[240, 440], [620, 460], [1060, 560], [1280, 840]]);
+      drawCurveTrail([[2080, 560], [2500, 480], [2880, 480]]);
+      drawCurveTrail([[340, 1480], [820, 1480], [560, 1860]]);
+      drawCurveTrail([[2340, 1480], [2120, 1800], [2680, 1820]]);
+    }
+
+    const hRoads = terrainCfg.hRoads;
+    const vRoads = terrainCfg.vRoads;
 
     hRoads.forEach((r) => {
-      const swW = W;
-      const swD = (r.h + 100) * WORLD_SCALE;
+      const x1 = r.xStart ?? 0;
+      const x2 = r.xEnd ?? STREET_WORLD.width;
+      const swW = (x2 - x1) * WORLD_SCALE;
+      const centerX = ((x1 + x2) * 0.5) * WORLD_SCALE;
+      const swD = (r.swBot - r.swTop) * WORLD_SCALE;
       const sw = makeBox(THREE, swW, 0.16, swD, swHorizMat, false, true);
-      sw.position.set(W / 2, 0.06, (r.swTop + (r.h + 100) / 2) * WORLD_SCALE);
+      sw.position.set(centerX, 0.06, ((r.swTop + r.swBot) * 0.5) * WORLD_SCALE);
       grp.add(sw);
 
-      const rd = makeBox(THREE, W, 0.05, r.h * WORLD_SCALE, roadMat, false, true);
-      rd.position.set(W / 2, 0.145, (r.y + r.h / 2) * WORLD_SCALE);
+      const rd = makeBox(THREE, swW, 0.05, r.roadH * WORLD_SCALE, roadMat, false, true);
+      rd.position.set(centerX, 0.145, (r.roadTop + r.roadH / 2) * WORLD_SCALE);
       grp.add(rd);
 
-      // Yellow dashed centerlines
-      for (let dx = 2.0; dx < W - 2; dx += 3.6) {
+      // Center dashes
+      const xStartM = x1 * WORLD_SCALE + 1.5;
+      const xEndM = x2 * WORLD_SCALE - 1.5;
+      for (let dx = xStartM; dx < xEndM; dx += 3.6) {
         const dash = makeBox(THREE, 1.8, 0.02, 0.24, yellowLineMat, false, false);
-        dash.position.set(dx, 0.175, (r.y + r.h / 2) * WORLD_SCALE);
+        dash.position.set(dx, 0.175, (r.roadTop + r.roadH / 2) * WORLD_SCALE);
         grp.add(dash);
       }
     });
 
-    // Vertical Avenues
-    const vSwD = (STREET_WORLD.height - 225) * WORLD_SCALE;
     vRoads.forEach((vr) => {
-      const vSw = makeBox(THREE, (vr.w + 100) * WORLD_SCALE, 0.16, vSwD, swVertMat, false, true);
-      vSw.position.set((vr.swLeft + (vr.w + 100) / 2) * WORLD_SCALE, 0.06, (225 + (STREET_WORLD.height - 225) / 2) * WORLD_SCALE);
+      const y1 = vr.yStart ?? MAP_FENCE_Y;
+      const y2 = vr.yEnd ?? STREET_WORLD.height;
+      const vSwD = (y2 - y1) * WORLD_SCALE;
+      const centerZ = ((y1 + y2) * 0.5) * WORLD_SCALE;
+      const vSw = makeBox(THREE, (vr.swRight - vr.swLeft) * WORLD_SCALE, 0.16, vSwD, swVertMat, false, true);
+      vSw.position.set(((vr.swLeft + vr.swRight) * 0.5) * WORLD_SCALE, 0.06, centerZ);
       grp.add(vSw);
 
-      const vRd = makeBox(THREE, vr.w * WORLD_SCALE, 0.06, vSwD, roadMat, false, true);
-      vRd.position.set((vr.x + vr.w / 2) * WORLD_SCALE, 0.148, (225 + (STREET_WORLD.height - 225) / 2) * WORLD_SCALE);
+      const vRd = makeBox(THREE, vr.roadW * WORLD_SCALE, 0.06, vSwD, roadMat, false, true);
+      vRd.position.set((vr.roadLeft + vr.roadW / 2) * WORLD_SCALE, 0.148, centerZ);
       grp.add(vRd);
 
-      for (let dz = 13.0; dz < H - 2; dz += 3.6) {
+      const zStartM = y1 * WORLD_SCALE + 1.5;
+      const zEndM = y2 * WORLD_SCALE - 1.5;
+      for (let dz = zStartM; dz < zEndM; dz += 3.6) {
         const dash = makeBox(THREE, 0.24, 0.02, 1.8, yellowLineMat, false, false);
-        dash.position.set((vr.x + vr.w / 2) * WORLD_SCALE, 0.182, dz);
+        dash.position.set((vr.roadLeft + vr.roadW / 2) * WORLD_SCALE, 0.182, dz);
         grp.add(dash);
       }
     });
 
-    // Crosswalks at all intersections
+    // Crosswalks where hRoad intersects vRoad
     hRoads.forEach((r) => {
+      const rx1 = r.xStart ?? 0;
+      const rx2 = r.xEnd ?? STREET_WORLD.width;
       vRoads.forEach((vr) => {
-        for (let zy = r.y + 14; zy < r.y + r.h - 10; zy += 22) {
+        const vy1 = vr.yStart ?? MAP_FENCE_Y;
+        const vy2 = vr.yEnd ?? STREET_WORLD.height;
+        if (vr.roadLeft + vr.roadW < rx1 || vr.roadLeft > rx2) return;
+        if (r.roadTop + r.roadH < vy1 || r.roadTop > vy2) return;
+        for (let zy = r.roadTop + 14; zy < r.roadTop + r.roadH - 10; zy += 22) {
           const c1 = makeBox(THREE, 1.2, 0.02, 0.48, whiteStripeMat, false, false);
-          c1.position.set((vr.x - 18) * WORLD_SCALE, 0.185, zy * WORLD_SCALE);
+          c1.position.set((vr.roadLeft - 18) * WORLD_SCALE, 0.185, zy * WORLD_SCALE);
           const c2 = makeBox(THREE, 1.2, 0.02, 0.48, whiteStripeMat, false, false);
-          c2.position.set((vr.x + vr.w + 18) * WORLD_SCALE, 0.185, zy * WORLD_SCALE);
+          c2.position.set((vr.roadLeft + vr.roadW + 18) * WORLD_SCALE, 0.185, zy * WORLD_SCALE);
           grp.add(c1, c2);
         }
       });
     });
 
-    // Plots & Family House (no empty plot annotations so parents can arrange buildings freely)
+    // Plots & Family House (respecting mapTheme and buildingLayouts)
     const byId = new Map(locations.map((l) => [l.id, l]));
     const getLoc = (id, fx, fy) => {
       const f = byId.get(id);
@@ -6671,42 +6841,27 @@ export async function createScene3D(canvasEl) {
     const lmBb1 = landmarks.find((l) => l.id === 'billboard_1') || { x: 340, y: 270, rotY: 0 };
     const lmBb2 = landmarks.find((l) => l.id === 'billboard_2') || { x: 2165, y: 270, rotY: 0 };
 
-    const plots = [
-      { x: 440, y: 340 },
-      { x: 860, y: 340 },
-      { x: 440, y: 880 },
-    ];
     const occupiedBoxes = [
       { x: lmLb.x, y: lmLb.y, hw: 135, hd: 95 },
       { x: lmBb1.x, y: lmBb1.y, hw: 170, hd: 55 },
       { x: lmBb2.x, y: lmBb2.y, hw: 170, hd: 55 },
     ];
     const houseVisible = byId.has('house');
-    const houseOv = state.buildingLayouts?.house;
     if (houseVisible) {
-      if (!houseOv) {
-        const activePlot = plots[state.house?.plotIndex ?? 1] || plots[1];
-        occupiedBoxes.push({ x: activePlot.x, y: activePlot.y, hw: 155, hd: 120 });
-        const house3d = buildTownhouse3D(THREE, mats, activePlot.x * WORLD_SCALE, activePlot.y * WORLD_SCALE, state.house.style, 'classic', lighting.isNight, 0);
-        grp.add(house3d);
-        nightBuildingAnchors.push({ x: activePlot.x * WORLD_SCALE, y: 4.0, z: activePlot.y * WORLD_SCALE + 3.2, color: '#FDE68A', intensity: 18 });
-        labelTargets.push({ x: activePlot.x * WORLD_SCALE, y: 12.2, z: activePlot.y * WORLD_SCALE, text: `🏡 Nhà Phố ${brand}`, kind: 'building' });
-      } else {
-        const hLoc = getLoc('house', 860, 425);
-        const hy = hLoc.y - 85;
-        const hRot = hLoc.rotY || 0;
-        occupiedBoxes.push({ x: hLoc.x, y: hy, hw: 155, hd: 120 });
-        const house3d = buildTownhouse3D(THREE, mats, hLoc.x * WORLD_SCALE, hy * WORLD_SCALE, state.house.style, hLoc.shape, lighting.isNight, hRot);
-        grp.add(house3d);
-        nightBuildingAnchors.push({
-          x: hLoc.x * WORLD_SCALE + Math.sin(hRot) * 3.2,
-          y: 4.0,
-          z: hy * WORLD_SCALE + Math.cos(hRot) * 3.2,
-          color: '#FDE68A',
-          intensity: 18,
-        });
-        labelTargets.push({ x: hLoc.x * WORLD_SCALE, y: 12.2, z: hy * WORLD_SCALE, text: `🏡 Nhà Phố ${brand}`, kind: 'building' });
-      }
+      const hLoc = getLoc('house', 860, 425);
+      const hy = hLoc.y - 85;
+      const hRot = hLoc.rotY || 0;
+      occupiedBoxes.push({ x: hLoc.x, y: hy, hw: 155, hd: 120 });
+      const house3d = buildTownhouse3D(THREE, mats, hLoc.x * WORLD_SCALE, hy * WORLD_SCALE, state.house.style, hLoc.shape, lighting.isNight, hRot);
+      grp.add(house3d);
+      nightBuildingAnchors.push({
+        x: hLoc.x * WORLD_SCALE + Math.sin(hRot) * 3.2,
+        y: 4.0,
+        z: hy * WORLD_SCALE + Math.cos(hRot) * 3.2,
+        color: '#FDE68A',
+        intensity: 18,
+      });
+      labelTargets.push({ x: hLoc.x * WORLD_SCALE, y: 12.2, z: hy * WORLD_SCALE, text: `🏡 Nhà Phố ${brand}`, kind: 'building' });
     }
 
     // 11 Shop / Facility Buildings
@@ -6927,63 +7082,123 @@ export async function createScene3D(canvasEl) {
       }
     }
 
-    // 26 Trees + perimeter grove spanning expanded 3200x2200 city
-    const treeCoords = [
-      [60, 290, 'sakura'], [255, 290, 'pine'], [295, 310, 'orange'], [665, 315, 'oak'], [1065, 310, 'sakura'],
-      [1365, 300, 'pine'], [1760, 315, 'orange'], [2265, 335, 'palm'], [2930, 310, 'sakura'], [3140, 340, 'palm'],
-      [80, 730, 'oak'], [420, 685, 'sakura'], [770, 745, 'pine'], [1360, 740, 'orange'], [2185, 760, 'palm'],
-      [2930, 740, 'pine'], [90, 1290, 'sakura'], [560, 1340, 'oak'], [1080, 1360, 'pine'], [1350, 1290, 'orange'],
-      [2340, 1490, 'palm'], [1880, 1245, 'sakura'], [2468, 780, 'oak'], [350, 1950, 'sakura'], [1380, 1960, 'pine'],
-      [2440, 1960, 'palm'],
-    ];
-    treeCoords.forEach(([tx, ty, tk]) => {
+    const isSafeNatureSpot = (px, py, pad = 42) => {
+      if (isPointInBlockedWater(px, py, mapTheme)) return false;
+      const onRoad =
+        hRoads.some((r) => px >= (r.xStart ?? 0) - 20 && px <= (r.xEnd ?? STREET_WORLD.width) + 20 && py >= r.swTop - pad && py <= r.swBot + pad) ||
+        vRoads.some((vr) => py >= (vr.yStart ?? MAP_FENCE_Y) - 20 && py <= (vr.yEnd ?? STREET_WORLD.height) + 20 && px >= vr.swLeft - pad && px <= vr.swRight + pad);
+      if (onRoad) return false;
+      if (terrainCfg.roundabout) {
+        const distRb = Math.hypot(px - terrainCfg.roundabout.cx, py - terrainCfg.roundabout.cy);
+        if (distRb > terrainCfg.roundabout.innerSwR - 15 && distRb < terrainCfg.roundabout.outerSwR + pad) return false;
+      }
+      if (occupiedBoxes.some((ob) => Math.abs(px - ob.x) < ob.hw + pad && Math.abs(py - ob.y) < ob.hd + pad)) return false;
+      return true;
+    };
+
+    // Trees tailored to terrain theme
+    const themeTrees =
+      mapTheme === 'low_hills'
+        ? [
+            [120, 320, 'pine'], [170, 520, 'oak'], [140, 920, 'pine'], [180, 1280, 'orange'], [130, 1620, 'pine'],
+            [3020, 330, 'pine'], [3040, 580, 'oak'], [3010, 960, 'pine'], [3040, 1240, 'sakura'], [3020, 1620, 'pine'],
+            [720, 1080, 'pine'], [1040, 1080, 'oak'], [1260, 820, 'sakura'], [1940, 820, 'pine'], [2160, 1080, 'orange'],
+            [1280, 1260, 'oak'], [1920, 1260, 'sakura'], [520, 1940, 'pine'], [1340, 1940, 'oak'], [2340, 1940, 'pine'],
+          ]
+        : mapTheme === 'lake_park'
+          ? [
+              [820, 720, 'palm'], [1020, 690, 'sakura'], [1340, 690, 'palm'], [1860, 690, 'palm'], [2180, 720, 'sakura'],
+              [700, 1240, 'palm'], [740, 1590, 'oak'], [1020, 1620, 'palm'], [1340, 1620, 'sakura'], [1860, 1620, 'palm'],
+              [2240, 1600, 'palm'], [2460, 1140, 'sakura'], [1600, 960, 'palm'], [1600, 1320, 'palm'],
+              [340, 340, 'sakura'], [1280, 340, 'palm'], [2380, 340, 'palm'], [1020, 2030, 'oak'],
+            ]
+          : mapTheme === 'riverside'
+            ? [
+                [180, 860, 'palm'], [460, 870, 'sakura'], [1180, 870, 'palm'], [1780, 870, 'oak'], [2480, 870, 'palm'], [2980, 870, 'sakura'],
+                [180, 1330, 'palm'], [620, 1330, 'oak'], [1180, 1330, 'sakura'], [1660, 1330, 'palm'], [2020, 1330, 'orange'], [2740, 1330, 'palm'],
+                [380, 340, 'sakura'], [960, 340, 'oak'], [2060, 340, 'pine'], [2980, 340, 'palm'],
+              ]
+            : mapTheme === 'winding_paths'
+              ? [
+                  [440, 340, 'sakura'], [880, 360, 'sakura'], [1340, 440, 'orange'], [1860, 440, 'sakura'], [2360, 360, 'sakura'],
+                  [940, 640, 'sakura'], [2260, 640, 'sakura'], [480, 1280, 'sakura'], [2720, 1280, 'sakura'],
+                  [940, 1640, 'sakura'], [2260, 1640, 'sakura'], [1280, 1960, 'oak'], [1920, 1960, 'sakura'],
+                  [1480, 1020, 'sakura'], [1720, 1020, 'sakura'], [1480, 1260, 'sakura'], [1720, 1260, 'sakura'],
+                ]
+              : [
+                  [60, 290, 'sakura'], [255, 290, 'pine'], [295, 310, 'orange'], [665, 315, 'oak'], [1065, 310, 'sakura'],
+                  [1365, 300, 'pine'], [1760, 315, 'orange'], [2265, 335, 'palm'], [2930, 310, 'sakura'], [3140, 340, 'palm'],
+                  [80, 730, 'oak'], [420, 685, 'sakura'], [770, 745, 'pine'], [1360, 740, 'orange'], [2185, 760, 'palm'],
+                  [2930, 740, 'pine'], [90, 1290, 'sakura'], [560, 1340, 'oak'], [1080, 1360, 'pine'], [1350, 1290, 'orange'],
+                  [2340, 1490, 'palm'], [1880, 1245, 'sakura'], [2468, 780, 'oak'], [350, 1950, 'sakura'], [1380, 1960, 'pine'],
+                  [2440, 1960, 'palm'],
+                ];
+
+    themeTrees.forEach(([tx, ty, tk]) => {
+      if (mapTheme !== 'classic' && !isSafeNatureSpot(tx, ty, 18)) return;
       const tree = buildTree3D(THREE, mats, tk, tx * WORLD_SCALE, ty * WORLD_SCALE, true);
       grp.add(tree);
       animatedProps.push(tree);
     });
 
-    // Perimeter scenic trees outside northern fence & eastern/southern edges
+    // Perimeter scenic trees outside northern fence & southern edge
     for (let px = 120; px < STREET_WORLD.width - 80; px += 220) {
       grp.add(buildTree3D(THREE, mats, px % 440 === 120 ? 'pine' : 'oak', px * WORLD_SCALE, 140 * WORLD_SCALE, false));
       grp.add(buildTree3D(THREE, mats, px % 440 === 120 ? 'oak' : 'sakura', px * WORLD_SCALE, (STREET_WORLD.height + 90) * WORLD_SCALE, false));
     }
 
     // Flower clusters
-    const flowerSpots = [
-      [100, 325, '#F43F5E', 'tulip'], [255, 385, '#FACC15', 'sunflower'], [430, 395, '#EC4899', 'hibiscus'],
-      [580, 385, '#A855F7', 'lavender'], [1030, 385, '#FFFFFF', 'daisy'], [1380, 360, '#A855F7', 'lavender'],
-      [1780, 385, '#F59E0B', 'sunflower'], [2160, 385, '#F43F5E', 'tulip'], [140, 1340, '#EC4899', 'hibiscus'],
-      [430, 1470, '#FACC15', 'sunflower'], [620, 1320, '#FFFFFF', 'daisy'], [1040, 1240, '#F43F5E', 'tulip'],
-      [2740, 1550, '#FACC15', 'sunflower'], [1410, 1855, '#F43F5E', 'tulip'],
-    ];
+    const flowerSpots =
+      mapTheme === 'winding_paths'
+        ? [
+            [1440, 1080, '#F43F5E', 'tulip'], [1760, 1080, '#FACC15', 'sunflower'],
+            [1440, 1200, '#EC4899', 'hibiscus'], [1760, 1200, '#A855F7', 'lavender'],
+            [520, 620, '#F43F5E', 'tulip'], [940, 960, '#FACC15', 'sunflower'],
+            [2260, 960, '#EC4899', 'hibiscus'], [2740, 640, '#A855F7', 'lavender'],
+            [620, 1440, '#FFFFFF', 'daisy'], [1040, 1720, '#F43F5E', 'tulip'],
+            [2160, 1720, '#FACC15', 'sunflower'], [2740, 1520, '#EC4899', 'hibiscus'],
+          ]
+        : [
+            [100, 325, '#F43F5E', 'tulip'], [255, 385, '#FACC15', 'sunflower'], [430, 395, '#EC4899', 'hibiscus'],
+            [580, 385, '#A855F7', 'lavender'], [1030, 385, '#FFFFFF', 'daisy'], [1380, 360, '#A855F7', 'lavender'],
+            [1780, 385, '#F59E0B', 'sunflower'], [2160, 385, '#F43F5E', 'tulip'], [140, 1340, '#EC4899', 'hibiscus'],
+            [430, 1470, '#FACC15', 'sunflower'], [620, 1320, '#FFFFFF', 'daisy'], [1040, 1240, '#F43F5E', 'tulip'],
+            [2740, 1550, '#FACC15', 'sunflower'], [1410, 1855, '#F43F5E', 'tulip'],
+          ];
     flowerSpots.forEach(([fx, fy, fcol, fkind]) => {
+      if (mapTheme !== 'classic' && !isSafeNatureSpot(fx, fy, 12)) return;
       grp.add(buildFlowerCluster3D(THREE, mats, fx * WORLD_SCALE, fy * WORLD_SCALE, fcol, fkind));
     });
 
-    // Sidewalk & Plaza Park Benches
-    [
-      [340, 428, 0],
-      [980, 428, 0],
-      [1490, 428, 0],
-      [1940, 990, Math.PI],
-      [360, 1410, Math.PI * 0.25],
-      [1610, 1380, -Math.PI * 0.25],
-      [2860, 1605, 0],
-      [880, 1805, Math.PI],
-    ].forEach(([bx, by, rot]) => {
-      grp.add(buildParkBench3D(THREE, mats, bx * WORLD_SCALE, by * WORLD_SCALE, rot));
-    });
-
-    // Street Lamps along all 3 avenues
-    const lampX = [250, 680, 1080, 1420, 1820, 2205, 2760, 3080];
-    [425, 985, 1600].forEach((ly) => {
-      lampX.forEach((lx) => {
+    // Sidewalk & Plaza Park Benches + Street Lamps dynamically matched to each theme's roads
+    hRoads.forEach((r) => {
+      const x1 = (r.xStart ?? 0) + 120;
+      const x2 = (r.xEnd ?? STREET_WORLD.width) - 120;
+      const step = Math.max(360, Math.round((x2 - x1) / 5));
+      for (let lx = x1; lx <= x2; lx += step) {
+        const ly = r.swTop + 14;
+        if (isPointInBlockedWater(lx, ly, mapTheme)) continue;
         const wx = lx * WORLD_SCALE;
         const wz = ly * WORLD_SCALE;
         grp.add(buildStreetLamp3D(THREE, mats, wx, wz, lighting.isNight));
         nightLampAnchors.push({ x: wx, y: 4.1, z: wz + 0.65 });
-      });
+      }
+      for (let bx = x1 + 180; bx <= x2 - 180; bx += Math.max(520, step * 1.6)) {
+        const by = r.swTop + 18;
+        if (isPointInBlockedWater(bx, by, mapTheme)) continue;
+        grp.add(buildParkBench3D(THREE, mats, bx * WORLD_SCALE, by * WORLD_SCALE, 0));
+      }
     });
+    if (terrainCfg.roundabout) {
+      const rb = terrainCfg.roundabout;
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3 + 0.25;
+        const lx = rb.cx + Math.cos(a) * (rb.outerSwR - 20);
+        const ly = rb.cy + Math.sin(a) * (rb.outerSwR - 20);
+        grp.add(buildStreetLamp3D(THREE, mats, lx * WORLD_SCALE, ly * WORLD_SCALE, lighting.isNight));
+        nightLampAnchors.push({ x: lx * WORLD_SCALE, y: 4.1, z: ly * WORLD_SCALE + 0.65 });
+      }
+    }
 
     // Large 3D Leader Board (stars, English Unit, Speaking Level, Badges) positioned via parent layout
     const lbGroup = new THREE.Group();
@@ -7523,20 +7738,69 @@ export async function createScene3D(canvasEl) {
     vehiclesGroup.visible = inNeighborhood;
     pedestriansGroup.visible = inNeighborhood;
     if (inNeighborhood) {
+      const activeMapTheme = normalizeMapTerrainTheme(state.mapTheme);
+      if (currentPedestrianTheme !== activeMapTheme) {
+        rebuildPedestriansForTheme(activeMapTheme);
+        vehicleMeshes.forEach((vm) => vehiclesGroup.remove(vm));
+        vehicleMeshes.clear();
+      }
       if (lastVehicleNightState !== Boolean(lighting.isNight)) {
         lastVehicleNightState = Boolean(lighting.isNight);
         vehicleMeshes.forEach((vm) => vehiclesGroup.remove(vm));
         vehicleMeshes.clear();
       }
+      if (vehicleMeshes.size > streetCars.length) {
+        vehicleMeshes.forEach((vm) => vehiclesGroup.remove(vm));
+        vehicleMeshes.clear();
+      }
       streetCars.forEach((car, idx) => {
-        if (car.axis === 'h') {
+        let yaw = 0;
+        if (car.axis === 'orbit') {
+          const ang = (car.angle || 0) + (car.angularSpeed || 0.52) * deltaSec;
+          car.angle = ang;
+          const r = car.radius || 315;
+          const cx = car.cx ?? 1600;
+          const cy = car.cy ?? 1140;
+          car.x = cx + Math.cos(ang) * r;
+          car.y = cy + Math.sin(ang) * r;
+          const sign = (car.angularSpeed || 0.52) >= 0 ? 1 : -1;
+          const vx = -Math.sin(ang) * sign;
+          const vz = Math.cos(ang) * sign;
+          yaw = Math.atan2(-vz, vx);
+        } else if (car.axis === 'h') {
           car.x += car.speed;
-          if (car.x > STREET_WORLD.width + 110) car.x = -110;
-          if (car.x < -110) car.x = STREET_WORLD.width + 110;
+          if (typeof car.minBound === 'number' && typeof car.maxBound === 'number') {
+            if (car.x > car.maxBound) {
+              car.x = car.maxBound;
+              car.speed = -Math.abs(car.speed);
+              car.dir = -1;
+            } else if (car.x < car.minBound) {
+              car.x = car.minBound;
+              car.speed = Math.abs(car.speed);
+              car.dir = 1;
+            }
+          } else {
+            if (car.x > STREET_WORLD.width + 110) car.x = -110;
+            if (car.x < -110) car.x = STREET_WORLD.width + 110;
+          }
+          yaw = car.dir > 0 ? 0 : Math.PI;
         } else {
           car.y += car.speed;
-          if (car.y > STREET_WORLD.height + 110) car.y = 220;
-          if (car.y < 220) car.y = STREET_WORLD.height + 110;
+          if (typeof car.minBound === 'number' && typeof car.maxBound === 'number') {
+            if (car.y > car.maxBound) {
+              car.y = car.maxBound;
+              car.speed = -Math.abs(car.speed);
+              car.dir = -1;
+            } else if (car.y < car.minBound) {
+              car.y = car.minBound;
+              car.speed = Math.abs(car.speed);
+              car.dir = 1;
+            }
+          } else {
+            if (car.y > STREET_WORLD.height + 110) car.y = 220;
+            if (car.y < 220) car.y = STREET_WORLD.height + 110;
+          }
+          yaw = car.dir > 0 ? -Math.PI / 2 : Math.PI / 2;
         }
         const key = `car_${idx}`;
         let mesh = vehicleMeshes.get(key);
@@ -7546,7 +7810,7 @@ export async function createScene3D(canvasEl) {
           vehiclesGroup.add(mesh);
         }
         mesh.position.set(car.x * WORLD_SCALE, 0.17, car.y * WORLD_SCALE);
-        mesh.rotation.y = car.axis === 'h' ? (car.dir > 0 ? 0 : Math.PI) : car.dir > 0 ? -Math.PI / 2 : Math.PI / 2;
+        mesh.rotation.y = yaw;
       });
 
       // Update Sidewalk Pedestrians

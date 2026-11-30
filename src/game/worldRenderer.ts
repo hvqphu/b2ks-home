@@ -4,7 +4,11 @@ import {
   getBuildingFootprint,
   getLocationEntrancePos,
   getLocationVisualCenter,
+  getRiverCenterYAtX,
+  getTerrainLayoutConfig,
   HOUSE_WORLD,
+  isPointInBlockedWater,
+  MAP_FENCE_Y,
   normalizeMapTerrainTheme,
   PLOTS,
   PRIVATE_ROOM_WORLD,
@@ -28,13 +32,20 @@ export interface LightingInfo {
 export type StreetVehicleKind = 'car' | 'moto' | 'bus' | 'truck' | 'bike';
 
 export interface StreetCar {
-  axis: 'h' | 'v';
+  axis: 'h' | 'v' | 'orbit';
   x: number;
   y: number;
   speed: number;
   color: string;
   dir: number;
   kind?: StreetVehicleKind;
+  minBound?: number;
+  maxBound?: number;
+  cx?: number;
+  cy?: number;
+  radius?: number;
+  angle?: number;
+  angularSpeed?: number;
 }
 
 export interface HouseRoomDef {
@@ -1880,10 +1891,19 @@ export function drawNeighborhoodWorld(
   ctx.fill();
 
   const mapTheme = normalizeMapTerrainTheme(state.mapTheme);
+  const terrainCfg = getTerrainLayoutConfig(mapTheme);
   const grassGrad = ctx.createLinearGradient(0, 225, 0, H);
   grassGrad.addColorStop(
     0,
-    wCond === 'snow' ? '#D1FAE5' : mapTheme === 'low_hills' ? '#BEF264' : mapTheme === 'winding_paths' ? '#86EFAC' : '#58D68D'
+    wCond === 'snow'
+      ? '#D1FAE5'
+      : mapTheme === 'low_hills'
+        ? '#BEF264'
+        : mapTheme === 'lake_park'
+          ? '#6EE7B7'
+          : mapTheme === 'winding_paths'
+            ? '#86EFAC'
+            : '#58D68D'
   );
   grassGrad.addColorStop(
     1,
@@ -1894,43 +1914,74 @@ export function drawNeighborhoodWorld(
 
   if (mapTheme === 'low_hills') {
     ctx.save();
-    [[110, 690, 95, 55], [120, 1300, 85, 50], [1415, 1520, 80, 48], [2260, 1980, 130, 72], [2320, 710, 90, 52]].forEach(([hx, hy, rx, ry]) => {
-      ctx.fillStyle = 'rgba(132, 204, 22, 0.45)';
-      ctx.beginPath(); ctx.ellipse(hx, hy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(132, 204, 22, 0.55)';
+    ctx.strokeStyle = '#78716C';
+    ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.roundRect(540, 740, 2120, 790, 60); ctx.fill(); ctx.stroke();
+    (terrainCfg.hillMounds || []).forEach((m) => {
+      ctx.fillStyle = 'rgba(101, 163, 13, 0.42)';
+      ctx.beginPath(); ctx.ellipse(m.x, m.y, m.rx, m.ry, 0, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = 'rgba(77, 124, 15, 0.35)'; ctx.lineWidth = 3; ctx.stroke();
     });
     ctx.restore();
-  } else if (mapTheme === 'lake_park') {
+  } else if (mapTheme === 'lake_park' && terrainCfg.lake) {
+    const lk = terrainCfg.lake;
     ctx.save();
-    [{ cx: 2280, cy: 1985, rx: 170, ry: 112 }, { cx: 2300, cy: 715, rx: 105, ry: 62 }].forEach((lk) => {
-      ctx.fillStyle = '#FDE68A';
-      ctx.beginPath(); ctx.ellipse(lk.cx, lk.cy, lk.rx + 16, lk.ry + 14, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#38BDF8';
-      ctx.beginPath(); ctx.ellipse(lk.cx, lk.cy, lk.rx, lk.ry, 0, 0, Math.PI * 2); ctx.fill();
-    });
+    ctx.fillStyle = '#FDE68A';
+    ctx.beginPath(); ctx.ellipse(lk.cx, lk.cy, lk.lakeRx + 26, lk.lakeRy + 24, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#38BDF8';
+    ctx.beginPath(); ctx.ellipse(lk.cx, lk.cy, lk.lakeRx, lk.lakeRy, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#FDE68A';
+    ctx.beginPath(); ctx.ellipse(lk.cx, lk.cy, lk.islandRx + 16, lk.islandRy + 14, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#4ADE80';
+    ctx.beginPath(); ctx.ellipse(lk.cx, lk.cy, lk.islandRx, lk.islandRy, 0, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
-  } else if (mapTheme === 'riverside') {
+  } else if (mapTheme === 'riverside' && terrainCfg.midRiver) {
+    const rv = terrainCfg.midRiver;
     ctx.save();
-    [105, 2145].forEach((ry) => {
-      ctx.fillStyle = '#FDE68A';
-      ctx.fillRect(0, ry - 72, W, 144);
-      ctx.fillStyle = '#0EA5E9';
-      ctx.fillRect(0, ry - 58, W, 116);
-    });
+    const traceRiver = (halfW: number) => {
+      ctx.beginPath();
+      for (let x = -80; x <= W + 80; x += 60) {
+        const y = getRiverCenterYAtX(x) - halfW;
+        if (x === -80) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      for (let x = W + 80; x >= -80; x -= 60) {
+        ctx.lineTo(x, getRiverCenterYAtX(x) + halfW);
+      }
+      ctx.closePath();
+    };
+    ctx.fillStyle = '#FDE68A';
+    traceRiver(rv.bankHalfW);
+    ctx.fill();
+    ctx.fillStyle = '#0EA5E9';
+    traceRiver(rv.waterHalfW);
+    ctx.fill();
     ctx.restore();
   } else if (mapTheme === 'winding_paths') {
     ctx.save();
-    ctx.strokeStyle = '#D6D3D1';
-    ctx.lineWidth = 28;
+    ctx.strokeStyle = '#E7E5E4';
+    ctx.lineWidth = 26;
     ctx.lineCap = 'round';
     ctx.setLineDash([28, 16]);
     ctx.beginPath();
-    ctx.moveTo(180, 720); ctx.bezierCurveTo(640, 650, 1420, 760, 2250, 705);
-    ctx.moveTo(240, 1280); ctx.bezierCurveTo(760, 1360, 1520, 1260, 2280, 1340);
+    ctx.moveTo(240, 440); ctx.bezierCurveTo(620, 480, 1020, 520, 1280, 840);
+    ctx.moveTo(2080, 560); ctx.bezierCurveTo(2380, 500, 2650, 460, 2880, 480);
+    ctx.moveTo(340, 1480); ctx.bezierCurveTo(600, 1520, 720, 1680, 560, 1860);
+    ctx.moveTo(2340, 1480); ctx.bezierCurveTo(2200, 1660, 2320, 1820, 2680, 1820);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.restore();
   }
+
+  // Render Bridges (under roads/railings)
+  terrainCfg.bridges.forEach((br) => {
+    ctx.fillStyle = br.style === 'wood' ? '#B45309' : '#E2E8F0';
+    ctx.fillRect(br.x1, br.y1, br.x2 - br.x1, br.y2 - br.y1);
+    ctx.strokeStyle = br.style === 'wood' ? '#78350F' : '#64748B';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(br.x1, br.y1, br.x2 - br.x1, br.y2 - br.y1);
+  });
 
   ctx.fillStyle = '#FDFEFE';
   ctx.strokeStyle = '#95A5A6';
@@ -1940,69 +1991,91 @@ export function drawNeighborhoodWorld(
     ctx.strokeRect(fx, 216, 12, 22);
   }
 
-  const hRoads = [
-    { y: 465, h: 130, swTop: 415, swBot: 595 },
-    { y: 1025, h: 130, swTop: 975, swBot: 1155 }
-  ];
-  const vRoad = { x: 1180, w: 130, swLeft: 1130, swRight: 1310 };
+  const hRoads = terrainCfg.hRoads;
+  const vRoads = terrainCfg.vRoads;
+  const swCol = terrainCfg.roadSurface === 'country' ? '#E7D3B0' : terrainCfg.roadSurface === 'cobble' ? '#E7E5E4' : '#E5E7E9';
+  const roadCol = terrainCfg.roadSurface === 'waterfront' ? '#1E293B' : terrainCfg.roadSurface === 'cobble' ? '#57534E' : '#34495E';
+  const lineCol = terrainCfg.roadSurface === 'waterfront' ? '#E0F2FE' : '#F7DC6F';
+
+  if (terrainCfg.roundabout) {
+    const rb = terrainCfg.roundabout;
+    ctx.fillStyle = swCol;
+    ctx.beginPath(); ctx.arc(rb.cx, rb.cy, rb.outerSwR, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = roadCol;
+    ctx.beginPath(); ctx.arc(rb.cx, rb.cy, rb.roadOuterR, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = swCol;
+    ctx.beginPath(); ctx.arc(rb.cx, rb.cy, rb.roadInnerR, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#4ADE80';
+    ctx.beginPath(); ctx.arc(rb.cx, rb.cy, rb.innerSwR, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = lineCol;
+    ctx.lineWidth = 5;
+    ctx.setLineDash([28, 22]);
+    ctx.beginPath(); ctx.arc(rb.cx, rb.cy, (rb.roadInnerR + rb.roadOuterR) * 0.5, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+  }
 
   hRoads.forEach((r) => {
-    ctx.fillStyle = '#E5E7E9';
-    ctx.fillRect(0, r.swTop, W, r.h + 100);
-    ctx.strokeStyle = 'rgba(149, 165, 166, 0.35)';
-    ctx.lineWidth = 1.5;
-    for (let px = 40; px < W; px += 80) {
-      ctx.beginPath();
-      ctx.moveTo(px, r.swTop); ctx.lineTo(px, r.y);
-      ctx.moveTo(px, r.y + r.h); ctx.lineTo(px, r.swBot + 50);
-      ctx.stroke();
-    }
+    const x1 = r.xStart ?? 0;
+    const x2 = r.xEnd ?? W;
+    const rw = x2 - x1;
+    ctx.fillStyle = swCol;
+    ctx.fillRect(x1, r.swTop, rw, r.swBot - r.swTop);
     ctx.strokeStyle = '#95A5A6';
     ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, r.swTop); ctx.lineTo(W, r.swTop);
-    ctx.moveTo(0, r.swBot + 50); ctx.lineTo(W, r.swBot + 50);
-    ctx.stroke();
+    ctx.strokeRect(x1, r.swTop, rw, r.swBot - r.swTop);
 
-    ctx.fillStyle = '#34495E';
-    ctx.fillRect(0, r.y, W, r.h);
+    ctx.fillStyle = roadCol;
+    ctx.fillRect(x1, r.roadTop, rw, r.roadH);
 
-    ctx.strokeStyle = '#F7DC6F';
+    ctx.strokeStyle = lineCol;
     ctx.lineWidth = 5;
     ctx.setLineDash([34, 24]);
     ctx.beginPath();
-    ctx.moveTo(0, r.y + r.h / 2);
-    ctx.lineTo(W, r.y + r.h / 2);
+    ctx.moveTo(x1, r.roadTop + r.roadH / 2);
+    ctx.lineTo(x2, r.roadTop + r.roadH / 2);
     ctx.stroke();
     ctx.setLineDash([]);
   });
 
-  ctx.fillStyle = '#E5E7E9';
-  ctx.fillRect(vRoad.swLeft, 225, vRoad.w + 100, H - 225);
-  ctx.fillStyle = '#34495E';
-  ctx.fillRect(vRoad.x, 225, vRoad.w, H - 225);
+  vRoads.forEach((vr) => {
+    const y1 = vr.yStart ?? MAP_FENCE_Y;
+    const y2 = vr.yEnd ?? H;
+    const vh = y2 - y1;
+    ctx.fillStyle = swCol;
+    ctx.fillRect(vr.swLeft, y1, vr.swRight - vr.swLeft, vh);
+    ctx.fillStyle = roadCol;
+    ctx.fillRect(vr.roadLeft, y1, vr.roadW, vh);
 
-  ctx.strokeStyle = '#F7DC6F';
-  ctx.lineWidth = 5;
-  ctx.setLineDash([34, 24]);
-  ctx.beginPath();
-  ctx.moveTo(vRoad.x + vRoad.w / 2, 235);
-  ctx.lineTo(vRoad.x + vRoad.w / 2, H);
-  ctx.stroke();
-  ctx.setLineDash([]);
+    ctx.strokeStyle = lineCol;
+    ctx.lineWidth = 5;
+    ctx.setLineDash([34, 24]);
+    ctx.beginPath();
+    ctx.moveTo(vr.roadLeft + vr.roadW / 2, y1 + 10);
+    ctx.lineTo(vr.roadLeft + vr.roadW / 2, y2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  });
 
   hRoads.forEach((r) => {
-    ctx.fillStyle = '#34495E';
-    ctx.fillRect(vRoad.x, r.y, vRoad.w, r.h);
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    for (let zy = r.y + 10; zy < r.y + r.h - 10; zy += 22) {
-      ctx.fillRect(vRoad.x - 28, zy, 22, 11);
-      ctx.fillRect(vRoad.x + vRoad.w + 6, zy, 22, 11);
-    }
-    for (let zx = vRoad.x + 10; zx < vRoad.x + vRoad.w - 10; zx += 22) {
-      ctx.fillRect(zx, r.y - 28, 11, 22);
-      ctx.fillRect(zx, r.y + r.h + 6, 11, 22);
-    }
+    const rx1 = r.xStart ?? 0;
+    const rx2 = r.xEnd ?? W;
+    vRoads.forEach((vr) => {
+      const vy1 = vr.yStart ?? MAP_FENCE_Y;
+      const vy2 = vr.yEnd ?? H;
+      if (vr.roadLeft + vr.roadW < rx1 || vr.roadLeft > rx2) return;
+      if (r.roadTop + r.roadH < vy1 || r.roadTop > vy2) return;
+      ctx.fillStyle = roadCol;
+      ctx.fillRect(vr.roadLeft, r.roadTop, vr.roadW, r.roadH);
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      for (let zy = r.roadTop + 10; zy < r.roadTop + r.roadH - 10; zy += 22) {
+        ctx.fillRect(vr.roadLeft - 28, zy, 22, 11);
+        ctx.fillRect(vr.roadLeft + vr.roadW + 6, zy, 22, 11);
+      }
+      for (let zx = vr.roadLeft + 10; zx < vr.roadLeft + vr.roadW - 10; zx += 22) {
+        ctx.fillRect(zx, r.roadTop - 28, 11, 22);
+        ctx.fillRect(zx, r.roadTop + r.roadH + 6, 11, 22);
+      }
+    });
   });
 
   const flowerSpots: [number, number, string, FlowerKind][] = [
@@ -2013,23 +2086,46 @@ export function drawNeighborhoodWorld(
     [1380, 1450, '#F43F5E', 'hibiscus'], [1720, 1460, '#9333EA', 'lavender'], [2280, 1350, '#FACC15', 'sunflower'],
     [440, 740, '#EC4899', 'tulip'], [1380, 680, '#FFFFFF', 'daisy']
   ];
-  flowerSpots.forEach(([fx, fy, fcol, fkind]) => drawFlowerCluster(ctx, fx, fy, fcol, fkind));
+  flowerSpots.forEach(([fx, fy, fcol, fkind]) => {
+    if (mapTheme !== 'classic' && isPointInBlockedWater(fx, fy, mapTheme)) return;
+    drawFlowerCluster(ctx, fx, fy, fcol, fkind);
+  });
 
   streetCars.forEach((car) => {
-    if (car.axis === 'h') {
+    let orbitAngleRot = 0;
+    if (car.axis === 'orbit') {
+      const ang = (car.angle || 0) + (car.angularSpeed || 0.52) * 0.016;
+      car.angle = ang;
+      car.x = (car.cx ?? 1600) + Math.cos(ang) * (car.radius ?? 315);
+      car.y = (car.cy ?? 1140) + Math.sin(ang) * (car.radius ?? 315);
+      const sign = (car.angularSpeed || 0.52) >= 0 ? 1 : -1;
+      orbitAngleRot = Math.atan2(Math.cos(ang) * sign, -Math.sin(ang) * sign);
+    } else if (car.axis === 'h') {
       car.x += car.speed;
-      if (car.x > W + 110) car.x = -110;
-      if (car.x < -110) car.x = W + 110;
+      if (typeof car.minBound === 'number' && typeof car.maxBound === 'number') {
+        if (car.x > car.maxBound) { car.x = car.maxBound; car.speed = -Math.abs(car.speed); car.dir = -1; }
+        else if (car.x < car.minBound) { car.x = car.minBound; car.speed = Math.abs(car.speed); car.dir = 1; }
+      } else {
+        if (car.x > W + 110) car.x = -110;
+        if (car.x < -110) car.x = W + 110;
+      }
     } else {
       car.y += car.speed;
-      if (car.y > H + 110) car.y = 220;
-      if (car.y < 220) car.y = H + 110;
+      if (typeof car.minBound === 'number' && typeof car.maxBound === 'number') {
+        if (car.y > car.maxBound) { car.y = car.maxBound; car.speed = -Math.abs(car.speed); car.dir = -1; }
+        else if (car.y < car.minBound) { car.y = car.minBound; car.speed = Math.abs(car.speed); car.dir = 1; }
+      } else {
+        if (car.y > H + 110) car.y = 220;
+        if (car.y < 220) car.y = H + 110;
+      }
     }
 
     const kind: StreetVehicleKind = car.kind || 'car';
     ctx.save();
     ctx.translate(car.x, car.y);
-    if (car.axis === 'v') {
+    if (car.axis === 'orbit') {
+      ctx.rotate(orbitAngleRot);
+    } else if (car.axis === 'v') {
       ctx.rotate(car.dir > 0 ? Math.PI / 2 : -Math.PI / 2);
     } else if (car.dir < 0) {
       ctx.scale(-1, 1);
@@ -2250,12 +2346,8 @@ export function drawNeighborhoodWorld(
     ctx.restore();
   }
 
-  // Family House (no empty plot labels so parents can freely customize the map)
-  const houseOverride = state.buildingLayouts?.house;
-  if (!houseOverride) {
-    const activePlot = PLOTS[state.house.plotIndex] || PLOTS[1];
-    drawStreetTownhouse(ctx, activePlot.x, activePlot.y, state.house.style, lighting, brand, 'classic');
-  } else {
+  // Family House (always respects active mapTheme & buildingLayouts)
+  if (byId.has('house')) {
     const hLoc = getLoc('house', PLOTS[1].x, PLOTS[1].y + 85);
     drawStreetTownhouse(ctx, hLoc.x, hLoc.y - 85, state.house.style, lighting, brand, hLoc.shape);
   }
@@ -2392,11 +2484,17 @@ export function drawNeighborhoodWorld(
     [90, 1290, 'sakura'], [560, 1340, 'oak'], [1080, 1360, 'pine'], [1350, 1290, 'orange'], [2340, 1490, 'palm'],
     [1830, 1320, 'sakura'], [2468, 780, 'oak']
   ];
-  treeCoords.forEach(([tx, ty, tkind]) => drawCuteTree(ctx, tx, ty, tkind));
+  treeCoords.forEach(([tx, ty, tkind]) => {
+    if (mapTheme !== 'classic' && isPointInBlockedWater(tx, ty, mapTheme)) return;
+    drawCuteTree(ctx, tx, ty, tkind);
+  });
 
-  const lampX = [250, 680, 1080, 1420, 1820, 2205];
-  [425, 985].forEach((ly) => {
-    lampX.forEach((lx) => drawStreetLamp(ctx, lx, ly, lighting.isNight));
+  hRoads.forEach((r) => {
+    const x1 = (r.xStart ?? 0) + 120;
+    const x2 = (r.xEnd ?? W) - 120;
+    for (let lx = x1; lx <= x2; lx += 440) {
+      if (!isPointInBlockedWater(lx, r.swTop + 14, mapTheme)) drawStreetLamp(ctx, lx, r.swTop + 14, lighting.isNight);
+    }
   });
 
   // Ambient live weather particles & atmosphere overlay
@@ -2984,9 +3082,17 @@ export function drawNeighborhoodMinimap(
 
   // Northern horizon sky & main neighborhood park pasture
   const mmTheme = normalizeMapTerrainTheme(state.mapTheme);
+  const mmTerrain = getTerrainLayoutConfig(mmTheme);
   ctx.fillStyle = '#BAE6FD';
   ctx.fillRect(-700, -700, STREET_WORLD.width + 1400, 925);
-  ctx.fillStyle = mmTheme === 'low_hills' ? '#84CC16' : mmTheme === 'winding_paths' ? '#6EE7B7' : '#5ECA47';
+  ctx.fillStyle =
+    mmTheme === 'low_hills'
+      ? '#84CC16'
+      : mmTheme === 'lake_park'
+        ? '#34D399'
+        : mmTheme === 'winding_paths'
+          ? '#6EE7B7'
+          : '#5ECA47';
   ctx.fillRect(-700, 225, STREET_WORLD.width + 1400, STREET_WORLD.height + 700);
 
   // Subtle grass lawn bands so motion across open park feels crisp
@@ -2996,73 +3102,126 @@ export function drawNeighborhoodMinimap(
   }
 
   // Theme terrain overlay on minimap
-  if (mmTheme === 'lake_park') {
+  if (mmTheme === 'lake_park' && mmTerrain.lake) {
+    const lk = mmTerrain.lake;
+    ctx.fillStyle = '#FDE68A';
+    ctx.beginPath(); ctx.ellipse(lk.cx, lk.cy, lk.lakeRx + 24, lk.lakeRy + 22, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#38BDF8';
-    ctx.beginPath(); ctx.ellipse(2280, 1985, 170, 112, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(2300, 715, 105, 62, 0, 0, Math.PI * 2); ctx.fill();
-  } else if (mmTheme === 'riverside') {
+    ctx.beginPath(); ctx.ellipse(lk.cx, lk.cy, lk.lakeRx, lk.lakeRy, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#FDE68A';
+    ctx.beginPath(); ctx.ellipse(lk.cx, lk.cy, lk.islandRx + 14, lk.islandRy + 12, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#4ADE80';
+    ctx.beginPath(); ctx.ellipse(lk.cx, lk.cy, lk.islandRx, lk.islandRy, 0, 0, Math.PI * 2); ctx.fill();
+  } else if (mmTheme === 'riverside' && mmTerrain.midRiver) {
+    const rv = mmTerrain.midRiver;
+    const drawRiv = (hw: number) => {
+      ctx.beginPath();
+      for (let x = -200; x <= STREET_WORLD.width + 200; x += 60) {
+        const y = getRiverCenterYAtX(x) - hw;
+        if (x === -200) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      for (let x = STREET_WORLD.width + 200; x >= -200; x -= 60) {
+        ctx.lineTo(x, getRiverCenterYAtX(x) + hw);
+      }
+      ctx.closePath();
+    };
+    ctx.fillStyle = '#FDE68A';
+    drawRiv(rv.bankHalfW);
+    ctx.fill();
     ctx.fillStyle = '#0EA5E9';
-    ctx.fillRect(-200, 48, STREET_WORLD.width + 400, 118);
-    ctx.fillRect(-200, 2085, STREET_WORLD.width + 400, 130);
+    drawRiv(rv.waterHalfW);
+    ctx.fill();
   } else if (mmTheme === 'low_hills') {
+    ctx.fillStyle = 'rgba(163, 230, 53, 0.55)';
+    ctx.fillRect(540, 740, 2120, 790);
     ctx.fillStyle = 'rgba(77, 124, 15, 0.35)';
-    [[110, 690, 95], [120, 1300, 85], [2260, 1980, 130], [2320, 710, 90]].forEach(([hx, hy, hr]) => {
-      ctx.beginPath(); ctx.arc(hx, hy, hr, 0, Math.PI * 2); ctx.fill();
+    (mmTerrain.hillMounds || []).forEach((m) => {
+      ctx.beginPath(); ctx.ellipse(m.x, m.y, m.rx, m.ry, 0, 0, Math.PI * 2); ctx.fill();
     });
   } else if (mmTheme === 'winding_paths') {
     ctx.strokeStyle = '#E7E5E4';
     ctx.lineWidth = 24;
     ctx.beginPath();
-    ctx.moveTo(180, 720); ctx.bezierCurveTo(640, 650, 1420, 760, 2250, 705);
-    ctx.moveTo(240, 1280); ctx.bezierCurveTo(760, 1360, 1520, 1260, 2280, 1340);
+    ctx.moveTo(240, 440); ctx.bezierCurveTo(620, 480, 1020, 520, 1280, 840);
+    ctx.moveTo(2080, 560); ctx.bezierCurveTo(2380, 500, 2650, 460, 2880, 480);
+    ctx.moveTo(340, 1480); ctx.bezierCurveTo(600, 1520, 720, 1680, 560, 1860);
+    ctx.moveTo(2340, 1480); ctx.bezierCurveTo(2200, 1660, 2320, 1820, 2680, 1820);
     ctx.stroke();
   }
 
-  // Warm light-brown brick sidewalks along all avenues
-  ctx.fillStyle = '#E6C29F';
-  ctx.fillRect(0, 415, STREET_WORLD.width, 230);
-  ctx.fillRect(0, 975, STREET_WORLD.width, 230);
-  ctx.fillRect(0, 1590, STREET_WORLD.width, 230);
-  ctx.fillRect(1130, 225, 230, STREET_WORLD.height - 225);
-  ctx.fillRect(2490, 225, 230, STREET_WORLD.height - 225);
-
-  ctx.strokeStyle = '#C49363';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(1, 416, STREET_WORLD.width - 2, 228);
-  ctx.strokeRect(1, 976, STREET_WORLD.width - 2, 228);
-  ctx.strokeRect(1, 1591, STREET_WORLD.width - 2, 228);
-  ctx.strokeRect(1131, 226, 228, STREET_WORLD.height - 226);
-  ctx.strokeRect(2491, 226, 228, STREET_WORLD.height - 226);
-
-  // Asphalt roads
-  ctx.fillStyle = '#334155';
-  ctx.fillRect(0, 465, STREET_WORLD.width, 130);
-  ctx.fillRect(0, 1025, STREET_WORLD.width, 130);
-  ctx.fillRect(0, 1640, STREET_WORLD.width, 130);
-  ctx.fillRect(1180, 225, 130, STREET_WORLD.height - 225);
-  ctx.fillRect(2540, 225, 130, STREET_WORLD.height - 225);
-
-  // Crisp crosswalk stripes near main intersections
-  ctx.fillStyle = 'rgba(248, 250, 252, 0.72)';
-  [468, 1028, 1643].forEach((ry) => {
-    for (let s = 10; s < 120; s += 24) {
-      ctx.fillRect(1148, ry + s, 26, 12);
-      ctx.fillRect(1316, ry + s, 26, 12);
-      ctx.fillRect(2508, ry + s, 26, 12);
-      ctx.fillRect(2676, ry + s, 26, 12);
-    }
+  // Bridges
+  mmTerrain.bridges.forEach((br) => {
+    ctx.fillStyle = br.style === 'wood' ? '#B45309' : '#E2E8F0';
+    ctx.fillRect(br.x1, br.y1, br.x2 - br.x1, br.y2 - br.y1);
+    ctx.strokeStyle = br.style === 'wood' ? '#78350F' : '#64748B';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(br.x1, br.y1, br.x2 - br.x1, br.y2 - br.y1);
   });
 
-  // Yellow dashed road centerlines
+  const mmSwCol = mmTerrain.roadSurface === 'country' ? '#E7D3B0' : mmTerrain.roadSurface === 'cobble' ? '#E7E5E4' : '#E6C29F';
+  const mmRoadCol = mmTerrain.roadSurface === 'waterfront' ? '#1E293B' : mmTerrain.roadSurface === 'cobble' ? '#57534E' : '#334155';
+
+  // Roundabout on minimap
+  if (mmTerrain.roundabout) {
+    const rb = mmTerrain.roundabout;
+    ctx.fillStyle = mmSwCol;
+    ctx.beginPath(); ctx.arc(rb.cx, rb.cy, rb.outerSwR, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = mmRoadCol;
+    ctx.beginPath(); ctx.arc(rb.cx, rb.cy, rb.roadOuterR, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = mmSwCol;
+    ctx.beginPath(); ctx.arc(rb.cx, rb.cy, rb.roadInnerR, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#4ADE80';
+    ctx.beginPath(); ctx.arc(rb.cx, rb.cy, rb.innerSwR, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Sidewalks & Roads along active theme corridors
+  ctx.fillStyle = mmSwCol;
+  mmTerrain.hRoads.forEach((hr) => {
+    const x1 = hr.xStart ?? 0;
+    const x2 = hr.xEnd ?? STREET_WORLD.width;
+    ctx.fillRect(x1, hr.swTop, x2 - x1, hr.swBot - hr.swTop);
+  });
+  mmTerrain.vRoads.forEach((vr) => {
+    const y1 = vr.yStart ?? MAP_FENCE_Y;
+    const y2 = vr.yEnd ?? STREET_WORLD.height;
+    ctx.fillRect(vr.swLeft, y1, vr.swRight - vr.swLeft, y2 - y1);
+  });
+
+  ctx.fillStyle = mmRoadCol;
+  mmTerrain.hRoads.forEach((hr) => {
+    const x1 = hr.xStart ?? 0;
+    const x2 = hr.xEnd ?? STREET_WORLD.width;
+    ctx.fillRect(x1, hr.roadTop, x2 - x1, hr.roadH);
+  });
+  mmTerrain.vRoads.forEach((vr) => {
+    const y1 = vr.yStart ?? MAP_FENCE_Y;
+    const y2 = vr.yEnd ?? STREET_WORLD.height;
+    ctx.fillRect(vr.roadLeft, y1, vr.roadW, y2 - y1);
+  });
+
+  // Dashed road centerlines
   ctx.strokeStyle = '#FACC15';
   ctx.lineWidth = 7;
   ctx.setLineDash([30, 28]);
   ctx.beginPath();
-  ctx.moveTo(0, 530); ctx.lineTo(STREET_WORLD.width, 530);
-  ctx.moveTo(0, 1090); ctx.lineTo(STREET_WORLD.width, 1090);
-  ctx.moveTo(0, 1705); ctx.lineTo(STREET_WORLD.width, 1705);
-  ctx.moveTo(1245, 230); ctx.lineTo(1245, STREET_WORLD.height);
-  ctx.moveTo(2605, 230); ctx.lineTo(2605, STREET_WORLD.height);
+  mmTerrain.hRoads.forEach((hr) => {
+    const x1 = hr.xStart ?? 0;
+    const x2 = hr.xEnd ?? STREET_WORLD.width;
+    ctx.moveTo(x1, hr.roadTop + hr.roadH / 2);
+    ctx.lineTo(x2, hr.roadTop + hr.roadH / 2);
+  });
+  mmTerrain.vRoads.forEach((vr) => {
+    const y1 = vr.yStart ?? MAP_FENCE_Y;
+    const y2 = vr.yEnd ?? STREET_WORLD.height;
+    ctx.moveTo(vr.roadLeft + vr.roadW / 2, y1);
+    ctx.lineTo(vr.roadLeft + vr.roadW / 2, y2);
+  });
+  if (mmTerrain.roundabout) {
+    const rb = mmTerrain.roundabout;
+    ctx.moveTo(rb.cx + (rb.roadInnerR + rb.roadOuterR) * 0.5, rb.cy);
+    ctx.arc(rb.cx, rb.cy, (rb.roadInnerR + rb.roadOuterR) * 0.5, 0, Math.PI * 2);
+  }
   ctx.stroke();
   ctx.setLineDash([]);
 
@@ -3176,13 +3335,18 @@ export function drawNeighborhoodMinimap(
   const cars = Array.isArray(opts.streetCars) ? opts.streetCars : [];
   cars.forEach((car) => {
     const carAngle =
-      car.axis === 'h'
-        ? car.dir > 0
-          ? 0
-          : Math.PI
-        : car.dir > 0
-          ? Math.PI / 2
-          : -Math.PI / 2;
+      car.axis === 'orbit'
+        ? Math.atan2(
+            Math.cos(car.angle || 0) * ((car.angularSpeed || 0.52) >= 0 ? 1 : -1),
+            -Math.sin(car.angle || 0) * ((car.angularSpeed || 0.52) >= 0 ? 1 : -1)
+          )
+        : car.axis === 'h'
+          ? car.dir > 0
+            ? 0
+            : Math.PI
+          : car.dir > 0
+            ? Math.PI / 2
+            : -Math.PI / 2;
     const carLen = car.kind === 'bus' ? 54 : car.kind === 'truck' ? 48 : car.kind === 'moto' || car.kind === 'bike' ? 28 : 38;
     const carWid = car.kind === 'moto' || car.kind === 'bike' ? 16 : 22;
 

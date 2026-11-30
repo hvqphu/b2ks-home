@@ -67,42 +67,42 @@ export const PLOTS = [
 export const MAP_TERRAIN_THEMES: MapTerrainThemeDef[] = [
   {
     id: 'classic',
-    name: 'Đồng Cỏ Truyền Thống',
+    name: 'Đại Lộ Thành Thị',
     icon: '🌿',
-    desc: 'Thảm cỏ xanh mướt bằng phẳng, thoáng rộng để tự do bố trí mọi công trình.',
+    desc: 'Quy hoạch bàn cờ truyền thống với 3 đại lộ ngang, vỉa hè gạch & khu phố thoáng rộng.',
     previewColor: '#78C868',
     accentColor: '#16A34A'
   },
   {
     id: 'low_hills',
-    name: 'Đồi Cỏ Thấp Thơ Mộng',
+    name: 'Cao Nguyên Đồi Cỏ',
     icon: '⛰️',
-    desc: 'Những ngọn đồi cỏ thấp nhấp nhô, cụm hoa dại và bậc đá quanh công viên & rìa phố.',
-    previewColor: '#65C466',
-    accentColor: '#84CC16'
+    desc: 'Vành đai cao nguyên bậc thang bao quanh công viên trung tâm, đồi cỏ dốc & rừng thông xanh.',
+    previewColor: '#A3E635',
+    accentColor: '#65A30D'
   },
   {
     id: 'lake_park',
-    name: 'Hồ Nước Công Viên',
+    name: 'Ốc Đảo Hồ Trung Tâm',
     icon: '🏞️',
-    desc: 'Hồ nước xanh ngọc lung linh kèm cầu gỗ, hoa súng và hàng cây rợp bóng mát.',
+    desc: 'Hồ nước khổng lồ giữa phố với Đảo Trung Tâm nối 4 cây cầu gỗ & đại lộ ven hồ thơ mộng.',
     previewColor: '#38BDF8',
     accentColor: '#0284C7'
   },
   {
     id: 'riverside',
-    name: 'Khu Phố Ven Sông',
+    name: 'Phố Đôi Bờ Sông',
     icon: '🛶',
-    desc: 'Dòng sông uốn dọc rìa phố với bến thuyền, cầu vòm gỗ và hàng liễu rủ thơ mộng.',
+    desc: 'Dòng sông uốn lượn cắt ngang chia đôi Bắc – Nam khu phố, kết nối bằng 2 đại cầu vòm.',
     previewColor: '#0EA5E9',
     accentColor: '#0369A1'
   },
   {
     id: 'winding_paths',
-    name: 'Đường Dạo Uốn Lượn',
-    icon: '🪨',
-    desc: 'Lối đi lát đá sỏi uốn lượn mềm mại qua các công viên kèm đèn lồng sân vườn.',
-    previewColor: '#A3E635',
+    name: 'Làng Vòng Xuyến Đá',
+    icon: '🌸',
+    desc: 'Vòng xuyến đá cuội ở trung tâm với 4 trục tỏa ra 4 khu vườn hoa anh đào & lối đá uốn lượn.',
+    previewColor: '#6EE7B7',
     accentColor: '#D97706'
   }
 ];
@@ -858,6 +858,123 @@ export const DECORATIVE_BUILDING_LIBRARY: DecorativeBuildingTemplate[] = [
   }
 ];
 
+export interface TerrainHRoad {
+  id: string;
+  label: string;
+  swTop: number;
+  swBot: number;
+  roadTop: number;
+  roadH: number;
+  xStart?: number;
+  xEnd?: number;
+}
+
+export interface TerrainVRoad {
+  id: string;
+  label: string;
+  swLeft: number;
+  swRight: number;
+  roadLeft: number;
+  roadW: number;
+  yStart?: number;
+  yEnd?: number;
+}
+
+export interface TerrainRoundabout {
+  cx: number;
+  cy: number;
+  innerSwR: number;
+  roadInnerR: number;
+  roadOuterR: number;
+  outerSwR: number;
+}
+
+export interface TerrainBridgeRect {
+  id: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  orientation: 'h' | 'v';
+  style: 'wood' | 'stone_arch';
+}
+
+export interface TerrainCarLaneSpec {
+  axis: 'h' | 'v' | 'orbit';
+  x: number;
+  y: number;
+  speed: number;
+  color: string;
+  dir: number;
+  kind: 'car' | 'moto' | 'bus' | 'truck' | 'bike';
+  minBound?: number;
+  maxBound?: number;
+  cx?: number;
+  cy?: number;
+  radius?: number;
+  angle?: number;
+  angularSpeed?: number;
+}
+
+export interface TerrainPedestrianRouteSpec {
+  axis: 'h' | 'v';
+  x: number;
+  y: number;
+  min: number;
+  max: number;
+  speed: number;
+  dir: 1 | -1;
+}
+
+export interface TerrainLayoutConfig {
+  id: MapTerrainTheme;
+  roadSurface: 'asphalt' | 'country' | 'waterfront' | 'cobble';
+  hRoads: TerrainHRoad[];
+  vRoads: TerrainVRoad[];
+  roundabout?: TerrainRoundabout;
+  lake?: {
+    cx: number;
+    cy: number;
+    lakeRx: number;
+    lakeRy: number;
+    islandRx: number;
+    islandRy: number;
+  };
+  midRiver?: {
+    baseY: number;
+    amp: number;
+    freq: number;
+    waterHalfW: number;
+    bankHalfW: number;
+  };
+  bridges: TerrainBridgeRect[];
+  hillMounds?: Array<{ x: number; y: number; rx: number; ry: number; h: number }>;
+  defaultLocations: Record<string, { x: number; y: number; rotY?: number; shape?: BuildingShape }>;
+  defaultLandmarks: Record<'leaderboard' | 'billboard_1' | 'billboard_2', { x: number; y: number; rotY?: number }>;
+  defaultDecor: DecorativeBuildingItem[];
+  carLanes: TerrainCarLaneSpec[];
+  pedestrianRoutes: TerrainPedestrianRouteSpec[];
+}
+
+export const MAP_FENCE_Y = 225;
+
+export const MAP_H_ROADS: TerrainHRoad[] = [
+  { id: 'h_north', label: 'Đại lộ Bắc', swTop: 415, swBot: 645, roadTop: 465, roadH: 130, xStart: 0, xEnd: STREET_WORLD.width },
+  { id: 'h_mid', label: 'Đại lộ Giữa', swTop: 975, swBot: 1205, roadTop: 1025, roadH: 130, xStart: 0, xEnd: STREET_WORLD.width },
+  { id: 'h_south', label: 'Đại lộ Nam', swTop: 1590, swBot: 1820, roadTop: 1640, roadH: 130, xStart: 0, xEnd: STREET_WORLD.width }
+];
+
+export const MAP_V_ROADS: TerrainVRoad[] = [
+  { id: 'v_center', label: 'Trục Trung Tâm', swLeft: 1130, swRight: 1360, roadLeft: 1180, roadW: 130, yStart: MAP_FENCE_Y, yEnd: STREET_WORLD.height },
+  { id: 'v_east', label: 'Trục Đông', swLeft: 2490, swRight: 2720, roadLeft: 2540, roadW: 130, yStart: MAP_FENCE_Y, yEnd: STREET_WORLD.height }
+];
+
+export const MAP_STATIC_LANDMARKS = [
+  { id: 'leaderboard', name: 'Bảng Vàng Thi Đua', icon: '🏆', x: 670, y: 695, widthPx: 148, depthPx: 68 },
+  { id: 'billboard_1', name: 'Bảng LED Trái', icon: '📺', x: 340, y: 270, widthPx: 290, depthPx: 64 },
+  { id: 'billboard_2', name: 'Bảng LED Phải', icon: '📺', x: 2165, y: 270, widthPx: 290, depthPx: 64 }
+] as const;
+
 export const DEFAULT_DECORATIVE_BUILDINGS: DecorativeBuildingItem[] = [
   { id: 'dec_e1', name: 'Chung Cư Đông 1', icon: '🏢', variant: 'apt_tall', paletteId: 'sky', x: 2820, y: 345, rotY: 0, floors: 4 },
   { id: 'dec_e2', name: 'Quán Cà Phê Phố', icon: '☕', variant: 'cafe', paletteId: 'sunset', x: 3045, y: 345, rotY: 0, floors: 2 },
@@ -878,6 +995,442 @@ export const DEFAULT_DECORATIVE_BUILDINGS: DecorativeBuildingItem[] = [
   { id: 'dec_s7', name: 'Nhà Kính Hoa Nam', icon: '💐', variant: 'flower_shop', paletteId: 'rose', x: 2005, y: 1915, rotY: Math.PI, floors: 1 },
   { id: 'dec_s8', name: 'Chung Cư Đông Nam', icon: '🏢', variant: 'apt_tall', paletteId: 'emerald', x: 2820, y: 1915, rotY: Math.PI, floors: 4 }
 ];
+
+const CLASSIC_CAR_LANES: TerrainCarLaneSpec[] = [
+  { axis: 'h', x: 150, y: 505, speed: 2.1, color: '#E74C3C', dir: 1, kind: 'car' },
+  { axis: 'h', x: 960, y: 515, speed: 3.1, color: '#0EA5E9', dir: 1, kind: 'moto' },
+  { axis: 'h', x: 1650, y: 560, speed: -2.2, color: '#3498DB', dir: -1, kind: 'bus' },
+  { axis: 'h', x: 2450, y: 545, speed: -1.6, color: '#10B981', dir: -1, kind: 'bike' },
+  { axis: 'h', x: 400, y: 1055, speed: 2.0, color: '#F39C12', dir: 1, kind: 'truck' },
+  { axis: 'h', x: 1320, y: 1068, speed: 3.2, color: '#EC4899', dir: 1, kind: 'moto' },
+  { axis: 'h', x: 2150, y: 1115, speed: -2.5, color: '#9B59B6', dir: -1, kind: 'car' },
+  { axis: 'h', x: 640, y: 1105, speed: -1.7, color: '#F97316', dir: -1, kind: 'bike' },
+  { axis: 'h', x: 520, y: 1680, speed: 2.3, color: '#2563EB', dir: 1, kind: 'car' },
+  { axis: 'h', x: 2180, y: 1730, speed: -2.0, color: '#F59E0B', dir: -1, kind: 'bus' },
+  { axis: 'v', x: 1215, y: 310, speed: 1.9, color: '#16A085', dir: 1, kind: 'car' },
+  { axis: 'v', x: 1232, y: 820, speed: 2.8, color: '#DC2626', dir: 1, kind: 'moto' },
+  { axis: 'v', x: 1275, y: 1550, speed: -2.1, color: '#E67E22', dir: -1, kind: 'bus' },
+  { axis: 'v', x: 2575, y: 650, speed: 2.2, color: '#38BDF8', dir: 1, kind: 'car' },
+  { axis: 'v', x: 2635, y: 1480, speed: -1.9, color: '#10B981', dir: -1, kind: 'truck' }
+];
+
+const CLASSIC_PEDESTRIANS: TerrainPedestrianRouteSpec[] = [
+  { axis: 'h', x: 180, y: 438, min: 80, max: 3100, speed: 36, dir: 1 },
+  { axis: 'h', x: 1480, y: 620, min: 80, max: 3100, speed: 32, dir: -1 },
+  { axis: 'h', x: 2420, y: 442, min: 1380, max: 3100, speed: 38, dir: -1 },
+  { axis: 'h', x: 420, y: 998, min: 80, max: 3100, speed: 34, dir: 1 },
+  { axis: 'h', x: 1850, y: 1180, min: 80, max: 3100, speed: 35, dir: -1 },
+  { axis: 'h', x: 2880, y: 1002, min: 1380, max: 3100, speed: 30, dir: 1 },
+  { axis: 'h', x: 640, y: 1612, min: 80, max: 3100, speed: 37, dir: 1 },
+  { axis: 'h', x: 2150, y: 1794, min: 80, max: 3100, speed: 33, dir: -1 },
+  { axis: 'h', x: 1200, y: 1796, min: 80, max: 2480, speed: 31, dir: 1 },
+  { axis: 'v', x: 1154, y: 340, min: 260, max: 2120, speed: 32, dir: 1 },
+  { axis: 'v', x: 1334, y: 1520, min: 260, max: 2120, speed: 35, dir: -1 },
+  { axis: 'v', x: 2514, y: 580, min: 260, max: 2120, speed: 33, dir: 1 },
+  { axis: 'v', x: 2694, y: 1840, min: 260, max: 2120, speed: 36, dir: -1 }
+];
+
+export const TERRAIN_LAYOUT_CONFIGS: Record<MapTerrainTheme, TerrainLayoutConfig> = {
+  classic: {
+    id: 'classic',
+    roadSurface: 'asphalt',
+    hRoads: MAP_H_ROADS,
+    vRoads: MAP_V_ROADS,
+    bridges: [],
+    defaultLocations: Object.fromEntries(
+      NEIGHBORHOOD_LOCATIONS.map((l) => [l.id, { x: l.x, y: l.y, rotY: 0, shape: 'classic' }])
+    ),
+    defaultLandmarks: {
+      leaderboard: { x: 670, y: 695, rotY: 0 },
+      billboard_1: { x: 340, y: 270, rotY: 0 },
+      billboard_2: { x: 2165, y: 270, rotY: 0 }
+    },
+    defaultDecor: DEFAULT_DECORATIVE_BUILDINGS.map((d) => ({ ...d })),
+    carLanes: CLASSIC_CAR_LANES,
+    pedestrianRoutes: CLASSIC_PEDESTRIANS
+  },
+
+  low_hills: {
+    id: 'low_hills',
+    roadSurface: 'country',
+    hRoads: [
+      { id: 'h_ridge_n', label: 'Đường Vành Đai Đồi Bắc', swTop: 485, swBot: 695, roadTop: 530, roadH: 120, xStart: 295, xEnd: 2905 },
+      { id: 'h_valley_s', label: 'Đường Thung Lũng Nam', swTop: 1585, swBot: 1795, roadTop: 1630, roadH: 120, xStart: 295, xEnd: 2905 }
+    ],
+    vRoads: [
+      { id: 'v_ridge_w', label: 'Dốc Đồi Tây', swLeft: 295, swRight: 505, roadLeft: 340, roadW: 120, yStart: 485, yEnd: 1795 },
+      { id: 'v_ridge_e', label: 'Dốc Đồi Đông', swLeft: 2695, swRight: 2905, roadLeft: 2740, roadW: 120, yStart: 485, yEnd: 1795 }
+    ],
+    bridges: [],
+    hillMounds: [
+      { x: 150, y: 400, rx: 110, ry: 85, h: 3.0 },
+      { x: 150, y: 1750, rx: 115, ry: 95, h: 3.2 },
+      { x: 3045, y: 420, rx: 110, ry: 85, h: 2.8 },
+      { x: 3045, y: 1750, rx: 115, ry: 95, h: 3.1 },
+      { x: 1600, y: 1080, rx: 480, ry: 280, h: 1.6 },
+      { x: 840, y: 980, rx: 220, ry: 150, h: 1.8 },
+      { x: 2360, y: 980, rx: 220, ry: 150, h: 1.8 }
+    ],
+    defaultLocations: {
+      house: { x: 440, y: 445, rotY: 0, shape: 'classic' },
+      english_center: { x: 740, y: 440, rotY: 0, shape: 'classic' },
+      lab: { x: 1460, y: 440, rotY: 0, shape: 'modern' },
+      supermarket: { x: 1760, y: 440, rotY: 0, shape: 'classic' },
+      church: { x: 2080, y: 440, rotY: 0, shape: 'classic' },
+      cross_world: { x: 2820, y: 440, rotY: 0, shape: 'castle' },
+      eng_park: { x: 660, y: 895, rotY: 0, shape: 'pavilion' },
+      pet_shop: { x: 1020, y: 865, rotY: Math.PI, shape: 'classic' },
+      fountain_plaza: { x: 1600, y: 910, rotY: 0, shape: 'pavilion' },
+      reading_corner: { x: 2160, y: 815, rotY: 0, shape: 'pavilion' },
+      fashion: { x: 2490, y: 865, rotY: Math.PI, shape: 'modern' },
+      soccer: { x: 820, y: 1240, rotY: 0, shape: 'classic' },
+      magic_portal: { x: 1600, y: 1220, rotY: 0, shape: 'pavilion' },
+      zoo: { x: 2160, y: 1240, rotY: 0, shape: 'pavilion' },
+      arcade: { x: 860, y: 1525, rotY: 0, shape: 'modern' },
+      salon: { x: 1340, y: 1525, rotY: 0, shape: 'classic' },
+      flea_market: { x: 1860, y: 1525, rotY: 0, shape: 'pavilion' }
+    },
+    defaultLandmarks: {
+      billboard_1: { x: 1120, y: 340, rotY: 0 },
+      billboard_2: { x: 2460, y: 340, rotY: 0 },
+      leaderboard: { x: 1220, y: 1140, rotY: 0 }
+    },
+    defaultDecor: [
+      { id: 'dec_lh1', name: 'Nhà Vườn Đồi Tây', icon: '🏘️', variant: 'cottage', paletteId: 'amber', x: 155, y: 740, rotY: Math.PI / 2, floors: 1 },
+      { id: 'dec_lh2', name: 'Cà Phê Đỉnh Đồi', icon: '☕', variant: 'cafe', paletteId: 'sunset', x: 155, y: 1060, rotY: Math.PI / 2, floors: 2 },
+      { id: 'dec_lh3', name: 'Tiệm Bánh Cao Nguyên', icon: '🥐', variant: 'bakery_shop', paletteId: 'rose', x: 155, y: 1380, rotY: Math.PI / 2, floors: 2 },
+      { id: 'dec_lh4', name: 'Tháp Đồng Hồ Đông', icon: '🕰️', variant: 'clock_tower', paletteId: 'stone', x: 3045, y: 760, rotY: -Math.PI / 2, floors: 4 },
+      { id: 'dec_lh5', name: 'Nhà Kính Hoa Rừng', icon: '💐', variant: 'flower_shop', paletteId: 'emerald', x: 3045, y: 1080, rotY: -Math.PI / 2, floors: 1 },
+      { id: 'dec_lh6', name: 'Chòi Ngắm Cảnh', icon: '⛩️', variant: 'gazebo', paletteId: 'sunset', x: 3045, y: 1400, rotY: 0, floors: 1 },
+      { id: 'dec_lh7', name: 'Tạp Hóa Thung Lũng', icon: '🏬', variant: 'market_corner', paletteId: 'emerald', x: 660, y: 1960, rotY: Math.PI, floors: 2 },
+      { id: 'dec_lh8', name: 'Hồ Sen Thung Lũng', icon: '🪷', variant: 'lotus_pond', paletteId: 'emerald', x: 1080, y: 1960, rotY: 0, floors: 1 },
+      { id: 'dec_lh9', name: 'Khu Cầu Tuột Đồi', icon: '🛝', variant: 'playground', paletteId: 'amber', x: 1600, y: 1960, rotY: 0, floors: 1 },
+      { id: 'dec_lh10', name: 'Chung Cư Cao Nguyên', icon: '🏢', variant: 'apt_tall', paletteId: 'sky', x: 2120, y: 1960, rotY: Math.PI, floors: 4 },
+      { id: 'dec_lh11', name: 'Nhà Vườn Đông Nam', icon: '🏘️', variant: 'cottage', paletteId: 'rose', x: 2540, y: 1960, rotY: Math.PI, floors: 1 }
+    ],
+    carLanes: [
+      { axis: 'h', x: 650, y: 565, speed: 2.0, color: '#EAB308', dir: 1, kind: 'car', minBound: 380, maxBound: 2810 },
+      { axis: 'h', x: 1920, y: 615, speed: -2.2, color: '#10B981', dir: -1, kind: 'bus', minBound: 380, maxBound: 2810 },
+      { axis: 'h', x: 940, y: 1665, speed: 2.4, color: '#EF4444', dir: 1, kind: 'truck', minBound: 380, maxBound: 2810 },
+      { axis: 'h', x: 2240, y: 1715, speed: -2.8, color: '#38BDF8', dir: -1, kind: 'moto', minBound: 380, maxBound: 2810 },
+      { axis: 'v', x: 375, y: 820, speed: 2.0, color: '#F97316', dir: 1, kind: 'car', minBound: 560, maxBound: 1710 },
+      { axis: 'v', x: 425, y: 1380, speed: -1.7, color: '#22C55E', dir: -1, kind: 'bike', minBound: 560, maxBound: 1710 },
+      { axis: 'v', x: 2775, y: 760, speed: 2.1, color: '#6366F1', dir: 1, kind: 'car', minBound: 560, maxBound: 1710 },
+      { axis: 'v', x: 2825, y: 1420, speed: -2.5, color: '#EC4899', dir: -1, kind: 'moto', minBound: 560, maxBound: 1710 }
+    ],
+    pedestrianRoutes: [
+      { axis: 'h', x: 600, y: 505, min: 340, max: 2850, speed: 34, dir: 1 },
+      { axis: 'h', x: 2100, y: 672, min: 480, max: 2720, speed: 32, dir: -1 },
+      { axis: 'h', x: 750, y: 1605, min: 480, max: 2720, speed: 35, dir: 1 },
+      { axis: 'h', x: 2250, y: 1775, min: 340, max: 2850, speed: 31, dir: -1 },
+      { axis: 'v', x: 315, y: 760, min: 520, max: 1750, speed: 33, dir: 1 },
+      { axis: 'v', x: 485, y: 1320, min: 660, max: 1620, speed: 30, dir: -1 },
+      { axis: 'v', x: 2715, y: 920, min: 660, max: 1620, speed: 34, dir: 1 },
+      { axis: 'v', x: 2885, y: 1400, min: 520, max: 1750, speed: 32, dir: -1 }
+    ]
+  },
+
+  lake_park: {
+    id: 'lake_park',
+    roadSurface: 'waterfront',
+    hRoads: [
+      { id: 'h_lake_n', label: 'Đại lộ Hồ Bắc', swTop: 445, swBot: 650, roadTop: 490, roadH: 115, xStart: 415, xEnd: 2785 },
+      { id: 'h_lake_s', label: 'Đại lộ Hồ Nam', swTop: 1680, swBot: 1885, roadTop: 1725, roadH: 115, xStart: 415, xEnd: 2785 }
+    ],
+    vRoads: [
+      { id: 'v_lake_w', label: 'Đường Ven Hồ Tây', swLeft: 415, swRight: 620, roadLeft: 460, roadW: 115, yStart: 445, yEnd: 1885 },
+      { id: 'v_lake_e', label: 'Đường Ven Hồ Đông', swLeft: 2580, swRight: 2785, roadLeft: 2625, roadW: 115, yStart: 445, yEnd: 1885 }
+    ],
+    lake: {
+      cx: 1600,
+      cy: 1140,
+      lakeRx: 780,
+      lakeRy: 460,
+      islandRx: 400,
+      islandRy: 235
+    },
+    bridges: [
+      { id: 'br_lake_n', x1: 1530, y1: 665, x2: 1670, y2: 935, orientation: 'v', style: 'wood' },
+      { id: 'br_lake_s', x1: 1530, y1: 1345, x2: 1670, y2: 1615, orientation: 'v', style: 'wood' },
+      { id: 'br_lake_w', x1: 800, y1: 1070, x2: 1235, y2: 1210, orientation: 'h', style: 'wood' },
+      { id: 'br_lake_e', x1: 1965, y1: 1070, x2: 2400, y2: 1210, orientation: 'h', style: 'wood' }
+    ],
+    defaultLocations: {
+      fountain_plaza: { x: 1465, y: 1140, rotY: 0, shape: 'pavilion' },
+      magic_portal: { x: 1765, y: 1140, rotY: 0, shape: 'pavilion' },
+      house: { x: 580, y: 415, rotY: 0, shape: 'classic' },
+      supermarket: { x: 920, y: 410, rotY: 0, shape: 'classic' },
+      pet_shop: { x: 1660, y: 410, rotY: 0, shape: 'pavilion' },
+      cross_world: { x: 2000, y: 410, rotY: 0, shape: 'castle' },
+      church: { x: 2760, y: 410, rotY: 0, shape: 'classic' },
+      eng_park: { x: 200, y: 560, rotY: 0, shape: 'pavilion' },
+      english_center: { x: 200, y: 840, rotY: Math.PI / 2, shape: 'classic' },
+      fashion: { x: 200, y: 1160, rotY: Math.PI / 2, shape: 'modern' },
+      salon: { x: 200, y: 1480, rotY: Math.PI / 2, shape: 'classic' },
+      arcade: { x: 200, y: 1800, rotY: Math.PI / 2, shape: 'modern' },
+      lab: { x: 2990, y: 680, rotY: -Math.PI / 2, shape: 'modern' },
+      flea_market: { x: 2990, y: 1020, rotY: -Math.PI / 2, shape: 'pavilion' },
+      reading_corner: { x: 2990, y: 1360, rotY: -Math.PI / 2, shape: 'pavilion' },
+      zoo: { x: 700, y: 2060, rotY: Math.PI, shape: 'pavilion' },
+      soccer: { x: 1660, y: 2025, rotY: 0, shape: 'classic' }
+    },
+    defaultLandmarks: {
+      billboard_1: { x: 1300, y: 320, rotY: 0 },
+      billboard_2: { x: 2400, y: 320, rotY: 0 },
+      leaderboard: { x: 1180, y: 1995, rotY: Math.PI }
+    },
+    defaultDecor: [
+      { id: 'dec_lk1', name: 'Quán Cà Phê Bờ Tây', icon: '☕', variant: 'cafe', paletteId: 'sunset', x: 720, y: 840, rotY: Math.PI / 2, floors: 2 },
+      { id: 'dec_lk2', name: 'Chòi Ngắm Hồ Tây', icon: '⛩️', variant: 'gazebo', paletteId: 'amber', x: 720, y: 1440, rotY: Math.PI / 2, floors: 1 },
+      { id: 'dec_lk3', name: 'Nhà Kính Ven Hồ Đông', icon: '💐', variant: 'flower_shop', paletteId: 'emerald', x: 2480, y: 840, rotY: -Math.PI / 2, floors: 1 },
+      { id: 'dec_lk4', name: 'Tiệm Bánh Bến Thuyền', icon: '🥐', variant: 'bakery_shop', paletteId: 'rose', x: 2480, y: 1440, rotY: -Math.PI / 2, floors: 2 },
+      { id: 'dec_lk5', name: 'Tháp Đồng Hồ Bờ Đông', icon: '🕰️', variant: 'clock_tower', paletteId: 'stone', x: 2990, y: 1680, rotY: -Math.PI / 2, floors: 4 },
+      { id: 'dec_lk6', name: 'Chung Cư Hướng Hồ', icon: '🏢', variant: 'apt_tall', paletteId: 'sky', x: 2120, y: 2020, rotY: Math.PI, floors: 4 },
+      { id: 'dec_lk7', name: 'Khu Cầu Tuột Công Viên', icon: '🛝', variant: 'playground', paletteId: 'amber', x: 2440, y: 2020, rotY: Math.PI, floors: 1 },
+      { id: 'dec_lk8', name: 'Nhà Vườn Nam Hồ', icon: '🏘️', variant: 'cottage', paletteId: 'emerald', x: 2760, y: 2020, rotY: Math.PI, floors: 1 }
+    ],
+    carLanes: [
+      { axis: 'h', x: 820, y: 525, speed: 2.1, color: '#0EA5E9', dir: 1, kind: 'car', minBound: 500, maxBound: 2700 },
+      { axis: 'h', x: 2240, y: 572, speed: -2.4, color: '#F59E0B', dir: -1, kind: 'bus', minBound: 500, maxBound: 2700 },
+      { axis: 'h', x: 960, y: 1760, speed: 2.3, color: '#EC4899', dir: 1, kind: 'moto', minBound: 500, maxBound: 2700 },
+      { axis: 'h', x: 2120, y: 1808, speed: -1.8, color: '#10B981', dir: -1, kind: 'bike', minBound: 500, maxBound: 2700 },
+      { axis: 'v', x: 492, y: 780, speed: 2.0, color: '#EF4444', dir: 1, kind: 'car', minBound: 540, maxBound: 1780 },
+      { axis: 'v', x: 542, y: 1420, speed: -2.2, color: '#3B82F6', dir: -1, kind: 'truck', minBound: 540, maxBound: 1780 },
+      { axis: 'v', x: 2658, y: 840, speed: 2.5, color: '#8B5CF6', dir: 1, kind: 'moto', minBound: 540, maxBound: 1780 },
+      { axis: 'v', x: 2705, y: 1460, speed: -2.0, color: '#14B8A6', dir: -1, kind: 'car', minBound: 540, maxBound: 1780 }
+    ],
+    pedestrianRoutes: [
+      { axis: 'h', x: 750, y: 465, min: 450, max: 2740, speed: 33, dir: 1 },
+      { axis: 'h', x: 1860, y: 630, min: 600, max: 2590, speed: 30, dir: -1 },
+      { axis: 'h', x: 860, y: 1700, min: 600, max: 2590, speed: 34, dir: 1 },
+      { axis: 'h', x: 2240, y: 1865, min: 450, max: 2740, speed: 31, dir: -1 },
+      { axis: 'v', x: 435, y: 920, min: 480, max: 1840, speed: 32, dir: 1 },
+      { axis: 'v', x: 2765, y: 1200, min: 480, max: 1840, speed: 32, dir: -1 }
+    ]
+  },
+
+  riverside: {
+    id: 'riverside',
+    roadSurface: 'waterfront',
+    hRoads: [
+      { id: 'h_bank_n', label: 'Đại lộ Bờ Bắc', swTop: 585, swBot: 795, roadTop: 630, roadH: 120, xStart: 0, xEnd: STREET_WORLD.width },
+      { id: 'h_bank_s', label: 'Đại lộ Bờ Nam', swTop: 1415, swBot: 1625, roadTop: 1460, roadH: 120, xStart: 0, xEnd: STREET_WORLD.width }
+    ],
+    vRoads: [
+      { id: 'v_bridge_w', label: 'Đại Cầu Tây', swLeft: 815, swRight: 1030, roadLeft: 860, roadW: 125, yStart: MAP_FENCE_Y, yEnd: STREET_WORLD.height },
+      { id: 'v_bridge_e', label: 'Đại Cầu Đông', swLeft: 2135, swRight: 2350, roadLeft: 2180, roadW: 125, yStart: MAP_FENCE_Y, yEnd: STREET_WORLD.height }
+    ],
+    midRiver: {
+      baseY: 1100,
+      amp: 70,
+      freq: 0.0022,
+      waterHalfW: 105,
+      bankHalfW: 135
+    },
+    bridges: [
+      { id: 'br_riv_w', x1: 815, y1: 985, x2: 1030, y2: 1320, orientation: 'v', style: 'stone_arch' },
+      { id: 'br_riv_e', x1: 2135, y1: 880, x2: 2350, y2: 1200, orientation: 'v', style: 'stone_arch' }
+    ],
+    defaultLocations: {
+      eng_park: { x: 200, y: 440, rotY: 0, shape: 'pavilion' },
+      house: { x: 560, y: 495, rotY: 0, shape: 'classic' },
+      english_center: { x: 1240, y: 505, rotY: 0, shape: 'classic' },
+      lab: { x: 1560, y: 505, rotY: 0, shape: 'modern' },
+      reading_corner: { x: 1900, y: 455, rotY: 0, shape: 'pavilion' },
+      church: { x: 2740, y: 505, rotY: 0, shape: 'classic' },
+      fountain_plaza: { x: 340, y: 1900, rotY: 0, shape: 'pavilion' },
+      arcade: { x: 650, y: 1840, rotY: 0, shape: 'modern' },
+      fashion: { x: 650, y: 2090, rotY: 0, shape: 'classic' },
+      supermarket: { x: 1220, y: 1825, rotY: 0, shape: 'classic' },
+      flea_market: { x: 1560, y: 1825, rotY: 0, shape: 'pavilion' },
+      cross_world: { x: 1900, y: 1825, rotY: 0, shape: 'castle' },
+      soccer: { x: 1320, y: 2030, rotY: 0, shape: 'classic' },
+      magic_portal: { x: 1760, y: 2035, rotY: 0, shape: 'pavilion' },
+      pet_shop: { x: 2560, y: 1825, rotY: 0, shape: 'classic' },
+      salon: { x: 2920, y: 1825, rotY: 0, shape: 'modern' },
+      zoo: { x: 2740, y: 2045, rotY: 0, shape: 'pavilion' }
+    },
+    defaultLandmarks: {
+      billboard_1: { x: 1240, y: 305, rotY: 0 },
+      billboard_2: { x: 2620, y: 305, rotY: 0 },
+      leaderboard: { x: 560, y: 865, rotY: 0 }
+    },
+    defaultDecor: [
+      { id: 'dec_rv1', name: 'Quán Cà Phê Bờ Bắc', icon: '☕', variant: 'cafe', paletteId: 'sunset', x: 240, y: 880, rotY: 0, floors: 2 },
+      { id: 'dec_rv2', name: 'Chòi Ngắm Sông Tây', icon: '⛩️', variant: 'gazebo', paletteId: 'amber', x: 1520, y: 870, rotY: 0, floors: 1 },
+      { id: 'dec_rv3', name: 'Nhà Kính Bờ Bắc', icon: '💐', variant: 'flower_shop', paletteId: 'emerald', x: 2500, y: 495, rotY: 0, floors: 1 },
+      { id: 'dec_rv4', name: 'Chung Cư Ven Sông', icon: '🏢', variant: 'apt_tall', paletteId: 'sky', x: 3020, y: 495, rotY: 0, floors: 4 },
+      { id: 'dec_rv5', name: 'Tiệm Bánh Cầu Đông', icon: '🥐', variant: 'bakery_shop', paletteId: 'rose', x: 2540, y: 1300, rotY: Math.PI, floors: 2 },
+      { id: 'dec_rv6', name: 'Tháp Đồng Hồ Bờ Nam', icon: '🕰️', variant: 'clock_tower', paletteId: 'stone', x: 2920, y: 1300, rotY: Math.PI, floors: 4 },
+      { id: 'dec_rv7', name: 'Khu Vui Chơi Bờ Nam', icon: '🛝', variant: 'playground', paletteId: 'amber', x: 240, y: 1705, rotY: 0, floors: 1 },
+      { id: 'dec_rv8', name: 'Nhà Vườn Bến Thuyền', icon: '🏘️', variant: 'cottage', paletteId: 'emerald', x: 1960, y: 2045, rotY: Math.PI, floors: 1 }
+    ],
+    carLanes: [
+      { axis: 'h', x: 320, y: 665, speed: 2.2, color: '#0EA5E9', dir: 1, kind: 'car' },
+      { axis: 'h', x: 1620, y: 715, speed: -2.4, color: '#F59E0B', dir: -1, kind: 'bus' },
+      { axis: 'h', x: 2680, y: 668, speed: 3.0, color: '#EC4899', dir: 1, kind: 'moto' },
+      { axis: 'h', x: 480, y: 1495, speed: 2.1, color: '#10B981', dir: 1, kind: 'truck' },
+      { axis: 'h', x: 1840, y: 1545, speed: -2.3, color: '#6366F1', dir: -1, kind: 'car' },
+      { axis: 'h', x: 2740, y: 1540, speed: -1.7, color: '#F97316', dir: -1, kind: 'bike' },
+      { axis: 'v', x: 895, y: 450, speed: 2.0, color: '#EF4444', dir: 1, kind: 'car' },
+      { axis: 'v', x: 950, y: 1680, speed: -2.5, color: '#38BDF8', dir: -1, kind: 'moto' },
+      { axis: 'v', x: 2215, y: 520, speed: 2.1, color: '#16A085', dir: 1, kind: 'bus' },
+      { axis: 'v', x: 2270, y: 1580, speed: -2.0, color: '#9B59B6', dir: -1, kind: 'car' }
+    ],
+    pedestrianRoutes: [
+      { axis: 'h', x: 260, y: 605, min: 80, max: 3100, speed: 34, dir: 1 },
+      { axis: 'h', x: 1780, y: 775, min: 80, max: 3100, speed: 32, dir: -1 },
+      { axis: 'h', x: 520, y: 1435, min: 80, max: 3100, speed: 35, dir: 1 },
+      { axis: 'h', x: 2460, y: 1605, min: 80, max: 3100, speed: 33, dir: -1 },
+      { axis: 'v', x: 835, y: 680, min: 260, max: 2120, speed: 34, dir: 1 },
+      { axis: 'v', x: 1010, y: 1420, min: 260, max: 2120, speed: 31, dir: -1 },
+      { axis: 'v', x: 2155, y: 540, min: 260, max: 2120, speed: 33, dir: 1 },
+      { axis: 'v', x: 2330, y: 1740, min: 260, max: 2120, speed: 35, dir: -1 }
+    ]
+  },
+
+  winding_paths: {
+    id: 'winding_paths',
+    roadSurface: 'cobble',
+    roundabout: {
+      cx: 1600,
+      cy: 1140,
+      innerSwR: 205,
+      roadInnerR: 255,
+      roadOuterR: 375,
+      outerSwR: 425
+    },
+    hRoads: [
+      { id: 'h_spoke_w', label: 'Đường Vườn Hoa Tây', swTop: 1040, swBot: 1240, roadTop: 1085, roadH: 110, xStart: 0, xEnd: 1235 },
+      { id: 'h_spoke_e', label: 'Đường Vườn Hoa Đông', swTop: 1040, swBot: 1240, roadTop: 1085, roadH: 110, xStart: 1965, xEnd: STREET_WORLD.width }
+    ],
+    vRoads: [
+      { id: 'v_spoke_n', label: 'Trục Vườn Bắc', swLeft: 1500, swRight: 1700, roadLeft: 1545, roadW: 110, yStart: MAP_FENCE_Y, yEnd: 775 },
+      { id: 'v_spoke_s', label: 'Trục Vườn Nam', swLeft: 1500, swRight: 1700, roadLeft: 1545, roadW: 110, yStart: 1505, yEnd: STREET_WORLD.height }
+    ],
+    bridges: [],
+    defaultLocations: {
+      fountain_plaza: { x: 1600, y: 1140, rotY: 0, shape: 'pavilion' },
+      eng_park: { x: 240, y: 440, rotY: 0, shape: 'pavilion' },
+      house: { x: 620, y: 460, rotY: 0, shape: 'classic' },
+      english_center: { x: 1060, y: 560, rotY: 0, shape: 'classic' },
+      fashion: { x: 360, y: 820, rotY: 0, shape: 'classic' },
+      salon: { x: 760, y: 840, rotY: 0, shape: 'modern' },
+      supermarket: { x: 2080, y: 560, rotY: 0, shape: 'classic' },
+      pet_shop: { x: 2500, y: 480, rotY: 0, shape: 'pavilion' },
+      church: { x: 2880, y: 480, rotY: 0, shape: 'classic' },
+      cross_world: { x: 2380, y: 840, rotY: 0, shape: 'castle' },
+      flea_market: { x: 2780, y: 840, rotY: 0, shape: 'pavilion' },
+      reading_corner: { x: 340, y: 1480, rotY: Math.PI, shape: 'pavilion' },
+      arcade: { x: 820, y: 1480, rotY: Math.PI, shape: 'modern' },
+      soccer: { x: 560, y: 1860, rotY: 0, shape: 'classic' },
+      lab: { x: 2340, y: 1480, rotY: Math.PI, shape: 'modern' },
+      magic_portal: { x: 2120, y: 1800, rotY: 0, shape: 'pavilion' },
+      zoo: { x: 2680, y: 1820, rotY: 0, shape: 'pavilion' }
+    },
+    defaultLandmarks: {
+      billboard_1: { x: 1080, y: 310, rotY: 0 },
+      billboard_2: { x: 2080, y: 310, rotY: 0 },
+      leaderboard: { x: 1180, y: 1820, rotY: Math.PI }
+    },
+    defaultDecor: [
+      { id: 'dec_wp1', name: 'Nhà Vườn Tây Bắc', icon: '🏘️', variant: 'cottage', paletteId: 'rose', x: 640, y: 660, rotY: 0.4, floors: 1 },
+      { id: 'dec_wp2', name: 'Quán Cà Phê Hoa Đào', icon: '☕', variant: 'cafe', paletteId: 'sunset', x: 1160, y: 820, rotY: 0.5, floors: 2 },
+      { id: 'dec_wp3', name: 'Tháp Đồng Hồ Đông Bắc', icon: '🕰️', variant: 'clock_tower', paletteId: 'stone', x: 1980, y: 820, rotY: -0.5, floors: 4 },
+      { id: 'dec_wp4', name: 'Nhà Kính Tiệm Hoa', icon: '💐', variant: 'flower_shop', paletteId: 'emerald', x: 2560, y: 650, rotY: 0, floors: 1 },
+      { id: 'dec_wp5', name: 'Chòi Trà Cổ Tích', icon: '⛩️', variant: 'gazebo', paletteId: 'amber', x: 1160, y: 1480, rotY: 2.5, floors: 1 },
+      { id: 'dec_wp6', name: 'Hồ Sen Vườn Tây Nam', icon: '🪷', variant: 'lotus_pond', paletteId: 'emerald', x: 260, y: 1860, rotY: 0, floors: 1 },
+      { id: 'dec_wp7', name: 'Tiệm Bánh Hoa Nắng', icon: '🥐', variant: 'bakery_shop', paletteId: 'amber', x: 1980, y: 1480, rotY: -2.5, floors: 2 },
+      { id: 'dec_wp8', name: 'Khu Cầu Tuột Vườn Đông', icon: '🛝', variant: 'playground', paletteId: 'rose', x: 2940, y: 1480, rotY: Math.PI, floors: 1 },
+      { id: 'dec_wp9', name: 'Chung Cư Làng Hoa', icon: '🏢', variant: 'apt_tall', paletteId: 'indigo', x: 2940, y: 1920, rotY: Math.PI, floors: 4 }
+    ],
+    carLanes: [
+      { axis: 'orbit', x: 1600, y: 825, speed: 0, color: '#F59E0B', dir: 1, kind: 'car', cx: 1600, cy: 1140, radius: 315, angle: 0, angularSpeed: 0.52 },
+      { axis: 'orbit', x: 1915, y: 1140, speed: 0, color: '#EC4899', dir: 1, kind: 'moto', cx: 1600, cy: 1140, radius: 332, angle: 2.1, angularSpeed: 0.65 },
+      { axis: 'orbit', x: 1285, y: 1140, speed: 0, color: '#10B981', dir: 1, kind: 'bike', cx: 1600, cy: 1140, radius: 292, angle: 4.2, angularSpeed: 0.44 },
+      { axis: 'h', x: 320, y: 1118, speed: 2.0, color: '#EF4444', dir: 1, kind: 'car', minBound: 40, maxBound: 1180 },
+      { axis: 'h', x: 880, y: 1165, speed: -2.1, color: '#38BDF8', dir: -1, kind: 'bus', minBound: 40, maxBound: 1180 },
+      { axis: 'h', x: 2240, y: 1118, speed: 2.3, color: '#8B5CF6', dir: 1, kind: 'moto', minBound: 2020, maxBound: 3160 },
+      { axis: 'h', x: 2820, y: 1165, speed: -1.9, color: '#14B8A6', dir: -1, kind: 'car', minBound: 2020, maxBound: 3160 },
+      { axis: 'v', x: 1575, y: 380, speed: 1.9, color: '#F97316', dir: 1, kind: 'car', minBound: 250, maxBound: 730 },
+      { axis: 'v', x: 1625, y: 1780, speed: -2.0, color: '#2563EB', dir: -1, kind: 'bus', minBound: 1545, maxBound: 2150 }
+    ],
+    pedestrianRoutes: [
+      { axis: 'h', x: 420, y: 1060, min: 80, max: 1160, speed: 32, dir: 1 },
+      { axis: 'h', x: 2380, y: 1220, min: 2030, max: 3120, speed: 31, dir: -1 },
+      { axis: 'v', x: 1522, y: 420, min: 260, max: 740, speed: 30, dir: 1 },
+      { axis: 'v', x: 1678, y: 1740, min: 1540, max: 2120, speed: 32, dir: -1 }
+    ]
+  }
+};
+
+export function getTerrainLayoutConfig(rawTheme?: unknown): TerrainLayoutConfig {
+  const theme = normalizeMapTerrainTheme(rawTheme);
+  return TERRAIN_LAYOUT_CONFIGS[theme] || TERRAIN_LAYOUT_CONFIGS.classic;
+}
+
+export function getRiverCenterYAtX(x: number): number {
+  return 1100 + Math.sin(x * 0.0022) * 70;
+}
+
+export function isPointInBlockedWater(x: number, y: number, rawTheme?: unknown): boolean {
+  const theme = normalizeMapTerrainTheme(rawTheme);
+  const cfg = TERRAIN_LAYOUT_CONFIGS[theme];
+  if (!cfg) return false;
+
+  // Check if standing safely on any bridge
+  const onBridge = cfg.bridges.some(
+    (br) => x >= br.x1 - 4 && x <= br.x2 + 4 && y >= br.y1 - 4 && y <= br.y2 + 4
+  );
+  if (onBridge) return false;
+
+  if (cfg.lake) {
+    const { cx, cy, lakeRx, lakeRy, islandRx, islandRy } = cfg.lake;
+    const outerNorm = ((x - cx) / Math.max(1, lakeRx - 18)) ** 2 + ((y - cy) / Math.max(1, lakeRy - 18)) ** 2;
+    const innerNorm = ((x - cx) / Math.max(1, islandRx + 14)) ** 2 + ((y - cy) / Math.max(1, islandRy + 14)) ** 2;
+    if (outerNorm <= 1 && innerNorm >= 1) return true;
+  }
+
+  if (cfg.midRiver) {
+    const cy = getRiverCenterYAtX(x);
+    if (Math.abs(y - cy) <= cfg.midRiver.waterHalfW - 8) return true;
+  }
+
+  return false;
+}
+
+export function getThemePresetBuildingLayouts(
+  rawTheme?: unknown,
+  preserveExisting?: Record<string, BuildingLayoutOverride> | null
+): Record<string, BuildingLayoutOverride> {
+  const cfg = getTerrainLayoutConfig(rawTheme);
+  const next: Record<string, BuildingLayoutOverride> = {};
+  Object.entries(cfg.defaultLocations).forEach(([id, pos]) => {
+    const prev = preserveExisting?.[id];
+    next[id] = {
+      x: pos.x,
+      y: pos.y,
+      rotY: pos.rotY || 0,
+      shape: prev?.shape || pos.shape || 'classic',
+      hidden: id === 'magic_portal' ? false : Boolean(prev?.hidden)
+    };
+  });
+  (Object.entries(cfg.defaultLandmarks) as Array<[string, { x: number; y: number; rotY?: number }]>).forEach(
+    ([id, pos]) => {
+      next[id] = {
+        x: pos.x,
+        y: pos.y,
+        rotY: pos.rotY || 0
+      };
+    }
+  );
+  return next;
+}
+
+export function getThemePresetDecorativeBuildings(rawTheme?: unknown): DecorativeBuildingItem[] {
+  const cfg = getTerrainLayoutConfig(rawTheme);
+  return cfg.defaultDecor.map((d) => ({ ...d }));
+}
 
 const VALID_DECOR_VARIANTS = new Set<DecorativeBuildingVariant>([
   'apt_tall', 'cafe', 'studio_glass', 'bakery_shop', 'market_corner',
@@ -920,24 +1473,34 @@ export function normalizeDecorativeBuildings(raw?: unknown): DecorativeBuildingI
 }
 
 export function resolveNeighborhoodLocations(
-  state?: Pick<B2KSState, 'house' | 'buildingLayouts' | 'familyName'> | null,
+  state?: Pick<B2KSState, 'house' | 'buildingLayouts' | 'familyName' | 'mapTheme'> | null,
   includeHidden = false
 ): NavDestination[] {
   const brand = (state?.familyName || 'B2KS').trim() || 'B2KS';
+  const theme = normalizeMapTerrainTheme(state?.mapTheme);
+  const themeCfg = getTerrainLayoutConfig(theme);
   const activePlot = PLOTS[state?.house?.plotIndex ?? 1] || PLOTS[1];
   const overrides = state?.buildingLayouts || {};
 
   const mapped = NEIGHBORHOOD_LOCATIONS.map((loc) => {
     const ov = overrides[loc.id];
-    const baseX = loc.id === 'house' ? activePlot.x : loc.x;
-    const baseY = loc.id === 'house' ? activePlot.y + 85 : loc.y;
-    const rawRot = ov && typeof ov.rotY === 'number' && Number.isFinite(ov.rotY) ? ov.rotY : 0;
+    const themeDef = themeCfg.defaultLocations[loc.id];
+    const baseX =
+      loc.id === 'house' && theme === 'classic'
+        ? activePlot.x
+        : themeDef?.x ?? loc.x;
+    const baseY =
+      loc.id === 'house' && theme === 'classic'
+        ? activePlot.y + 85
+        : themeDef?.y ?? loc.y;
+    const baseRot = themeDef?.rotY ?? 0;
+    const rawRot = ov && typeof ov.rotY === 'number' && Number.isFinite(ov.rotY) ? ov.rotY : baseRot;
     return {
       ...loc,
       name: formatFamilyBrand(loc.name, brand),
       x: ov && typeof ov.x === 'number' ? Math.max(120, Math.min(STREET_WORLD.width - 120, Math.round(ov.x))) : baseX,
       y: ov && typeof ov.y === 'number' ? Math.max(300, Math.min(STREET_WORLD.height - 90, Math.round(ov.y))) : baseY,
-      shape: ov?.shape || 'classic',
+      shape: ov?.shape || themeDef?.shape || 'classic',
       hidden: loc.id === 'magic_portal' ? false : Boolean(ov?.hidden),
       rotY: rawRot
     };
@@ -946,37 +1509,20 @@ export function resolveNeighborhoodLocations(
   return includeHidden ? mapped : mapped.filter((loc) => !loc.hidden);
 }
 
-/**
- * Exact 1:1 world-pixel geometry matching scene3d.js (WORLD_SCALE = 0.05 => 1 unit 3D = 20px).
- */
-export const MAP_FENCE_Y = 225;
-
-export const MAP_H_ROADS = [
-  { id: 'h_north', label: 'Đại lộ Bắc', swTop: 415, swBot: 645, roadTop: 465, roadH: 130 },
-  { id: 'h_mid', label: 'Đại lộ Giữa', swTop: 975, swBot: 1205, roadTop: 1025, roadH: 130 },
-  { id: 'h_south', label: 'Đại lộ Nam', swTop: 1590, swBot: 1820, roadTop: 1640, roadH: 130 }
-] as const;
-
-export const MAP_V_ROADS = [
-  { id: 'v_center', label: 'Trục Trung Tâm', swLeft: 1130, swRight: 1360, roadLeft: 1180, roadW: 130 },
-  { id: 'v_east', label: 'Trục Đông', swLeft: 2490, swRight: 2720, roadLeft: 2540, roadW: 130 }
-] as const;
-
-export const MAP_STATIC_LANDMARKS = [
-  { id: 'leaderboard', name: 'Bảng Vàng Thi Đua', icon: '🏆', x: 670, y: 695, widthPx: 148, depthPx: 68 },
-  { id: 'billboard_1', name: 'Bảng LED Trái', icon: '📺', x: 340, y: 270, widthPx: 290, depthPx: 64 },
-  { id: 'billboard_2', name: 'Bảng LED Phải', icon: '📺', x: 2165, y: 270, widthPx: 290, depthPx: 64 }
-] as const;
-
 export function resolveEditableLandmarks(
-  state?: Pick<B2KSState, 'buildingLayouts'> | null
+  state?: Pick<B2KSState, 'buildingLayouts' | 'mapTheme'> | null
 ): EditableLandmarkItem[] {
   const overrides = state?.buildingLayouts || {};
+  const themeCfg = getTerrainLayoutConfig(state?.mapTheme);
   return MAP_STATIC_LANDMARKS.map((lm) => {
     const ov = overrides[lm.id];
-    const rawX = ov && typeof ov.x === 'number' && Number.isFinite(ov.x) ? Math.round(ov.x) : lm.x;
-    const rawY = ov && typeof ov.y === 'number' && Number.isFinite(ov.y) ? Math.round(ov.y) : lm.y;
-    const rawRot = ov && typeof ov.rotY === 'number' && Number.isFinite(ov.rotY) ? ov.rotY : 0;
+    const themeDef = themeCfg.defaultLandmarks[lm.id];
+    const baseX = themeDef?.x ?? lm.x;
+    const baseY = themeDef?.y ?? lm.y;
+    const baseRot = themeDef?.rotY ?? 0;
+    const rawX = ov && typeof ov.x === 'number' && Number.isFinite(ov.x) ? Math.round(ov.x) : baseX;
+    const rawY = ov && typeof ov.y === 'number' && Number.isFinite(ov.y) ? Math.round(ov.y) : baseY;
+    const rawRot = ov && typeof ov.rotY === 'number' && Number.isFinite(ov.rotY) ? ov.rotY : baseRot;
     return {
       id: lm.id,
       name: lm.name,
@@ -1120,7 +1666,11 @@ export function doWorldShapesOverlap(a: WorldBoxShape, b: WorldBoxShape, padPx =
   return true;
 }
 
-export function doesWorldShapeHitRoadOrFence(shape: WorldBoxShape): { hitRoad: boolean; hitFence: boolean } {
+export function doesWorldShapeHitRoadOrFence(
+  shape: WorldBoxShape,
+  rawTheme?: unknown
+): { hitRoad: boolean; hitFence: boolean; hitWater: boolean } {
+  const cfg = getTerrainLayoutConfig(rawTheme);
   const hw = shape.isRound
     ? shape.widthPx / 2
     : (Math.abs(Math.cos(shape.rotY)) * shape.widthPx + Math.abs(Math.sin(shape.rotY)) * shape.depthPx) / 2;
@@ -1133,25 +1683,73 @@ export function doesWorldShapeHitRoadOrFence(shape: WorldBoxShape): { hitRoad: b
     shape.cx - hw < 15 ||
     shape.cx + hw > STREET_WORLD.width - 15;
 
-  const hitHRoad = MAP_H_ROADS.some((r) =>
-    doWorldShapesOverlap(shape, {
-      cx: STREET_WORLD.width / 2,
+  const hitHRoad = cfg.hRoads.some((r) => {
+    const x1 = r.xStart ?? 0;
+    const x2 = r.xEnd ?? STREET_WORLD.width;
+    return doWorldShapesOverlap(shape, {
+      cx: (x1 + x2) / 2,
       cy: (r.swTop + r.swBot) / 2,
-      widthPx: STREET_WORLD.width,
+      widthPx: x2 - x1,
       depthPx: r.swBot - r.swTop,
       rotY: 0
-    })
-  );
-  const hitVRoad = MAP_V_ROADS.some((vr) =>
-    doWorldShapesOverlap(shape, {
+    });
+  });
+
+  const hitVRoad = cfg.vRoads.some((vr) => {
+    const y1 = vr.yStart ?? MAP_FENCE_Y;
+    const y2 = vr.yEnd ?? STREET_WORLD.height;
+    return doWorldShapesOverlap(shape, {
       cx: (vr.swLeft + vr.swRight) / 2,
-      cy: (MAP_FENCE_Y + STREET_WORLD.height) / 2,
+      cy: (y1 + y2) / 2,
       widthPx: vr.swRight - vr.swLeft,
-      depthPx: STREET_WORLD.height - MAP_FENCE_Y,
+      depthPx: y2 - y1,
       rotY: 0
-    })
-  );
-  return { hitRoad: hitHRoad || hitVRoad, hitFence };
+    });
+  });
+
+  let hitRoundabout = false;
+  if (cfg.roundabout) {
+    const { cx, cy, innerSwR, outerSwR } = cfg.roundabout;
+    const shapeR = Math.hypot(hw, hd) * 0.85;
+    const dist = Math.hypot(shape.cx - cx, shape.cy - cy);
+    if (dist + shapeR > innerSwR && dist - shapeR < outerSwR) {
+      hitRoundabout = true;
+    }
+  }
+
+  let hitWater = false;
+  if (cfg.lake) {
+    const { cx, cy, lakeRx, lakeRy, islandRx, islandRy } = cfg.lake;
+    // Sample center + 4 edge midpoints
+    const pts = [
+      [shape.cx, shape.cy],
+      [shape.cx - hw * 0.8, shape.cy - hd * 0.8],
+      [shape.cx + hw * 0.8, shape.cy - hd * 0.8],
+      [shape.cx - hw * 0.8, shape.cy + hd * 0.8],
+      [shape.cx + hw * 0.8, shape.cy + hd * 0.8]
+    ];
+    for (const [px, py] of pts) {
+      const outerN = ((px - cx) / lakeRx) ** 2 + ((py - cy) / lakeRy) ** 2;
+      const innerN = ((px - cx) / islandRx) ** 2 + ((py - cy) / islandRy) ** 2;
+      if (outerN < 1 && innerN > 1) {
+        hitWater = true;
+        break;
+      }
+    }
+  }
+
+  if (cfg.midRiver && !hitWater) {
+    const samplesX = [shape.cx - hw * 0.8, shape.cx, shape.cx + hw * 0.8];
+    for (const sx of samplesX) {
+      const ry = getRiverCenterYAtX(sx);
+      if (Math.abs(shape.cy - ry) < cfg.midRiver.bankHalfW + hd) {
+        hitWater = true;
+        break;
+      }
+    }
+  }
+
+  return { hitRoad: hitHRoad || hitVRoad || hitRoundabout, hitFence, hitWater };
 }
 
 export function getFamilyFirebaseRoot(familyName?: string | null): string {

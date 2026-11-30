@@ -86,6 +86,8 @@ import {
   formatFamilyBrand,
   getFamilyFirebaseRoot,
   getLocationEntrancePos,
+  getTerrainLayoutConfig,
+  isPointInBlockedWater,
   normalizeBillboardSettings,
   normalizeDecorativeBuildings,
   normalizeFamilySlug,
@@ -768,12 +770,13 @@ export function initB2KSGameEngine() {
     return isVisitingWorld() && visitingWorld ? visitingWorld.visitFbRoot : getFirebaseBasePath();
   }
 
-  function getActiveWorldLocationsState(): Pick<B2KSState, 'house' | 'buildingLayouts' | 'familyName'> {
+  function getActiveWorldLocationsState(): Pick<B2KSState, 'house' | 'buildingLayouts' | 'familyName' | 'mapTheme'> {
     if (isVisitingWorld() && visitingWorld) {
       return {
         familyName: visitingWorld.visitFamilyName,
         house: visitingWorld.hostHouse,
-        buildingLayouts: visitingWorld.hostBuildingLayouts
+        buildingLayouts: visitingWorld.hostBuildingLayouts,
+        mapTheme: visitingWorld.hostMapTheme || 'classic'
       };
     }
     return state;
@@ -1199,7 +1202,8 @@ export function initB2KSGameEngine() {
       const hostPortalLoc = resolveNeighborhoodLocations({
         house: nextVisitingWorld.hostHouse,
         buildingLayouts: nextVisitingWorld.hostBuildingLayouts,
-        familyName: nextVisitingWorld.visitFamilyName
+        familyName: nextVisitingWorld.visitFamilyName,
+        mapTheme: nextVisitingWorld.hostMapTheme
       }).find((l) => l.id === 'magic_portal');
       controller3d?.clearTapTarget();
       me.scene = 'neighborhood';
@@ -10554,9 +10558,14 @@ export function initB2KSGameEngine() {
 
     let contextPlaceholder: string | null = null;
     if (!visiting && me.scene === 'neighborhood') {
-      if (Math.hypot(me.x - 175, me.y - 425) < 95) {
+      const locsNow = resolveNeighborhoodLocations(state);
+      const pEngPark = locsNow.find((l) => l.id === 'eng_park');
+      const pReadCorner = locsNow.find((l) => l.id === 'reading_corner');
+      const epPt = pEngPark ? getLocationEntrancePos(pEngPark) : { x: 175, y: 355 };
+      const rcPt = pReadCorner ? getLocationEntrancePos(pReadCorner) : { x: 1540, y: 1400 };
+      if (Math.hypot(me.x - epPt.x, me.y - epPt.y) < 95) {
         contextPlaceholder = `💬 Luyện Tiếng Anh tại Công viên (${chatRewardText})...`;
-      } else if (Math.hypot(me.x - 1540, me.y - 1400) < 95) {
+      } else if (Math.hypot(me.x - rcPt.x, me.y - rcPt.y) < 95) {
         contextPlaceholder = `📖 Đọc câu Tiếng Anh (${chatRewardText})...`;
       }
     }
@@ -11984,6 +11993,62 @@ export function initB2KSGameEngine() {
     return Math.PI / 2;
   };
 
+  let syncedEntityMapTheme: MapTerrainTheme | '' = '';
+  function ensureSyncedThemeEntities(rawTheme?: unknown) {
+    const targetTheme = normalizeMapTerrainTheme(rawTheme);
+    if (syncedEntityMapTheme === targetTheme) return;
+    syncedEntityMapTheme = targetTheme;
+    const cfg = getTerrainLayoutConfig(targetTheme);
+
+    streetCars.length = 0;
+    cfg.carLanes.forEach((lane) => {
+      streetCars.push({ ...lane });
+    });
+
+    if (targetTheme === 'winding_paths') {
+      foreignNpcPatrols.npc_alex = [
+        { x: 160, y: 1060 },
+        { x: 1080, y: 1060 },
+        { x: 1080, y: 1218 },
+        { x: 160, y: 1218 }
+      ];
+      foreignNpcPatrols.npc_emma = [
+        { x: 2050, y: 1060 },
+        { x: 3020, y: 1060 },
+        { x: 3020, y: 1218 },
+        { x: 2050, y: 1218 }
+      ];
+    } else if (cfg.hRoads.length >= 1) {
+      const r0 = cfg.hRoads[0];
+      const rx1 = (r0.xStart ?? 0) + 160;
+      const rx2 = (r0.xEnd ?? STREET_WORLD.width) - 160;
+      const midX = Math.round((rx1 + rx2) / 2);
+      const yTop = r0.swTop + 22;
+      const yBot = r0.swBot - 22;
+      foreignNpcPatrols.npc_alex = [
+        { x: rx1, y: yTop },
+        { x: Math.max(rx1 + 240, midX - 120), y: yTop },
+        { x: Math.max(rx1 + 240, midX - 120), y: yBot },
+        { x: rx1, y: yBot }
+      ];
+      foreignNpcPatrols.npc_emma = [
+        { x: Math.min(rx2 - 240, midX + 120), y: yTop },
+        { x: rx2, y: yTop },
+        { x: rx2, y: yBot },
+        { x: Math.min(rx2 - 240, midX + 120), y: yBot }
+      ];
+    }
+
+    foreignNpcStates.forEach((npc) => {
+      const pts = foreignNpcPatrols[npc.id];
+      if (pts && pts.length > 0) {
+        npc.x = pts[0].x;
+        npc.y = pts[0].y;
+        npc.waypointIdx = 1;
+      }
+    });
+  }
+
   const foreignNpcPatrols: Record<string, { x: number; y: number }[]> = {
     npc_alex: [
       { x: 420, y: 440 },
@@ -12096,8 +12161,17 @@ export function initB2KSGameEngine() {
       playerWorldAngle = Math.atan2(ndy, ndx);
 
       if (me.scene === 'neighborhood') {
-        me.x = Math.max(40, Math.min(STREET_WORLD.width - 40, nextX));
-        me.y = Math.max(265, Math.min(STREET_WORLD.height - 40, nextY));
+        const clampedX = Math.max(40, Math.min(STREET_WORLD.width - 40, nextX));
+        const clampedY = Math.max(265, Math.min(STREET_WORLD.height - 40, nextY));
+        const curActiveTheme = isVisitingWorld() && visitingWorld ? visitingWorld.hostMapTheme : state.mapTheme;
+        if (!isPointInBlockedWater(clampedX, clampedY, curActiveTheme)) {
+          me.x = clampedX;
+          me.y = clampedY;
+        } else if (!isPointInBlockedWater(clampedX, me.y, curActiveTheme)) {
+          me.x = clampedX;
+        } else if (!isPointInBlockedWater(me.x, clampedY, curActiveTheme)) {
+          me.y = clampedY;
+        }
       } else if (me.scene === 'private_room') {
         me.x = Math.max(12, Math.min(PRIVATE_ROOM_WORLD.width - 12, nextX));
         me.y = Math.max(16, Math.min(PRIVATE_ROOM_WORLD.height - 14, nextY));
@@ -12429,6 +12503,7 @@ export function initB2KSGameEngine() {
     }
 
     const activeWorldState = getActiveWorldStateView();
+    ensureSyncedThemeEntities(activeWorldState.mapTheme);
     const resolvedLocs = resolveNeighborhoodLocations(getActiveWorldLocationsState());
     const remoteActors = me.scene === 'neighborhood' ? computeRemoteNeighborhoodActors() : [];
 
@@ -12547,14 +12622,29 @@ export function initB2KSGameEngine() {
           }
           if (nearestLoc) {
             mmZoneLabel.textContent = `${nearestLoc.icon} ${nearestLoc.name}`;
-          } else if (Math.abs(me.x - 1245) <= 115) {
-            mmZoneLabel.textContent = '🛣️ Trục Trung tâm';
-          } else if (me.y >= 415 && me.y <= 645) {
-            mmZoneLabel.textContent = '🛣️ Đại lộ Bắc';
-          } else if (me.y >= 975 && me.y <= 1205) {
-            mmZoneLabel.textContent = '🛣️ Đại lộ Nam';
           } else {
-            mmZoneLabel.textContent = '🌳 Công viên Khu phố';
+            const zoneCfg = getTerrainLayoutConfig(activeWorldState.mapTheme);
+            const onBridge = zoneCfg.bridges.find((br) => me.x >= br.x1 && me.x <= br.x2 && me.y >= br.y1 && me.y <= br.y2);
+            const inRoundabout =
+              zoneCfg.roundabout &&
+              Math.hypot(me.x - zoneCfg.roundabout.cx, me.y - zoneCfg.roundabout.cy) <= zoneCfg.roundabout.outerSwR;
+            const onHRoad = zoneCfg.hRoads.find(
+              (r) => me.x >= (r.xStart ?? 0) && me.x <= (r.xEnd ?? STREET_WORLD.width) && me.y >= r.swTop && me.y <= r.swBot
+            );
+            const onVRoad = zoneCfg.vRoads.find(
+              (vr) => me.y >= (vr.yStart ?? 225) && me.y <= (vr.yEnd ?? STREET_WORLD.height) && me.x >= vr.swLeft && me.x <= vr.swRight
+            );
+            if (onBridge) {
+              mmZoneLabel.textContent = onBridge.style === 'wood' ? '🌉 Cầu Gỗ Bến Hồ' : '🌉 Cầu Đá Bờ Sông';
+            } else if (inRoundabout) {
+              mmZoneLabel.textContent = '🎡 Vòng Xuyến Hoa';
+            } else if (onHRoad) {
+              mmZoneLabel.textContent = `🛣️ ${onHRoad.label}`;
+            } else if (onVRoad) {
+              mmZoneLabel.textContent = `🛣️ ${onVRoad.label}`;
+            } else {
+              mmZoneLabel.textContent = '🌳 Công viên Khu phố';
+            }
           }
         }
         if (mmBanner && mmLabel) {
