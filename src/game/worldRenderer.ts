@@ -1,6 +1,9 @@
-import { B2KSState, BuildingShape, Member, NavDestination, SoccerOnlineRoom, WeatherInfo } from '../types/b2ks';
+import { B2KSState, BuildingShape, Member, NavDestination, RemoteNeighborhoodActor, SoccerOnlineRoom, WeatherInfo } from '../types/b2ks';
 import {
   formatFamilyBrand,
+  getBuildingFootprint,
+  getLocationEntrancePos,
+  getLocationVisualCenter,
   HOUSE_WORLD,
   PLOTS,
   PRIVATE_ROOM_WORLD,
@@ -2881,6 +2884,8 @@ export interface MinimapRenderOptions {
   zoomScale?: number;
   streetCars?: StreetCar[];
   foreignNpcs?: Array<{ id: string; name: string; gender: 'male' | 'female'; x: number; y: number }>;
+  visitingSlug?: string | null;
+  remoteActors?: RemoteNeighborhoodActor[];
   outPinHits?: MinimapPinHit[];
 }
 
@@ -3005,18 +3010,22 @@ export function drawNeighborhoodMinimap(
   if (soccerLoc) {
     const sPitchX = soccerLoc.x;
     const sPitchY = soccerLoc.y;
+    ctx.save();
+    ctx.translate(sPitchX, sPitchY);
+    ctx.rotate(-(soccerLoc.rotY || 0));
     ctx.fillStyle = '#15803D';
-    ctx.fillRect(sPitchX - 170, sPitchY - 105, 340, 210);
+    ctx.fillRect(-170, -105, 340, 210);
     ctx.strokeStyle = 'rgba(255,255,255,0.82)';
     ctx.lineWidth = 6;
-    ctx.strokeRect(sPitchX - 156, sPitchY - 92, 312, 184);
+    ctx.strokeRect(-156, -92, 312, 184);
     ctx.beginPath();
-    ctx.moveTo(sPitchX, sPitchY - 92);
-    ctx.lineTo(sPitchX, sPitchY + 92);
+    ctx.moveTo(0, -92);
+    ctx.lineTo(0, 92);
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(sPitchX, sPitchY, 34, 0, Math.PI * 2);
+    ctx.arc(0, 0, 34, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.restore();
   }
 
   // Central Fountain Plaza (only if visible)
@@ -3026,22 +3035,34 @@ export function drawNeighborhoodMinimap(
     const plazaY = plazaLoc.y;
     ctx.fillStyle = '#E2E8F0';
     ctx.beginPath();
-    ctx.arc(plazaX, plazaY, 85, 0, Math.PI * 2);
+    ctx.arc(plazaX, plazaY, 149, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#38BDF8';
     ctx.beginPath();
-    ctx.arc(plazaX, plazaY, 44, 0, Math.PI * 2);
+    ctx.arc(plazaX, plazaY, 72, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Decorative building footprints on minimap
+  // Decorative building footprints on minimap (true 1:1 scale & rotY)
   if (Array.isArray(state.decorativeBuildings)) {
     state.decorativeBuildings.forEach((db) => {
+      const fp = getBuildingFootprint(db.variant || 'apt_tall', 'decor');
+      ctx.save();
+      ctx.translate(db.x, db.y);
+      ctx.rotate(-(db.rotY || 0));
       ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
       ctx.strokeStyle = 'rgba(51, 65, 85, 0.65)';
       ctx.lineWidth = 5;
-      ctx.fillRect(db.x - 46, db.y - 34, 92, 68);
-      ctx.strokeRect(db.x - 46, db.y - 34, 92, 68);
+      if (fp.isRound) {
+        ctx.beginPath();
+        ctx.ellipse(0, fp.localCenterY, fp.widthPx / 2, fp.depthPx / 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillRect(-fp.widthPx / 2, -fp.depthPx / 2 + fp.localCenterY, fp.widthPx, fp.depthPx);
+        ctx.strokeRect(-fp.widthPx / 2, -fp.depthPx / 2 + fp.localCenterY, fp.widthPx, fp.depthPx);
+      }
+      ctx.restore();
     });
   }
 
@@ -3051,19 +3072,37 @@ export function drawNeighborhoodMinimap(
   ctx.fillStyle = '#FACC15';
   ctx.fillRect(670 - 32, 695 - 10, 64, 20);
 
-  // Building footprints in world space (so building orientation aligns 1:1 with 3D buildings)
+  // Building footprints in world space (exact 1:1 scale & rotY aligned with 3D buildings)
   locations.forEach((loc) => {
     if (loc.id === 'soccer' || loc.id === 'fountain_plaza') return;
     const isTarget = loc.id === navTarget?.id;
-    const bw = loc.id === 'house' ? 148 : 118;
-    const bh = loc.id === 'house' ? 104 : 84;
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
-    ctx.fillRect(loc.x - bw / 2 + 8, loc.y - bh / 2 + 10, bw, bh);
-    ctx.fillStyle = loc.color;
-    ctx.strokeStyle = isTarget ? '#FACC15' : '#0F172A';
-    ctx.lineWidth = isTarget ? 12 : 7;
-    ctx.fillRect(loc.x - bw / 2, loc.y - bh / 2, bw, bh);
-    ctx.strokeRect(loc.x - bw / 2, loc.y - bh / 2, bw, bh);
+    const fp = getBuildingFootprint(loc.id, 'functional');
+    const vc = getLocationVisualCenter(loc);
+    ctx.save();
+    ctx.translate(vc.x, vc.y);
+    ctx.rotate(-(loc.rotY || 0));
+    if (fp.isRound) {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+      ctx.beginPath();
+      ctx.arc(8, 10 + fp.localCenterY, fp.widthPx / 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = loc.color;
+      ctx.strokeStyle = isTarget ? '#FACC15' : '#0F172A';
+      ctx.lineWidth = isTarget ? 12 : 7;
+      ctx.beginPath();
+      ctx.arc(0, fp.localCenterY, fp.widthPx / 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+      ctx.fillRect(-fp.widthPx / 2 + 8, -fp.depthPx / 2 + fp.localCenterY + 10, fp.widthPx, fp.depthPx);
+      ctx.fillStyle = loc.color;
+      ctx.strokeStyle = isTarget ? '#FACC15' : '#0F172A';
+      ctx.lineWidth = isTarget ? 12 : 7;
+      ctx.fillRect(-fp.widthPx / 2, -fp.depthPx / 2 + fp.localCenterY, fp.widthPx, fp.depthPx);
+      ctx.strokeRect(-fp.widthPx / 2, -fp.depthPx / 2 + fp.localCenterY, fp.widthPx, fp.depthPx);
+    }
+    ctx.restore();
   });
 
   // Live Moving Street Vehicles (oriented along exact road travel vector)
@@ -3134,9 +3173,10 @@ export function drawNeighborhoodMinimap(
   // Upright Building / Landmark Icon Pins (and collect clickable hit targets)
   if (opts.outPinHits) opts.outPinHits.length = 0;
   locations.forEach((loc) => {
-    const scr = worldToScreen(loc.x, loc.y);
+    const ent = getLocationEntrancePos(loc);
+    const scr = worldToScreen(ent.x, ent.y);
     const isTarget = loc.id === navTarget?.id;
-    const distM = Math.round(Math.hypot(me.x - loc.x, me.y - loc.y) / 10);
+    const distM = Math.round(Math.hypot(me.x - ent.x, me.y - ent.y) / 10);
 
     if (opts.outPinHits && scr.x >= -10 && scr.x <= logicalW + 10 && scr.y >= -10 && scr.y <= logicalH + 10) {
       opts.outPinHits.push({
@@ -3166,17 +3206,43 @@ export function drawNeighborhoodMinimap(
     ctx.restore();
   });
 
-  // Upright Family Member Markers outside
-  state.members.forEach((m) => {
-    if (m.id === me.id || m.scene !== 'neighborhood') return;
-    const scr = worldToScreen(m.x, m.y);
+  // Upright Family Member Markers outside (skipped when visiting another neighborhood)
+  if (!opts.visitingSlug) {
+    state.members.forEach((m) => {
+      if (m.id === me.id || m.scene !== 'neighborhood') return;
+      const scr = worldToScreen(m.x, m.y);
+      if (scr.x < -10 || scr.x > logicalW + 10 || scr.y < -10 || scr.y > logicalH + 10) return;
+      ctx.save();
+      ctx.fillStyle = '#0EA5E9';
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(scr.x, scr.y, 6.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 6.5px Fredoka, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText((m.name || '?').slice(0, 1).toUpperCase(), scr.x, scr.y + 0.3);
+      ctx.restore();
+    });
+  }
+
+  // Upright Remote Neighborhood Actors (Host members when visiting, or Visiting guests)
+  const remotes = Array.isArray(opts.remoteActors) ? opts.remoteActors : [];
+  remotes.forEach((actor) => {
+    const scr = worldToScreen(actor.x, actor.y);
     if (scr.x < -10 || scr.x > logicalW + 10 || scr.y < -10 || scr.y > logicalH + 10) return;
     ctx.save();
-    ctx.fillStyle = '#0EA5E9';
+    ctx.fillStyle = actor.isHost ? '#10B981' : '#8B5CF6';
     ctx.strokeStyle = '#FFFFFF';
     ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.arc(scr.x, scr.y, 6.2, 0, Math.PI * 2);
+    ctx.arc(scr.x, scr.y, 6.4, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     ctx.strokeStyle = '#0F172A';
@@ -3186,7 +3252,7 @@ export function drawNeighborhoodMinimap(
     ctx.font = 'bold 6.5px Fredoka, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText((m.name || '?').slice(0, 1).toUpperCase(), scr.x, scr.y + 0.3);
+    ctx.fillText((actor.name || '?').slice(0, 1).toUpperCase(), scr.x, scr.y + 0.3);
     ctx.restore();
   });
 

@@ -190,6 +190,29 @@
             font-weight: 700;
         }
 
+        .hud-visiting-pill {
+            background: linear-gradient(135deg, #F3E8FF, #E0F2FE);
+            border-color: #7C3AED;
+            box-shadow: 0 3px 0 #5B21B6;
+            color: #4C1D95;
+            gap: 8px;
+        }
+
+        .hud-visiting-return-btn {
+            background: #059669;
+            color: #FFFFFF;
+            border: 1.5px solid #064E3B;
+            border-radius: 999px;
+            padding: 2px 9px;
+            font-size: 11px;
+            font-weight: 800;
+            cursor: pointer;
+            font-family: inherit;
+        }
+        .hud-visiting-return-btn:hover {
+            filter: brightness(1.08);
+        }
+
         /* Bottom High-Contrast Rounded-Square Icon Dock */
         #hud-bottom-dock {
             position: fixed;
@@ -304,6 +327,16 @@
 
         .world-name-pill.me {
             background: #FF6B6B;
+        }
+
+        .world-name-pill.host {
+            background: #059669;
+            border: 1px solid rgba(255, 255, 255, 0.85);
+        }
+
+        .world-name-pill.visitor {
+            background: #7C3AED;
+            border: 1px solid rgba(255, 255, 255, 0.85);
         }
 
         .world-building-sign {
@@ -1226,6 +1259,11 @@
             </div>
 
             <div class="hud-pill hud-pill-compact" id="hud-weather-pill" title="Thời tiết thực tế ngoài đời">🌤️ ...</div>
+
+            <div class="hud-pill hud-visiting-pill" id="hud-visiting-pill" style="display:none;">
+                <span id="hud-visiting-label" style="font-weight:800;">🌀 Tham quan</span>
+                <button type="button" class="hud-visiting-return-btn" id="hud-visiting-return-btn" onclick="window.B2KS?.returnHomeNeighborhood()">🏠 Về nhà</button>
+            </div>
         </div>
 
         <div class="hud-pill-row">
@@ -1259,11 +1297,11 @@
                 <span class="hud-tile-lbl">Nhiệm vụ</span>
                 <span class="unread-badge-dot" id="hud-tasks-notice-badge" style="display:none;">0</span>
             </button>
-            <button type="button" class="hud-tile-btn tone-amber" onclick="openModal('bag-modal')" title="Túi đồ cá nhân">
+            <button type="button" class="hud-tile-btn tone-amber" id="hud-bag-btn" onclick="openModal('bag-modal')" title="Túi đồ cá nhân">
                 <span class="hud-tile-ico">🎒</span>
                 <span class="hud-tile-lbl">Túi đồ</span>
             </button>
-            <button type="button" class="hud-tile-btn tone-orange" onclick="openPetCollectionModal()" title="Bộ sưu tập & chăm sóc thú cưng">
+            <button type="button" class="hud-tile-btn tone-orange" id="hud-pet-btn" onclick="openPetCollectionModal()" title="Bộ sưu tập & chăm sóc thú cưng">
                 <span class="hud-tile-ico">🐾</span>
                 <span class="hud-tile-lbl">Thú cưng</span>
             </button>
@@ -1294,7 +1332,7 @@
                     <span class="hud-tile-ico">🪟</span>
                     <span class="hud-tile-lbl">Thu nhỏ</span>
                 </button>
-                <button type="button" class="hud-tile-btn tone-teal" onclick="openModal('donate-modal')" title="Tặng điểm cho thành viên">
+                <button type="button" class="hud-tile-btn tone-teal" id="hud-donate-btn" onclick="openModal('donate-modal')" title="Tặng điểm cho thành viên">
                     <span class="hud-tile-ico">🎁</span>
                     <span class="hud-tile-lbl">Tặng điểm</span>
                 </button>
@@ -1404,9 +1442,9 @@
                 <div>
                     <h2 id="guide-title-brand" style="margin:0;">🏡 B2KS Daily Routines — Khu Phố Gia Đình</h2>
                     <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:4px; font-size:12px; color:#475569; font-weight:700;">
-                        <span>Phiên bản: <b id="guide-app-version" style="color:#0369A1;">v2.7.0</b></span>
+                        <span>Phiên bản: <b id="guide-app-version" style="color:#0369A1;">v2.9.0</b></span>
                         <span aria-hidden="true">·</span>
-                        <span>Cập nhật mới nhất: <b id="guide-updated-at" style="color:#0F766E;">29/11/2026 — 08:00</b></span>
+                        <span>Cập nhật mới nhất: <b id="guide-updated-at" style="color:#0F766E;">30/11/2026 — 08:30</b></span>
                     </div>
                 </div>
                 <button class="btn btn-primary btn-sm" onclick="closeModal('guide-modal'); startAudioOnce();">Bắt đầu chơi ▶</button>
@@ -1482,11 +1520,13 @@
                 </section>
 
                 <section class="guide-section" data-guide-cat="online" style="background:#FFF1F2; border:2px solid #FECDD3; border-radius:10px; padding:10px 12px;">
-                    <h3 style="margin:0 0 6px; font-size:14.5px; color:#881337;">👨‍👩‍👧‍👦 6. Đồng Bộ Online, Thông Báo &amp; Bảng Điều Khiển Phụ Huynh</h3>
+                    <h3 style="margin:0 0 6px; font-size:14.5px; color:#881337;">👨‍👩‍👧‍👦 6. Cánh Cửa Thần Kỳ, Nhắn Tin Xuyên Khu Phố &amp; Bảng Phụ Huynh</h3>
                     <ul style="margin:0; padding-left:18px;">
+                        <li><b>🌀 Cánh Cửa Thần Kỳ (Tham quan Khu phố khác):</b> Bước qua cổng ở khu phố để sang thăm khu phố gia đình bạn một cách an toàn tuyệt đối (không vào nhà riêng hay ảnh hưởng dữ liệu). Khi tham quan, bố, mẹ và các con có thể cùng tham gia 4 hoạt động: <b>nói chuyện ngoài trời</b>, <b>nhắn tin Điện thoại</b> (nhóm Cánh Cửa &amp; 1-1), <b>chơi Khu Vui Chơi Online</b> và <b>đá Sân Bóng Đá Online</b>.</li>
+                        <li><b>🌍 Nhắn tin xuyên khu phố ngay trên Điện thoại (📱 Messenger):</b> Không cần phải đi qua Cánh Cửa Thần Kỳ, bố, mẹ và các con có thể bấm <b>🌍 Nhắn tin sang khu phố khác</b> ngay trong Messenger để chọn gia đình muốn liên lạc và nhắn nhóm khu phố hoặc nhắn riêng 1-1 cho từng thành viên bên kia.</li>
                         <li><b>Đồng bộ đa thiết bị (Realtime):</b> Tự động đồng bộ tên nhân vật, diện mạo, túi đồ, đồ trang trí phòng riêng, tiến độ học &amp; phòng chơi giữa các máy.</li>
                         <li><b>📢 Thông báo Admin &amp; 🔔 Push Notification:</b> Khi Quản trị viên bật thông báo chung, nút <b>📢 THÔNG BÁO !!</b> hiển thị trên thanh trên cùng cho tất cả khu phố; ngoài ra máy các con cũng nhận thông báo khi bố mẹ giao bài mới.</li>
-                        <li><b>📊 Bảng Điều Khiển Phụ Huynh (PIN mặc định 1234):</b> Tách riêng menu <b>Gia Đình</b> (gồm cả <b>Nhật Ký Gia Đình</b>) và menu <b>Bản Đồ</b>: bố mẹ có thể thêm/xóa/tùy chỉnh công trình trang trí từ thư viện kiến trúc, hoặc tạm <b>ẩn / thêm lại</b> các tòa nhà chức năng mà vẫn giữ nguyên 100% dữ liệu của mọi thành viên.</li>
+                        <li><b>📊 Bảng Điều Khiển Phụ Huynh (PIN mặc định 1234):</b> Tách riêng menu <b>Gia Đình</b> (gồm cả <b>Nhật Ký Gia Đình</b> &amp; quyền bật/tắt <b>Cánh Cửa Thần Kỳ</b> / mật khẩu khách) và menu <b>Bản Đồ</b> vẽ chuẩn <b>tỉ lệ 1:1</b> với vỉa hè, cảnh báo công trình đè lên nhau, tinh chỉnh tọa độ ±10px, <b>xoay hướng cho cả công trình chức năng &amp; trang trí</b>, thêm/xóa kiến trúc trang trí hoặc tạm <b>ẩn / thêm lại</b> công trình chức năng mà vẫn giữ nguyên 100% dữ liệu thành viên.</li>
                         <li><b>🎓 Quản lý Ngân hàng &amp; Admin:</b> Nhập/xuất CSV ngân hàng <b>Tiếng Anh (Lớp 4–9)</b>, <b>Speaking</b> &amp; <b>Đố Kinh Thánh</b>; Admin có thêm Sổ Tay Thú Cưng, Xuất ZIP mã nguồn và Thông báo toàn hệ thống.</li>
                     </ul>
                 </section>

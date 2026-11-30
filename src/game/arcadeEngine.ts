@@ -1,4 +1,4 @@
-import { B2KSState, Member } from '../types/b2ks';
+import { ArcadePlayerMeta, B2KSState, Member, RemoteNeighborhoodActor } from '../types/b2ks';
 import { getFamilyFirebaseRoot, normalizeFamilySlug, resolveNeighborhoodLocations } from './constants';
 
 export const ARCADE_CENTER = { x: 950, y: 790, radius: 135 };
@@ -70,6 +70,13 @@ export interface ArcadeHostDeps {
   openModal?: (id: string) => void;
   maxParentPoints: number;
   getMaxParentPoints?: () => number;
+  getSessionPlayerId?: () => string;
+  getSessionPlayerName?: () => string;
+  getActiveWorldSlug?: () => string;
+  getActiveWorldFirebaseRoot?: () => string;
+  getActiveWorldLocationsState?: () => Pick<B2KSState, 'house' | 'buildingLayouts' | 'familyName'>;
+  getZoneActors?: () => RemoteNeighborhoodActor[];
+  isVisitingWorld?: () => boolean;
 }
 
 export interface ArcadeRoomState {
@@ -79,6 +86,7 @@ export interface ArcadeRoomState {
   gameType: string;
   hostId: string | null;
   playerIds: string[];
+  playerMeta?: Record<string, ArcadePlayerMeta>;
   readyMap: Record<string, boolean>;
   pot: number;
   matchData: any;
@@ -95,6 +103,7 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
     gameType: 'tictactoe',
     hostId: null,
     playerIds: [],
+    playerMeta: {},
     readyMap: {},
     pot: 0,
     matchData: null,
@@ -108,6 +117,110 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
   let localWriteSeq = 0;
   let pullInFlight = false;
   let pullStartedAt = 0;
+  const debitedMatchIds = new Set<string>();
+  const settledMatchIds = new Set<string>();
+
+  function getMySessionId(): string {
+    return deps.getSessionPlayerId ? deps.getSessionPlayerId() : deps.getCurrentUser().id;
+  }
+
+  function getMyDisplayName(): string {
+    return deps.getSessionPlayerName ? deps.getSessionPlayerName() : deps.getCurrentUser().name;
+  }
+
+  function getActiveSlug(): string {
+    return deps.getActiveWorldSlug ? deps.getActiveWorldSlug() : normalizeFamilySlug(deps.getState().familyName);
+  }
+
+  function getActiveFbRoot(): string {
+    return deps.getActiveWorldFirebaseRoot ? deps.getActiveWorldFirebaseRoot() : getFamilyFirebaseRoot(deps.getState().familyName);
+  }
+
+  function getLocationsState(): Pick<B2KSState, 'house' | 'buildingLayouts' | 'familyName'> {
+    return deps.getActiveWorldLocationsState ? deps.getActiveWorldLocationsState() : deps.getState();
+  }
+
+  function buildMyMeta(): ArcadePlayerMeta {
+    const me = deps.getCurrentUser();
+    const state = deps.getState();
+    const famName = (state.familyName || 'B2KS').trim() || 'B2KS';
+    return {
+      sessionId: getMySessionId(),
+      memberId: me.id,
+      name: getMyDisplayName(),
+      familyName: famName,
+      familySlug: normalizeFamilySlug(famName),
+      role: me.role,
+      outfit: me.outfit || ''
+    };
+  }
+
+  function getPlayerDisplay(sessionId: string, r?: ArcadeRoomState): { id: string; name: string; role: string; outfit: string } {
+    const meta = r?.playerMeta?.[sessionId];
+    if (meta) {
+      return { id: sessionId, name: meta.name, role: meta.role, outfit: meta.outfit || '' };
+    }
+    const remote = deps.getZoneActors?.().find((a) => a.sessionId === sessionId);
+    if (remote) {
+      return { id: sessionId, name: remote.displayName || remote.name, role: remote.role, outfit: remote.outfit || '' };
+    }
+    const mySid = getMySessionId();
+    if (sessionId === mySid) {
+      const me = deps.getCurrentUser();
+      return { id: mySid, name: getMyDisplayName(), role: me.role, outfit: me.outfit || '' };
+    }
+    const state = deps.getState();
+    const homeSlug = normalizeFamilySlug(state.familyName);
+    const strippedId = sessionId.startsWith(`${homeSlug}__`) ? sessionId.slice(homeSlug.length + 2) : sessionId;
+    const localM = state.members.find((m) => m.id === strippedId || m.id === sessionId);
+    if (localM) {
+      return { id: sessionId, name: localM.name, role: localM.role, outfit: localM.outfit || '' };
+    }
+    return { id: sessionId, name: strippedId, role: 'kid', outfit: '' };
+  }
+
+  function applyLocalMatchEntryDebit(r: ArcadeRoomState) {
+    const mySid = getMySessionId();
+    if (r.status !== 'playing' || !r.matchId || !r.playerIds.includes(mySid)) return;
+    if (debitedMatchIds.has(r.matchId)) return;
+    debitedMatchIds.add(r.matchId);
+    const me = deps.getCurrentUser();
+    me.points = Math.max(0, me.points - 1);
+    deps.playCoin();
+    deps.updateHUD();
+    deps.saveGame();
+  }
+
+  function applyLocalMatchSettlement(r: ArcadeRoomState) {
+    const mySid = getMySessionId();
+    if (r.status !== 'finished' || !r.matchId || !r.playerIds.includes(mySid)) return;
+    if (settledMatchIds.has(r.matchId)) return;
+    settledMatchIds.add(r.matchId);
+    const me = deps.getCurrentUser();
+    const parentCap = deps.getMaxParentPoints ? deps.getMaxParentPoints() : deps.maxParentPoints;
+    const pot = Math.max(1, r.pot || r.playerIds.length);
+    const cat = ARCADE_GAME_CATALOG[r.gameType];
+    if (r.isDraw) {
+      if (deps.isParent(me)) {
+        if (me.points < parentCap) me.points = Math.min(parentCap, me.points + 1);
+      } else {
+        me.points += 1;
+      }
+      deps.playClick();
+    } else if (r.winnerId === mySid) {
+      if (deps.isParent(me)) {
+        if (me.points < parentCap) me.points = Math.min(parentCap, me.points + pot);
+      } else {
+        me.points += pot;
+      }
+      deps.playSuccess();
+      deps.triggerSpeechBubble(me, `Won +${pot}⭐ in ${cat?.shortTitle || 'Arcade'}! 🏆`, true);
+    } else {
+      deps.playClick();
+    }
+    deps.updateHUD();
+    deps.saveGame();
+  }
 
   function normalizeTicTacToeBoard(rawBoard: any): string[] {
     const out = Array(9).fill('');
@@ -169,6 +282,8 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
       }
     }
 
+    const playerMeta =
+      raw.playerMeta && typeof raw.playerMeta === 'object' ? { ...raw.playerMeta } : {};
     return {
       status: raw.status || 'idle',
       rev: raw.rev || 0,
@@ -176,6 +291,7 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
       gameType: raw.gameType || 'tictactoe',
       hostId: raw.hostId || null,
       playerIds,
+      playerMeta,
       readyMap,
       pot: Number(raw.pot || 0),
       matchData,
@@ -189,20 +305,82 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
     return arcadeRoomState;
   }
 
-  function getMembersInArcadeZone(): Member[] {
-    const state = deps.getState();
-    const arcLoc = resolveNeighborhoodLocations(state).find((l) => l.id === 'arcade');
-    const ax = arcLoc ? arcLoc.x : ARCADE_CENTER.x;
-    const ay = arcLoc ? arcLoc.y : ARCADE_CENTER.y;
-    return state.members.filter(
-      (m) =>
-        m.scene === 'neighborhood' &&
-        Math.hypot(m.x - ax, m.y - ay) <= ARCADE_CENTER.radius
-    );
+  function getArcadeZoneCoords() {
+    const arcLoc = resolveNeighborhoodLocations(getLocationsState()).find((l) => l.id === 'arcade');
+    return {
+      x: arcLoc ? arcLoc.x : ARCADE_CENTER.x,
+      y: arcLoc ? arcLoc.y : ARCADE_CENTER.y
+    };
   }
 
-  function isMemberInArcadeZone(memberId: string): boolean {
-    return getMembersInArcadeZone().some((m) => m.id === memberId);
+  function getArcadeZoneRoster(): Array<{
+    sessionId: string;
+    name: string;
+    outfit: string;
+    role: string;
+    kind: 'local' | 'visitor' | 'host';
+    points?: number;
+    inZone: boolean;
+  }> {
+    const state = deps.getState();
+    const me = deps.getCurrentUser();
+    const mySid = getMySessionId();
+    const homeSlug = normalizeFamilySlug(state.familyName);
+    const visiting = Boolean(deps.isVisitingWorld?.());
+    const { x: ax, y: ay } = getArcadeZoneCoords();
+
+    const map = new Map<string, {
+      sessionId: string;
+      name: string;
+      outfit: string;
+      role: string;
+      kind: 'local' | 'visitor' | 'host';
+      points?: number;
+      inZone: boolean;
+    }>();
+
+    const localList = visiting ? [me] : state.members;
+    localList.forEach((m) => {
+      const sid = m.id === me.id ? mySid : `${homeSlug}__${m.id}`;
+      const inZone = m.scene === 'neighborhood' && Math.hypot(m.x - ax, m.y - ay) <= ARCADE_CENTER.radius;
+      map.set(sid, {
+        sessionId: sid,
+        name: m.id === me.id ? getMyDisplayName() : m.name,
+        outfit: m.outfit || '',
+        role: m.role,
+        kind: 'local',
+        points: m.points,
+        inZone
+      });
+    });
+
+    (deps.getZoneActors?.() || []).forEach((actor) => {
+      if (actor.sessionId === mySid) return;
+      const inZone = Math.hypot(actor.x - ax, actor.y - ay) <= ARCADE_CENTER.radius;
+      const existing = map.get(actor.sessionId);
+      if (existing) {
+        existing.inZone = existing.inZone || inZone;
+      } else {
+        map.set(actor.sessionId, {
+          sessionId: actor.sessionId,
+          name: actor.displayName || actor.name,
+          outfit: actor.outfit || '',
+          role: actor.role,
+          kind: actor.kind,
+          inZone
+        });
+      }
+    });
+
+    return Array.from(map.values());
+  }
+
+  function getMembersInArcadeZone() {
+    return getArcadeZoneRoster().filter((item) => item.inZone);
+  }
+
+  function isMemberInArcadeZone(sessionId: string): boolean {
+    return getMembersInArcadeZone().some((m) => m.sessionId === sessionId);
   }
 
   function stopArcadeLoop() {
@@ -241,8 +419,8 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
       updatedAt: Math.max(Date.now(), prevTs + 1)
     });
     arcadeRoomState = nextRoom;
-    const slug = normalizeFamilySlug(deps.getState().familyName);
-    const fbRoot = getFamilyFirebaseRoot(deps.getState().familyName);
+    const slug = getActiveSlug();
+    const fbRoot = getActiveFbRoot();
     try {
       localStorage.setItem(`b2ks_arcade_online_room_${slug}`, JSON.stringify(nextRoom));
     } catch {
@@ -287,7 +465,7 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
     const prevUpdated = arcadeRoomState?.updatedAt || 0;
     const prevRev = arcadeRoomState?.rev || 0;
     const prevMatchId = arcadeRoomState?.matchId || '';
-    const me = deps.getCurrentUser();
+    const mySid = getMySessionId();
     const isSameMatchPlaying =
       prevStatus === 'playing' &&
       remoteRoom.status === 'playing' &&
@@ -304,7 +482,7 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
       if (!Array.isArray(localMd.bullets)) localMd.bullets = [];
       remoteMd.ships.forEach((rShip: any, idx: number) => {
         const lShip = localMd.ships[idx];
-        if (!lShip || rShip.memberId === me.id) return;
+        if (!lShip || rShip.memberId === mySid) return;
         if ((rShip.fireSeq || 0) > (lShip.fireSeq || 0)) {
           lShip.x = rShip.x;
           lShip.y = rShip.y;
@@ -328,7 +506,13 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
 
     arcadeRoomState = remoteRoom;
 
-    const isParticipant = arcadeRoomState.playerIds.includes(me.id);
+    if (arcadeRoomState.status === 'playing') {
+      applyLocalMatchEntryDebit(arcadeRoomState);
+    } else if (arcadeRoomState.status === 'finished') {
+      applyLocalMatchSettlement(arcadeRoomState);
+    }
+
+    const isParticipant = arcadeRoomState.playerIds.includes(mySid);
     if (
       arcadeRoomState.status === 'playing' &&
       (prevStatus !== 'playing' || (arcadeRoomState.matchId && arcadeRoomState.matchId !== prevMatchId)) &&
@@ -366,8 +550,8 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
   }
 
   function pullArcadeRoomFromFirebase() {
-    const slug = normalizeFamilySlug(deps.getState().familyName);
-    const fbRoot = getFamilyFirebaseRoot(deps.getState().familyName);
+    const slug = getActiveSlug();
+    const fbRoot = getActiveFbRoot();
     const url = deps.getFirebaseUrl();
     if (!url) {
       try {
@@ -410,8 +594,9 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
 
   function createArcadeLobby(gameType: string) {
     const me = deps.getCurrentUser();
-    const brand = (deps.getState().familyName || 'B2KS').trim() || 'B2KS';
-    if (!isMemberInArcadeZone(me.id)) {
+    const mySid = getMySessionId();
+    const brand = (getLocationsState().familyName || 'B2KS').trim() || 'B2KS';
+    if (!isMemberInArcadeZone(mySid)) {
       deps.playError();
       return deps.showToast(`🚶 Bạn cần di chuyển nhân vật đến Khu Vui Chơi ${brand} trước!`);
     }
@@ -428,9 +613,10 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
       rev: (arcadeRoomState?.rev || 0) + 1,
       matchId: '',
       gameType,
-      hostId: me.id,
-      playerIds: [me.id],
-      readyMap: { [me.id]: false },
+      hostId: mySid,
+      playerIds: [mySid],
+      playerMeta: { [mySid]: buildMyMeta() },
+      readyMap: { [mySid]: false },
       pot: 0,
       matchData: null,
       winnerId: null,
@@ -444,14 +630,19 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
 
   function joinArcadeLobby() {
     const me = deps.getCurrentUser();
+    const mySid = getMySessionId();
     const r = arcadeRoomState;
     if (!r || r.status !== 'lobby') return;
+    if (!isMemberInArcadeZone(mySid)) {
+      deps.playError();
+      return deps.showToast('🚶 Bạn cần đứng tại Khu Vui Chơi để tham gia!');
+    }
     if (me.points < 1) {
       deps.playError();
       return deps.showToast('❌ Bạn không đủ 1⭐ để tham gia đặt cược!');
     }
     const cat = ARCADE_GAME_CATALOG[r.gameType];
-    if (r.playerIds.includes(me.id)) return;
+    if (r.playerIds.includes(mySid)) return;
     if (r.playerIds.length >= cat.maxPlayers) {
       deps.playError();
       return deps.showToast(`⚠️ Bàn đã đủ tối đa ${cat.maxPlayers} người chơi!`);
@@ -460,8 +651,9 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
     deps.playCoin();
     const updated: ArcadeRoomState = {
       ...r,
-      playerIds: [...r.playerIds, me.id],
-      readyMap: { ...(r.readyMap || {}), [me.id]: false },
+      playerIds: [...r.playerIds, mySid],
+      playerMeta: { ...(r.playerMeta || {}), [mySid]: buildMyMeta() },
+      readyMap: { ...(r.readyMap || {}), [mySid]: false },
       updatedAt: Date.now()
     };
     pushArcadeRoomToFirebase(updated);
@@ -470,23 +662,23 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
   }
 
   function toggleArcadeReady() {
-    const me = deps.getCurrentUser();
+    const mySid = getMySessionId();
     const r = arcadeRoomState;
-    if (!r || r.status !== 'lobby' || !r.playerIds.includes(me.id)) return;
+    if (!r || r.status !== 'lobby' || !r.playerIds.includes(mySid)) return;
     localWriteSeq += 1;
     deps.playClick();
-    const nextReady = !(r.readyMap && r.readyMap[me.id]);
+    const nextReady = !(r.readyMap && r.readyMap[mySid]);
     const nextRev = (r.rev || 0) + 1;
     const nextTs = Math.max(Date.now(), (r.updatedAt || 0) + 1);
     const updated: ArcadeRoomState = {
       ...r,
       rev: nextRev,
-      readyMap: { ...(r.readyMap || {}), [me.id]: nextReady },
+      readyMap: { ...(r.readyMap || {}), [mySid]: nextReady },
       updatedAt: nextTs
     };
     arcadeRoomState = updated;
-    const slug = normalizeFamilySlug(deps.getState().familyName);
-    const fbRoot = getFamilyFirebaseRoot(deps.getState().familyName);
+    const slug = getActiveSlug();
+    const fbRoot = getActiveFbRoot();
     try {
       localStorage.setItem(`b2ks_arcade_online_room_${slug}`, JSON.stringify(updated));
     } catch {
@@ -495,7 +687,7 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
     const url = deps.getFirebaseUrl();
     if (url) {
       Promise.all([
-        fetch(`${url}/${fbRoot}/arcade_room/readyMap/${me.id}.json`, {
+        fetch(`${url}/${fbRoot}/arcade_room/readyMap/${encodeURIComponent(mySid)}.json`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(nextReady)
@@ -512,13 +704,15 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
   }
 
   function leaveArcadeLobby() {
-    const me = deps.getCurrentUser();
+    const mySid = getMySessionId();
     const r = arcadeRoomState;
     if (!r || r.status !== 'lobby') return;
     deps.playClick();
-    const nextPlayers = r.playerIds.filter((id) => id !== me.id);
+    const nextPlayers = r.playerIds.filter((id) => id !== mySid);
     const nextReady = { ...(r.readyMap || {}) };
-    delete nextReady[me.id];
+    delete nextReady[mySid];
+    const nextMeta = { ...(r.playerMeta || {}) };
+    delete nextMeta[mySid];
 
     if (nextPlayers.length === 0) {
       pushArcadeRoomToFirebase({
@@ -526,6 +720,7 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
         gameType: 'tictactoe',
         hostId: null,
         playerIds: [],
+        playerMeta: {},
         readyMap: {},
         pot: 0,
         matchData: null,
@@ -538,6 +733,7 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
         ...r,
         hostId: r.hostId && nextPlayers.includes(r.hostId) ? r.hostId : nextPlayers[0],
         playerIds: nextPlayers,
+        playerMeta: nextMeta,
         readyMap: nextReady,
         updatedAt: Date.now()
       });
@@ -553,6 +749,7 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
       gameType: 'tictactoe',
       hostId: null,
       playerIds: [],
+      playerMeta: {},
       readyMap: {},
       pot: 0,
       matchData: null,
@@ -566,45 +763,35 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
   function startOnlineArcadeMatch() {
     const state = deps.getState();
     const me = deps.getCurrentUser();
+    const mySid = getMySessionId();
     const r = arcadeRoomState;
     if (!r || r.status !== 'lobby') return;
-    if (r.hostId !== me.id) {
+    if (r.hostId !== mySid) {
       deps.playError();
       return deps.showToast('⚠️ Chỉ người tạo phòng mới có thể bấm Bắt Đầu Trận Đấu!');
     }
     const cat = ARCADE_GAME_CATALOG[r.gameType];
 
-    const validPlayers = r.playerIds
-      .map((id) => state.members.find((m) => m.id === id))
-      .filter((m): m is Member => Boolean(m));
-
-    if (validPlayers.length < cat.minPlayers || validPlayers.length > cat.maxPlayers) {
+    const validPlayerIds = r.playerIds.filter(Boolean);
+    if (validPlayerIds.length < cat.minPlayers || validPlayerIds.length > cat.maxPlayers) {
       deps.playError();
       return deps.showToast(`⚠️ Cần từ ${cat.minPlayers} đến ${cat.maxPlayers} người tham gia bàn chơi!`);
     }
-    const allReady = validPlayers.every((p) => r.readyMap && r.readyMap[p.id]);
+    const allReady = validPlayerIds.every((sid) => r.readyMap && r.readyMap[sid]);
     if (!allReady) {
       deps.playError();
       return deps.showToast('⚠️ Tất cả người chơi phải bấm "✅ Sẵn Sàng" trước khi bắt đầu!');
     }
-    for (const p of validPlayers) {
-      if (p.points < 1) {
-        deps.playError();
-        return deps.showToast(`❌ ${p.name} không đủ 1⭐ để đặt cược!`);
-      }
+    if (me.points < 1) {
+      deps.playError();
+      return deps.showToast(`❌ ${me.name} không đủ 1⭐ để đặt cược!`);
     }
 
-    validPlayers.forEach((p) => {
-      p.points -= 1;
-    });
-    const pot = validPlayers.length;
-    deps.playCoin();
-    deps.updateHUD();
-    deps.saveGame();
+    const pot = validPlayerIds.length;
+    const validPlayers = validPlayerIds.map((sid) => getPlayerDisplay(sid, r));
 
     let matchData: any = null;
     if (r.gameType === 'tictactoe') {
-      // Use '' instead of null because Firebase RTDB strips null array elements
       matchData = { board: Array(9).fill(''), turnIdx: 0 };
     } else if (r.gameType === 'quiz') {
       const pool = [...state.englishQuestions].sort(() => Math.random() - 0.5).slice(0, 5);
@@ -659,7 +846,7 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
       ...r,
       status: 'playing',
       matchId: `arc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      playerIds: validPlayers.map((p) => p.id),
+      playerIds: validPlayerIds,
       pot,
       matchData,
       winnerId: null,
@@ -667,58 +854,25 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
       updatedAt: Date.now()
     };
     pushArcadeRoomToFirebase(playingRoom, 10);
+    applyLocalMatchEntryDebit(playingRoom);
     ensureFastLobbyPoll();
     renderArcadeLobby();
   }
 
   function finishOnlineArcadeMatch(winnerId: string | null, isDraw = false) {
     stopArcadeLoop();
-    const state = deps.getState();
     const r = arcadeRoomState;
     if (!r || r.status !== 'playing') return;
 
-    const cat = ARCADE_GAME_CATALOG[r.gameType];
-    const participants = r.playerIds
-      .map((id) => state.members.find((m) => m.id === id))
-      .filter((m): m is Member => Boolean(m));
-
-    const parentCap = deps.getMaxParentPoints ? deps.getMaxParentPoints() : deps.maxParentPoints;
-
-    if (isDraw) {
-      participants.forEach((p) => {
-        if (deps.isParent(p)) {
-          if (p.points < parentCap) {
-            p.points = Math.min(parentCap, p.points + 1);
-          }
-        } else {
-          p.points += 1;
-        }
-      });
-      deps.playClick();
-    } else if (winnerId) {
-      const winnerMember = state.members.find((m) => m.id === winnerId);
-      if (winnerMember) {
-        if (deps.isParent(winnerMember)) {
-          if (winnerMember.points < parentCap) {
-            winnerMember.points = Math.min(parentCap, winnerMember.points + r.pot);
-          }
-        } else {
-          winnerMember.points += r.pot;
-        }
-        deps.playSuccess();
-        deps.triggerSpeechBubble(winnerMember, `Won +${r.pot}⭐ in ${cat.shortTitle}! 🏆`, true);
-      }
-    }
-    deps.updateHUD();
-    deps.saveGame();
-
-    pushArcadeRoomToFirebase({
+    const finishedRoom: ArcadeRoomState = {
       ...r,
       status: 'finished',
       winnerId: winnerId || null,
       isDraw,
       updatedAt: Date.now()
-    });
+    };
+    pushArcadeRoomToFirebase(finishedRoom);
+    applyLocalMatchSettlement(finishedRoom);
     renderArcadeLobby();
   }
 
@@ -727,34 +881,37 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
     const container = document.getElementById('arcade-dynamic-container');
     if (!container) return;
 
-    const state = deps.getState();
     const me = deps.getCurrentUser();
-    const inZoneMembers = getMembersInArcadeZone();
-    const meInZone = inZoneMembers.some((m) => m.id === me.id);
+    const mySid = getMySessionId();
+    const myDisplayName = getMyDisplayName();
+    const roster = getArcadeZoneRoster();
+    const inZoneMembers = roster.filter((item) => item.inZone);
+    const meInZone = inZoneMembers.some((item) => item.sessionId === mySid);
     const r = arcadeRoomState || { status: 'idle' };
 
     const badge = document.getElementById('arcade-online-badge');
     if (badge) {
       const fb = deps.getFirebaseUrl();
-      badge.textContent = fb ? '🟢 ONLINE 4 MÁY' : '🟡 ĐỒNG BỘ CỤC BỘ';
+      badge.textContent = fb ? '🟢 ONLINE ĐA KHU PHỐ' : '🟡 ĐỒNG BỘ CỤC BỘ';
       badge.style.background = fb ? '#27AE60' : '#F39C12';
     }
 
     const presenceHtml = `
       <div style="background:#F4F6F7; border:2px solid #BDC3C7; border-radius:10px; padding:8px 12px; margin-bottom:12px;">
         <div style="font-size:12px; font-weight:700; color:#2C3E50; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center;">
-          <span>📍 Thành viên đang có mặt tại Khu Vui Chơi (${inZoneMembers.length}/${state.members.length}):</span>
+          <span>📍 Người chơi đang có mặt tại Khu Vui Chơi (${inZoneMembers.length}):</span>
           <span style="font-size:11px; color:${meInZone ? '#27AE60' : '#E74C3C'};">
-            ${meInZone ? `✅ Bạn (${me.name}) đang ở sảnh` : `⚠️ Bạn (${me.name}) đang ở xa`}
+            ${meInZone ? `✅ Bạn (${myDisplayName}) đang ở sảnh` : `⚠️ Bạn (${myDisplayName}) đang ở xa`}
           </span>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          ${state.members
-            .map((m) => {
-              const here = inZoneMembers.some((z) => z.id === m.id);
+          ${roster
+            .filter((item) => item.inZone || item.kind === 'local')
+            .map((item) => {
+              const ptsLabel = typeof item.points === 'number' ? ` (${item.points}⭐)` : item.kind === 'visitor' ? ' (Khách)' : ' (Chủ nhà)';
               return `
-                <span style="display:inline-flex; align-items:center; gap:4px; padding:3px 8px; border-radius:999px; font-size:12px; font-weight:700; border:1.5px solid ${here ? '#27AE60' : '#BDC3C7'}; background:${here ? '#EAFAF1' : '#ECF0F1'}; color:${here ? '#1E8449' : '#7F8C8D'};">
-                  ${m.outfit || deps.getRoleEmoji(m.role)} ${m.name} (${m.points}⭐) ${here ? '🟢' : '⚪'}
+                <span style="display:inline-flex; align-items:center; gap:4px; padding:3px 8px; border-radius:999px; font-size:12px; font-weight:700; border:1.5px solid ${item.inZone ? '#27AE60' : '#BDC3C7'}; background:${item.inZone ? '#EAFAF1' : '#ECF0F1'}; color:${item.inZone ? '#1E8449' : '#7F8C8D'};">
+                  ${item.outfit || deps.getRoleEmoji(item.role)} ${item.name}${ptsLabel} ${item.inZone ? '🟢' : '⚪'}
                 </span>
               `;
             })
@@ -765,18 +922,20 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
 
     if (r.status === 'idle') {
       stopArcadeLoop();
+      const locBrand = (getLocationsState().familyName || 'Gia Đình').trim() || 'Gia Đình';
+      const safeBrand = locBrand.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c));
       container.innerHTML = `
         ${presenceHtml}
         <div style="background:#FEF9E7; border:2px solid #F39C12; border-radius:10px; padding:10px 12px; margin-bottom:12px; font-size:13px; display:flex; align-items:center; gap:10px;">
           <span style="font-size:26px;">👾</span>
           <div>
-            <b>Quản Trò Bin:</b> "Mỗi thành viên dùng thiết bị riêng di chuyển vào Khu Vui Chơi để tạo phòng hoặc tham gia thi đấu online! Người không thi đấu có thể vào xem trực tiếp (Spectator)."
+            <b>Quản Trò Bin:</b> "Cả chủ nhà lẫn khách tham quan đều có thể di chuyển vào Khu Vui Chơi để tạo phòng hoặc thi đấu online cùng nhau! Người không thi đấu có thể vào xem trực tiếp (Spectator)."
           </div>
         </div>
         ${
           !meInZone
             ? `<div style="background:#FDEDEC; border:2px solid #E74C3C; border-radius:10px; padding:10px; margin-bottom:12px; text-align:center; font-size:13px; color:#C0392B; font-weight:700;">
-                🚶 Nhân vật <b>${me.name}</b> chưa đứng tại Khu Vui Chơi! Hãy đóng bảng này và di chuyển lại gần Khu Vui Chơi ${((deps.getState().familyName || 'Gia Đình').trim() || 'Gia Đình').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c))} để tạo phòng.
+                🚶 Nhân vật <b>${myDisplayName}</b> chưa đứng tại Khu Vui Chơi! Hãy đóng bảng này và di chuyển lại gần Khu Vui Chơi ${safeBrand} để tạo phòng.
               </div>`
             : ''
         }
@@ -806,16 +965,15 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
     if (r.status === 'lobby') {
       stopArcadeLoop();
       const cat = ARCADE_GAME_CATALOG[r.gameType] || ARCADE_GAME_CATALOG.tictactoe;
-      const isJoined = r.playerIds.includes(me.id);
-      const myReady = !!(r.readyMap && r.readyMap[me.id]);
-      const isHost = r.hostId === me.id;
-      const validPlayerObjs = r.playerIds
-        .map((id) => state.members.find((m) => m.id === id))
-        .filter((m): m is Member => Boolean(m));
+      const isJoined = r.playerIds.includes(mySid);
+      const myReady = !!(r.readyMap && r.readyMap[mySid]);
+      const isHost = r.hostId === mySid;
+      const validPlayerObjs = r.playerIds.map((sid) => getPlayerDisplay(sid, r));
       const allReady =
         validPlayerObjs.length >= cat.minPlayers &&
         validPlayerObjs.length <= cat.maxPlayers &&
         validPlayerObjs.every((p) => r.readyMap && r.readyMap[p.id]);
+      const hostInfo = r.hostId ? getPlayerDisplay(r.hostId, r) : { name: 'Host' };
 
       container.innerHTML = `
         ${presenceHtml}
@@ -841,7 +999,7 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
                     <div>
                       <div style="font-weight:700; font-size:13px;">${p.outfit || deps.getRoleEmoji(p.role)} ${p.name}${roleMark}</div>
                       <div style="font-size:11px; color:${stillHere ? '#555' : '#E74C3C'};">
-                        ${stillHere ? `Cược: 1⭐ (Có ${p.points}⭐)` : '⚠️ Đã rời khu vực!'}
+                        ${stillHere ? 'Cược: 1⭐' : '⚠️ Đã rời khu vực!'}
                       </div>
                     </div>
                     <span class="tag" style="background:${ready ? '#27AE60' : '#F39C12'}; color:#FFF;">
@@ -865,7 +1023,7 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
               isHost
                 ? `<button class="btn" ${!allReady ? 'disabled' : ''} style="background:${allReady ? '#16A34A' : '#94A3B8'}; color:#FFF; ${!allReady ? 'opacity:0.45; cursor:not-allowed; filter:grayscale(0.35);' : 'box-shadow:0 3px 0 #14532D;'}" onclick="startOnlineArcadeMatch()">🚀 Vào Game (${validPlayerObjs.length}/${cat.minPlayers})</button>`
                 : isJoined
-                ? `<span class="tag" style="background:#FEF9C3; color:#854D0E; border:1.5px solid #CA8A04; padding:7px 10px;">⏳ Chờ chủ phòng (${state.members.find((m) => m.id === r.hostId)?.name || 'Host'}) bấm Vào Game khi tất cả Sẵn Sàng...</span>`
+                ? `<span class="tag" style="background:#FEF9C3; color:#854D0E; border:1.5px solid #CA8A04; padding:7px 10px;">⏳ Chờ chủ phòng (${hostInfo.name}) bấm Vào Game khi tất cả Sẵn Sàng...</span>`
                 : ''
             }
           </div>
@@ -875,7 +1033,7 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
     }
 
     if (r.status === 'playing') {
-      const myPlayerIdx = r.playerIds.indexOf(me.id);
+      const myPlayerIdx = r.playerIds.indexOf(mySid);
       const isSpectator = myPlayerIdx === -1;
       const spectatorBanner = isSpectator
         ? `<div style="background:#F5EEF8; border:2px solid #8E44AD; border-radius:10px; padding:8px 12px; margin-bottom:10px; display:flex; align-items:center; justify-content:space-between; gap:8px;">
@@ -899,7 +1057,7 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
     if (r.status === 'finished') {
       stopArcadeLoop();
       const cat = ARCADE_GAME_CATALOG[r.gameType] || ARCADE_GAME_CATALOG.tictactoe;
-      const winnerMember = r.winnerId ? state.members.find((m) => m.id === r.winnerId) : null;
+      const winnerMember = r.winnerId ? getPlayerDisplay(r.winnerId, r) : null;
       container.innerHTML = `
         <div style="text-align:center; background:#FEF9E7; border:3px solid #F39C12; border-radius:14px; padding:20px;">
           <div style="font-size:48px;">${r.isDraw ? '🤝' : '🏆'}</div>
@@ -926,12 +1084,11 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
     isSpectator: boolean,
     spectatorBanner: string
   ) {
-    const state = deps.getState();
     const md = r.matchData || {};
     const board = normalizeTicTacToeBoard(md.board);
     const turnIdx = typeof md.turnIdx === 'number' ? md.turnIdx : 0;
-    const p0 = state.members.find((m) => m.id === r.playerIds[0]) || { name: 'P1' };
-    const p1 = state.members.find((m) => m.id === r.playerIds[1]) || { name: 'P2' };
+    const p0 = r.playerIds[0] ? getPlayerDisplay(r.playerIds[0], r) : { name: 'P1' };
+    const p1 = r.playerIds[1] ? getPlayerDisplay(r.playerIds[1], r) : { name: 'P2' };
     const curTurnMember = turnIdx === 0 ? p0 : p1;
     const curMark = turnIdx === 0 ? '❌' : '⭕';
     const isMyTurn = !isSpectator && myPlayerIdx === turnIdx;
@@ -966,10 +1123,10 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
   }
 
   function playOnlineTicTacToeCell(idx: number) {
-    const me = deps.getCurrentUser();
+    const mySid = getMySessionId();
     const r = arcadeRoomState;
     if (!r || r.status !== 'playing' || r.gameType !== 'tictactoe') return;
-    const myPlayerIdx = r.playerIds.indexOf(me.id);
+    const myPlayerIdx = r.playerIds.indexOf(mySid);
     const md = r.matchData || {};
     const board = normalizeTicTacToeBoard(md.board);
     const turnIdx = typeof md.turnIdx === 'number' ? md.turnIdx : 0;
@@ -1003,30 +1160,30 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
   }
 
   function forfeitOnlineMatch() {
-    const me = deps.getCurrentUser();
+    const mySid = getMySessionId();
     const r = arcadeRoomState;
     if (!r || r.status !== 'playing') return;
-    const myIdx = r.playerIds.indexOf(me.id);
+    const myIdx = r.playerIds.indexOf(mySid);
     if (myIdx === -1) return;
-    const otherWinnerId = r.playerIds.find((id) => id !== me.id) || null;
+    const otherWinnerId = r.playerIds.find((id) => id !== mySid) || null;
     finishOnlineArcadeMatch(otherWinnerId, !otherWinnerId);
   }
 
   function renderOnlineBuzzerQuiz(
     container: HTMLElement,
     r: ArcadeRoomState,
-    me: Member,
+    _me: Member,
     myPlayerIdx: number,
     isSpectator: boolean,
     spectatorBanner: string
   ) {
-    const state = deps.getState();
     const md = r.matchData || {};
     const questions = Array.isArray(md.questions) ? md.questions : [];
     const scores = r.playerIds.map((_, idx) => Number((md.scores && md.scores[idx]) || 0));
     const qIdx = typeof md.qIdx === 'number' ? md.qIdx : 0;
     const buzzIdx = typeof md.buzzedPlayerIdx === 'number' && md.buzzedPlayerIdx >= 0 ? md.buzzedPlayerIdx : -1;
-    const players = r.playerIds.map((id) => state.members.find((m) => m.id === id) || { id, name: id });
+    const players = r.playerIds.map((id) => getPlayerDisplay(id, r));
+    const myDisplayName = getMyDisplayName();
 
     if (qIdx >= questions.length || questions.length === 0) {
       const maxScore = scores.length > 0 ? Math.max(...scores) : 0;
@@ -1050,7 +1207,7 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
       actionAreaHtml = !isSpectator
         ? `<div style="margin-top:12px; text-align:center;">
              <button type="button" class="btn" style="background:${myTheme.color}; padding:14px 24px; font-size:16px; width:100%;" onclick="buzzOnlinePlayerIn()">
-               🔔 BẤM CHUÔNG GIÀNH QUYỀN TRẢ LỜI! (${me.name})
+               🔔 BẤM CHUÔNG GIÀNH QUYỀN TRẢ LỜI! (${myDisplayName})
              </button>
            </div>`
         : `<div style="margin-top:10px; text-align:center; font-size:13px; color:#7F8C8D; font-weight:700;">⏳ Đang chờ người chơi bấm chuông...</div>`;
@@ -1094,10 +1251,10 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
   }
 
   function buzzOnlinePlayerIn() {
-    const me = deps.getCurrentUser();
+    const mySid = getMySessionId();
     const r = arcadeRoomState;
     if (!r || r.status !== 'playing' || r.gameType !== 'quiz') return;
-    const myPlayerIdx = r.playerIds.indexOf(me.id);
+    const myPlayerIdx = r.playerIds.indexOf(mySid);
     const md = r.matchData || {};
     const curBuzz = typeof md.buzzedPlayerIdx === 'number' ? md.buzzedPlayerIdx : -1;
     if (myPlayerIdx === -1 || curBuzz >= 0) return;
@@ -1112,10 +1269,11 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
   }
 
   function answerOnlineBuzzerQuestion(optIdx: number) {
-    const me = deps.getCurrentUser();
+    const mySid = getMySessionId();
+    const myDisplayName = getMyDisplayName();
     const r = arcadeRoomState;
     if (!r || r.status !== 'playing' || r.gameType !== 'quiz') return;
-    const myPlayerIdx = r.playerIds.indexOf(me.id);
+    const myPlayerIdx = r.playerIds.indexOf(mySid);
     const md = r.matchData || {};
     const curBuzz = typeof md.buzzedPlayerIdx === 'number' ? md.buzzedPlayerIdx : -1;
     if (myPlayerIdx === -1 || curBuzz !== myPlayerIdx) return;
@@ -1128,11 +1286,11 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
     if (optIdx === qObj.ans) {
       nextScores[myPlayerIdx] += 1;
       deps.playCoin();
-      deps.showToast(`✅ ${me.name} trả lời đúng (+1 điểm)!`);
+      deps.showToast(`✅ ${myDisplayName} trả lời đúng (+1 điểm)!`);
     } else {
       nextScores[myPlayerIdx] = Math.max(0, nextScores[myPlayerIdx] - 1);
       deps.playError();
-      deps.showToast(`❌ ${me.name} trả lời sai (-1 điểm)!`);
+      deps.showToast(`❌ ${myDisplayName} trả lời sai (-1 điểm)!`);
     }
 
     pushArcadeRoomToFirebase({
@@ -1196,10 +1354,10 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
   }
 
   function dashOnlineArcadeShip() {
-    const me = deps.getCurrentUser();
+    const mySid = getMySessionId();
     const r = arcadeRoomState;
     if (!r || r.status !== 'playing' || r.gameType !== 'shooter') return;
-    const myPlayerIdx = r.playerIds.indexOf(me.id);
+    const myPlayerIdx = r.playerIds.indexOf(mySid);
     if (myPlayerIdx === -1) return;
     const md = r.matchData;
     const s = md.ships[myPlayerIdx];
@@ -1225,10 +1383,10 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
   }
 
   function fireOnlineArcadeShip() {
-    const me = deps.getCurrentUser();
+    const mySid = getMySessionId();
     const r = arcadeRoomState;
     if (!r || r.status !== 'playing' || r.gameType !== 'shooter') return;
-    const myPlayerIdx = r.playerIds.indexOf(me.id);
+    const myPlayerIdx = r.playerIds.indexOf(mySid);
     if (myPlayerIdx === -1) return;
     const md = r.matchData;
     const s = md.ships[myPlayerIdx];
@@ -1536,8 +1694,8 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
       const aliveShips = md.ships.filter((s: any) => s.hp > 0);
       if (aliveShips.length <= 1 && !matchFinishedTriggered) {
         matchFinishedTriggered = true;
-        const me = deps.getCurrentUser();
-        if (r.hostId === me.id || r.playerIds.includes(me.id)) {
+        const mySid = getMySessionId();
+        if (r.hostId === mySid || r.playerIds.includes(mySid)) {
           const winnerId = aliveShips[0] ? aliveShips[0].memberId : null;
           finishOnlineArcadeMatch(winnerId, !winnerId);
         }
@@ -1553,11 +1711,9 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
     const r = arcadeRoomState;
     if (!r || (r.status !== 'lobby' && r.status !== 'playing')) return;
     const me = deps.getCurrentUser();
-    if (!Array.isArray(r.playerIds) || !r.playerIds.includes(me.id)) return;
-    const state = deps.getState();
-    const arcLoc = resolveNeighborhoodLocations(state).find((l) => l.id === 'arcade');
-    const ax = arcLoc ? arcLoc.x : ARCADE_CENTER.x;
-    const ay = arcLoc ? arcLoc.y : ARCADE_CENTER.y;
+    const mySid = getMySessionId();
+    if (!Array.isArray(r.playerIds) || !r.playerIds.includes(mySid)) return;
+    const { x: ax, y: ay } = getArcadeZoneCoords();
     const dist = Math.hypot(me.x - ax, me.y - ay);
     if (me.scene !== 'neighborhood' || dist > ARCADE_CENTER.radius + 15) {
       if (r.status === 'lobby') {
@@ -1568,6 +1724,32 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
       closeArcadeModal();
       deps.showToast('🚶 Bạn đã rời Khu Vui Chơi nên tự động thoát phòng game!');
     }
+  }
+
+  function forceLeaveIfActive() {
+    const r = arcadeRoomState;
+    const mySid = getMySessionId();
+    if (r && (r.status === 'lobby' || r.status === 'playing') && Array.isArray(r.playerIds) && r.playerIds.includes(mySid)) {
+      if (r.status === 'lobby') leaveArcadeLobby();
+      else forfeitOnlineMatch();
+    }
+    stopArcadeLoop();
+    closeArcadeModal();
+    arcadeRoomState = {
+      status: 'idle',
+      rev: 0,
+      matchId: '',
+      gameType: 'tictactoe',
+      hostId: null,
+      playerIds: [],
+      playerMeta: {},
+      readyMap: {},
+      pot: 0,
+      matchData: null,
+      winnerId: null,
+      isDraw: false,
+      updatedAt: 0
+    };
   }
 
   return {
@@ -1590,6 +1772,7 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
     dashOnlineArcadeShip,
     fireOnlineArcadeShip,
     handleArcadeKeyPress,
-    checkZoneAutoExit
+    checkZoneAutoExit,
+    forceLeaveIfActive
   };
 }

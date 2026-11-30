@@ -29,6 +29,7 @@ import {
   OwnedPet,
   PenaltyZoneId,
   PetStage,
+  RemoteNeighborhoodActor,
   RobotReminderItem,
   RobotSkinId,
   SoccerOnlineRoom,
@@ -36,6 +37,9 @@ import {
   SpeakingBankQuestion,
   SpeakingLevel,
   TaskItem,
+  VisitingWorldState,
+  VisitorMessage,
+  VisitorPresence,
   WeatherInfo
 } from '../types/b2ks';
 import {
@@ -59,6 +63,7 @@ import {
   HAIR_STYLES_VISUAL,
   HOUSE_WORLD,
   LEGACY_VOUCHERS,
+  MAGIC_PORTAL_POS,
   MAX_PARENT_POINTS,
   NEIGHBORHOOD_LOCATIONS,
   PANTS_VISUAL_OPTIONS,
@@ -76,6 +81,7 @@ import {
   STREET_WORLD,
   formatFamilyBrand,
   getFamilyFirebaseRoot,
+  getLocationEntrancePos,
   normalizeBillboardSettings,
   normalizeDecorativeBuildings,
   normalizeFamilySlug,
@@ -541,6 +547,655 @@ export function initB2KSGameEngine() {
   const seenTaskIds = new Set<number>();
   let hasInitializedSeenTasks = false;
   let notifPromptShownForSession = false;
+
+  const VISITOR_TTL_MS = 22000;
+  const VISITOR_MSG_RETENTION_MS = 72 * 60 * 60 * 1000;
+  let visitingWorld: VisitingWorldState | null = null;
+  let visitorPresenceMap: Record<string, VisitorPresence> = {};
+  let visitorMessages: VisitorMessage[] = [];
+  let lastVisitorPresencePushAt = 0;
+  let lastVisitingSharedFetchAt = 0;
+
+  let phoneRemotePickerOpen = false;
+  let phoneSelectedRemoteSlug: string | null = null;
+  let phoneRemotePasscodePromptSlug: string | null = null;
+  let phoneDirectoryCache: OtherFamilySummary[] = [];
+  let phoneDirectoryLoading = false;
+  let phoneDirectoryError: string | null = null;
+  const phoneUnlockedRemoteSlugs = new Set<string>();
+  let lastRemotePhoneFetchAt = 0;
+
+  function getFirebaseRootForSlug(slug: string): string {
+    const clean = normalizeFamilySlug(slug);
+    return clean === 'b2ks' ? 'b2ks_family_rpg_v16' : `b2ks_family_ns_${clean}`;
+  }
+
+  function mergeVisitorMessages(...lists: VisitorMessage[][]): VisitorMessage[] {
+    const byId = new Map<string, VisitorMessage>();
+    lists.forEach((arr) => {
+      if (!Array.isArray(arr)) return;
+      arr.forEach((m) => {
+        if (!m || typeof m !== 'object' || !m.id || typeof m.ts !== 'number') return;
+        byId.set(m.id, m);
+      });
+    });
+    return pruneExpiredVisitorMessages(Array.from(byId.values()));
+  }
+
+  async function fetchOtherFamiliesDirectoryInternal(): Promise<OtherFamilySummary[]> {
+    publishFamilyDirectorySummary();
+    const fbUrl = deviceConfig.firebaseUrl;
+    if (!fbUrl) return [];
+    const currentSlug = getActiveFamilySlug();
+    const bySlug = new Map<string, OtherFamilySummary>();
+
+    try {
+      const dirRes = await fetch(`${fbUrl}/b2ks_family_directory.json`, { cache: 'no-store' });
+      const dirData = await dirRes.json();
+      if (dirData && typeof dirData === 'object') {
+        Object.entries(dirData).forEach(([slug, val]: [string, any]) => {
+          if (!val || typeof val !== 'object' || slug === currentSlug || val.deleted) return;
+          if (!Array.isArray(val.members) || val.members.length === 0) return;
+          bySlug.set(slug, {
+            slug,
+            familyName: String(val.familyName || slug),
+            updatedAt: Number(val.updatedAt) || 0,
+            dailyParentAllowance: typeof val.dailyParentAllowance === 'number' ? val.dailyParentAllowance : undefined,
+            allowVisitors: val.allowVisitors !== false,
+            hasVisitorPasscode: Boolean(val.hasVisitorPasscode),
+            members: val.members.map((m: any) => ({
+              id: String(m.id || ''),
+              name: String(m.name || 'Thành viên'),
+              role: String(m.role || 'Con gái'),
+              age: typeof m.age === 'number' ? m.age : undefined,
+              outfit: String(m.outfit || ''),
+              points: Number(m.points) || 0
+            }))
+          });
+        });
+      }
+    } catch {
+      // ignore directory error
+    }
+
+    try {
+      const rootRes = await fetch(`${fbUrl}/.json?shallow=true`, { cache: 'no-store' });
+      const rootKeys = await rootRes.json();
+      if (rootKeys && typeof rootKeys === 'object') {
+        const namespaces = Object.keys(rootKeys).filter(
+          (k) => k === 'b2ks_family_rpg_v16' || k.startsWith('b2ks_family_ns_')
+        );
+        const toProbe = namespaces
+          .map((ns) => ({ ns, slug: ns === 'b2ks_family_rpg_v16' ? 'b2ks' : ns.replace(/^b2ks_family_ns_/, '') }))
+          .filter((item) => item.slug !== currentSlug && !bySlug.has(item.slug))
+          .slice(0, 12);
+
+        await Promise.all(
+          toProbe.map(async ({ ns, slug }) => {
+            try {
+              const [fnRes, memRes, metaRes] = await Promise.all([
+                fetch(`${fbUrl}/${ns}/shared/familyName.json`, { cache: 'no-store' }),
+                fetch(`${fbUrl}/${ns}/shared/members.json`, { cache: 'no-store' }),
+                fetch(`${fbUrl}/${ns}/auth_meta.json`, { cache: 'no-store' })
+              ]);
+              const [fnVal, memVal, metaVal] = await Promise.all([fnRes.json(), memRes.json(), metaRes.json()]);
+              if (Array.isArray(memVal) && memVal.length > 0) {
+                bySlug.set(slug, {
+                  slug,
+                  familyName: typeof fnVal === 'string' && fnVal.trim() ? fnVal.trim() : slug.toUpperCase(),
+                  updatedAt: 0,
+                  allowVisitors: metaVal?.allowVisitors !== false,
+                  hasVisitorPasscode: Boolean(metaVal?.hasVisitorPasscode),
+                  members: memVal.map((m: any) => ({
+                    id: String(m.id || ''),
+                    name: String(m.name || 'Thành viên'),
+                    role: String(m.role || 'Con gái'),
+                    age: typeof m.age === 'number' ? m.age : undefined,
+                    outfit: String(m.outfit || ''),
+                    points: Number(m.points) || 0
+                  }))
+                });
+              }
+            } catch {
+              // ignore single namespace probe error
+            }
+          })
+        );
+      }
+    } catch {
+      // ignore shallow probe error
+    }
+
+    return Array.from(bySlug.values()).sort((a, b) => a.familyName.localeCompare(b.familyName));
+  }
+
+  async function refreshPhoneDirectory(silent = false): Promise<void> {
+    if (!deviceConfig.firebaseUrl) {
+      phoneDirectoryError = 'Chưa kết nối Firebase để tải danh sách khu phố.';
+      if (smartphoneCurrentView === 'messenger') renderSmartphoneScreen();
+      return;
+    }
+    phoneDirectoryLoading = true;
+    phoneDirectoryError = null;
+    if (!silent && smartphoneCurrentView === 'messenger') renderSmartphoneScreen();
+    try {
+      const list = await fetchOtherFamiliesDirectoryInternal();
+      phoneDirectoryCache = list;
+      phoneDirectoryError = list.length === 0 ? 'Chưa tìm thấy khu phố nào khác đang hoạt động.' : null;
+    } catch {
+      phoneDirectoryError = 'Không thể tải danh sách khu phố lúc này.';
+    } finally {
+      phoneDirectoryLoading = false;
+      if (smartphoneCurrentView === 'messenger') renderSmartphoneScreen();
+    }
+  }
+
+  async function fetchRemoteNeighborhoodMessages(targetSlug: string): Promise<void> {
+    const cleanSlug = normalizeFamilySlug(targetSlug);
+    if (!deviceConfig.firebaseUrl || !cleanSlug) return;
+    lastRemotePhoneFetchAt = Date.now();
+    try {
+      const fbRoot = getFirebaseRootForSlug(cleanSlug);
+      const res = await fetch(`${deviceConfig.firebaseUrl}/${fbRoot}/visitor_messages.json`, { cache: 'no-store' });
+      const vmMap = await res.json();
+      if (!vmMap || typeof vmMap !== 'object') return;
+      const incoming = (Array.isArray(vmMap) ? vmMap : Object.values(vmMap)).filter(
+        (m): m is VisitorMessage => Boolean(m && typeof m === 'object' && m.id && m.worldSlug === cleanSlug)
+      );
+      if (incoming.length === 0) return;
+      const prevUnread = getUnreadMessageCount(getCurrentUser());
+      visitorMessages = mergeVisitorMessages(visitorMessages, incoming);
+      const nextUnread = getUnreadMessageCount(getCurrentUser());
+      if (nextUnread > prevUnread) {
+        AudioEngine.playTone(784, 'sine', 0.12, 0.06);
+      }
+      lastHudSignature = '';
+      updateHUD();
+      if (smartphoneCurrentView === 'messenger') {
+        const pm = document.getElementById('smartphone-modal');
+        if (pm && pm.style.display === 'flex') renderSmartphoneScreen();
+      }
+    } catch {
+      // ignore remote message poll error
+    }
+  }
+
+  function isVisitingWorld(): boolean {
+    return Boolean(visitingWorld && visitingWorld.visitSlug && visitingWorld.visitSlug !== getActiveFamilySlug());
+  }
+
+  function getSessionPlayerId(): string {
+    return `${getActiveFamilySlug()}__${getCurrentUser().id}`;
+  }
+
+  function getSessionPlayerName(): string {
+    const me = getCurrentUser();
+    const homeBrand = (state.familyName || 'B2KS').trim() || 'B2KS';
+    return isVisitingWorld() ? `${me.name} (${homeBrand})` : me.name;
+  }
+
+  function getActiveWorldSlug(): string {
+    return isVisitingWorld() && visitingWorld ? visitingWorld.visitSlug : getActiveFamilySlug();
+  }
+
+  function getActiveWorldFirebaseRoot(): string {
+    return isVisitingWorld() && visitingWorld ? visitingWorld.visitFbRoot : getFirebaseBasePath();
+  }
+
+  function getActiveWorldLocationsState(): Pick<B2KSState, 'house' | 'buildingLayouts' | 'familyName'> {
+    if (isVisitingWorld() && visitingWorld) {
+      return {
+        familyName: visitingWorld.visitFamilyName,
+        house: visitingWorld.hostHouse,
+        buildingLayouts: visitingWorld.hostBuildingLayouts
+      };
+    }
+    return state;
+  }
+
+  function getActiveWorldStateView(): B2KSState {
+    if (isVisitingWorld() && visitingWorld) {
+      return {
+        ...state,
+        familyName: visitingWorld.visitFamilyName,
+        house: visitingWorld.hostHouse,
+        buildingLayouts: visitingWorld.hostBuildingLayouts,
+        decorativeBuildings: visitingWorld.hostDecorativeBuildings,
+        decorativeBuildingsUpdatedAt: visitingWorld.hostDecorativeBuildingsUpdatedAt,
+        billboards: visitingWorld.hostBillboards,
+        billboardText: visitingWorld.hostBillboards.board1.text
+      };
+    }
+    return state;
+  }
+
+  function getVisitorReadStorageKey(): string {
+    return `b2ks_visitor_msg_read_${getSessionPlayerId()}`;
+  }
+
+  function loadVisitorReadIds(): Set<string> {
+    try {
+      const raw = localStorage.getItem(getVisitorReadStorageKey());
+      if (!raw) return new Set();
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return new Set(parsed.map((x) => String(x)));
+    } catch {
+      // ignore
+    }
+    return new Set();
+  }
+
+  function markVisitorMessagesRead(msgIds: string[]) {
+    if (!msgIds || msgIds.length === 0) return;
+    const set = loadVisitorReadIds();
+    let added = false;
+    msgIds.forEach((id) => {
+      if (id && !set.has(id)) {
+        set.add(id);
+        added = true;
+      }
+    });
+    if (!added) return;
+    try {
+      const arr = Array.from(set).slice(-400);
+      localStorage.setItem(getVisitorReadStorageKey(), JSON.stringify(arr));
+    } catch {
+      // ignore
+    }
+  }
+
+  function pruneExpiredVisitorMessages(list: VisitorMessage[]): VisitorMessage[] {
+    const cutoff = Date.now() - VISITOR_MSG_RETENTION_MS;
+    return list
+      .filter((m) => m && m.id && typeof m.ts === 'number' && m.ts >= cutoff)
+      .sort((a, b) => a.ts - b.ts);
+  }
+
+  function computeRemoteNeighborhoodActors(): RemoteNeighborhoodActor[] {
+    const now = Date.now();
+    const mySid = getSessionPlayerId();
+    const homeSlug = getActiveFamilySlug();
+    const actors: RemoteNeighborhoodActor[] = [];
+    const seenSids = new Set<string>();
+
+    if (isVisitingWorld() && visitingWorld) {
+      const vw = visitingWorld;
+      vw.hostMembers.forEach((hm: Member) => {
+        if (!hm || hm.scene !== 'neighborhood') return;
+        const sid = `${vw.visitSlug}__${hm.id}`;
+        if (sid === mySid || seenSids.has(sid)) return;
+        seenSids.add(sid);
+        const posOverride = vw.hostPosMap?.[hm.id];
+        const ax = typeof posOverride?.x === 'number' ? posOverride.x : hm.x;
+        const ay = typeof posOverride?.y === 'number' ? posOverride.y : hm.y;
+        const aDir = posOverride?.dir || hm.dir || 'down';
+        const aSpeech =
+          posOverride?.speech && now < posOverride.speech.expiresAt
+            ? posOverride.speech
+            : hm.speech && now < hm.speech.expiresAt
+              ? hm.speech
+              : null;
+        const activePet = hm.activePetId && hm.activePetId !== 'none'
+          ? (hm.pets || []).find((p: OwnedPet) => p.id === hm.activePetId && p.hatched)
+          : undefined;
+        actors.push({
+          sessionId: sid,
+          memberId: hm.id,
+          kind: 'host',
+          homeSlug: vw.visitSlug,
+          familyName: vw.visitFamilyName,
+          name: hm.name,
+          displayName: `${hm.name} (${vw.visitFamilyName})`,
+          role: hm.role,
+          isHost: true,
+          x: ax,
+          y: ay,
+          dir: aDir,
+          hairStyle: hm.hairStyle,
+          hairColor: hm.hairColor,
+          shirtColor: hm.shirtColor,
+          shirtPattern: hm.shirtPattern,
+          pantsColor: hm.pantsColor,
+          pantsStyle: hm.pantsStyle,
+          outfit: hm.outfit || '',
+          speech: aSpeech,
+          activePet: activePet ? { ...activePet } : null,
+          ts: vw.hostPosTimestamps[hm.id] || 0
+        });
+      });
+    }
+
+    Object.values(visitorPresenceMap).forEach((vp) => {
+      if (!vp || !vp.sessionId || vp.sessionId === mySid || seenSids.has(vp.sessionId)) return;
+      if (!vp.ts || now - vp.ts > VISITOR_TTL_MS) return;
+      if (!isVisitingWorld() && vp.homeSlug === homeSlug) return;
+      seenSids.add(vp.sessionId);
+      actors.push({
+        sessionId: vp.sessionId,
+        memberId: vp.memberId,
+        kind: 'visitor',
+        homeSlug: vp.homeSlug,
+        familyName: vp.homeFamilyName,
+        name: vp.name,
+        displayName: `${vp.name} (${vp.homeFamilyName})`,
+        role: vp.role,
+        isHost: false,
+        x: vp.x,
+        y: vp.y,
+        dir: vp.dir || 'down',
+        hairStyle: vp.hairStyle,
+        hairColor: vp.hairColor,
+        shirtColor: vp.shirtColor,
+        shirtPattern: vp.shirtPattern,
+        pantsColor: vp.pantsColor,
+        pantsStyle: vp.pantsStyle,
+        outfit: vp.outfit || '',
+        speech: vp.speech && now < vp.speech.expiresAt ? vp.speech : null,
+        activePet: vp.activePet ? { ...vp.activePet } : null,
+        ts: vp.ts
+      });
+    });
+
+    return actors;
+  }
+
+  function pushVisitorPresence(force = false) {
+    if (!deviceConfig.firebaseUrl || !isGameUnlocked || !isVisitingWorld() || !visitingWorld) return;
+    const now = Date.now();
+    if (!force && now - lastVisitorPresencePushAt < 1050) return;
+    lastVisitorPresencePushAt = now;
+    const me = getCurrentUser();
+    const mySid = getSessionPlayerId();
+    const homeBrand = (state.familyName || 'B2KS').trim() || 'B2KS';
+    const activePet = getActivePet(me);
+    const payload: VisitorPresence = {
+      sessionId: mySid,
+      memberId: me.id,
+      homeSlug: getActiveFamilySlug(),
+      homeFamilyName: homeBrand,
+      name: me.name,
+      role: me.role,
+      x: Math.round(me.x),
+      y: Math.round(me.y),
+      dir: me.dir || 'down',
+      hairStyle: me.hairStyle,
+      hairColor: me.hairColor,
+      shirtColor: me.shirtColor,
+      shirtPattern: me.shirtPattern,
+      pantsColor: me.pantsColor,
+      pantsStyle: me.pantsStyle,
+      outfit: me.outfit || '',
+      speech: me.speech && now < me.speech.expiresAt ? me.speech : null,
+      activePet: activePet ? { ...activePet } : null,
+      ts: now
+    };
+    fetch(`${deviceConfig.firebaseUrl}/${visitingWorld.visitFbRoot}/visitors/${encodeURIComponent(mySid)}.json`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).catch(() => {});
+  }
+
+  function cleanupVisitorPresence(visitFbRoot?: string, useKeepalive = false) {
+    const fbRoot = visitFbRoot || visitingWorld?.visitFbRoot;
+    if (!deviceConfig.firebaseUrl || !fbRoot) return;
+    const mySid = getSessionPlayerId();
+    try {
+      fetch(`${deviceConfig.firebaseUrl}/${fbRoot}/visitors/${encodeURIComponent(mySid)}.json`, {
+        method: 'DELETE',
+        keepalive: useKeepalive
+      }).catch(() => {});
+    } catch {
+      // ignore
+    }
+  }
+
+  function buildVisitorChatRecord(
+    text: string,
+    recipientSessionId: string,
+    targetWorldSlugOverride?: string,
+    recipientDisplay?: { name?: string; familyName?: string }
+  ): VisitorMessage {
+    const me = getCurrentUser();
+    const homeBrand = (state.familyName || 'B2KS').trim() || 'B2KS';
+    const isGroup = recipientSessionId === 'visitor_group';
+    const resolvedWorldSlug = targetWorldSlugOverride ? normalizeFamilySlug(targetWorldSlugOverride) : getActiveWorldSlug();
+    return {
+      id: `vmsg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      worldSlug: resolvedWorldSlug,
+      channelId: isGroup ? 'visitor_group' : [getSessionPlayerId(), recipientSessionId].sort().join('__'),
+      fromSessionId: getSessionPlayerId(),
+      fromName: me.name,
+      fromFamilyName: homeBrand,
+      fromHomeSlug: getActiveFamilySlug(),
+      fromRole: me.role,
+      toSessionId: isGroup ? 'visitor_group' : recipientSessionId,
+      toName: !isGroup ? recipientDisplay?.name : undefined,
+      toFamilyName: !isGroup ? recipientDisplay?.familyName : undefined,
+      text,
+      ts: Date.now()
+    };
+  }
+
+  function sendVisitorMessage(
+    text: string,
+    recipientSessionId: string,
+    targetWorldSlugOverride?: string,
+    recipientDisplay?: { name?: string; familyName?: string }
+  ) {
+    const homeSlug = getActiveFamilySlug();
+    const inferredSlug =
+      targetWorldSlugOverride
+        ? normalizeFamilySlug(targetWorldSlugOverride)
+        : !isVisitingWorld() && recipientSessionId !== 'visitor_group' && recipientSessionId.includes('__')
+          ? normalizeFamilySlug(recipientSessionId.split('__')[0])
+          : getActiveWorldSlug();
+    const msg = buildVisitorChatRecord(text, recipientSessionId, inferredSlug, recipientDisplay);
+    visitorMessages = mergeVisitorMessages(visitorMessages, [msg]);
+    markVisitorMessagesRead([msg.id]);
+    if (deviceConfig.firebaseUrl) {
+      const targetFbRoot = getFirebaseRootForSlug(inferredSlug);
+      fetch(`${deviceConfig.firebaseUrl}/${targetFbRoot}/visitor_messages/${encodeURIComponent(msg.id)}.json`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(msg)
+      }).catch(() => {});
+      // Symmetric mirror copy to sender's own visitor_messages when chatting across neighborhoods (0 data conflict)
+      const homeFbRoot = getFirebaseBasePath();
+      if (targetFbRoot !== homeFbRoot) {
+        fetch(`${deviceConfig.firebaseUrl}/${homeFbRoot}/visitor_messages/${encodeURIComponent(msg.id)}.json`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(msg)
+        }).catch(() => {});
+      }
+    }
+  }
+
+  function guardRestrictedWhileVisiting(featureName?: string): boolean {
+    if (!isVisitingWorld()) return false;
+    AudioEngine.playError();
+    const visitName = visitingWorld?.visitFamilyName || 'khu phố bạn';
+    showToast(
+      `🌀 Đang tham quan ${visitName}${featureName ? ` — không thể dùng "${featureName}"` : ''}! Chỉ hỗ trợ Trò chuyện, Nhắn tin, Khu vui chơi & Sân bóng.`
+    );
+    return true;
+  }
+
+  function returnHomeNeighborhood(silent = false) {
+    if (!visitingWorld) return;
+    const prevName = visitingWorld.visitFamilyName;
+    const prevFbRoot = visitingWorld.visitFbRoot;
+    arcadeEngine.forceLeaveIfActive();
+    soccerGame.forceLeaveIfActive();
+    cleanupVisitorPresence(prevFbRoot, false);
+    visitingWorld = null;
+    visitorPresenceMap = {};
+    visitorMessages = [];
+    phoneSelectedRemoteSlug = null;
+    phoneRemotePickerOpen = false;
+    phoneRemotePasscodePromptSlug = null;
+    activeNavTargetId = null;
+    if (smartphoneCurrentView === 'messenger') {
+      smartphoneChatTargetId = 'family_group';
+    }
+
+    const me = getCurrentUser();
+    const portalLoc = resolveNeighborhoodLocations(state).find((l) => l.id === 'magic_portal');
+    controller3d?.clearTapTarget();
+    me.scene = 'neighborhood';
+    me.x = portalLoc ? portalLoc.x : MAGIC_PORTAL_POS.x;
+    me.y = (portalLoc ? portalLoc.y : MAGIC_PORTAL_POS.y) + 55;
+    me.dir = 'down';
+
+    lastHudSignature = '';
+    updateHUD();
+    pullFromFirebase();
+    notifySubscribers();
+    if (!silent) {
+      AudioEngine.playSuccess();
+      const homeBrand = (state.familyName || 'B2KS').trim() || 'B2KS';
+      showToast(`🏠 Đã rời ${prevName} và quay về khu phố ${homeBrand}!`);
+    }
+  }
+
+  async function enterNeighborhoodPortal(targetSlugInput: string, passcodeInput = ''): Promise<{ ok: boolean; msg: string }> {
+    const cleanSlug = normalizeFamilySlug(targetSlugInput);
+    const homeSlug = getActiveFamilySlug();
+    if (!cleanSlug || cleanSlug === homeSlug) {
+      return { ok: false, msg: '🏠 Bạn đang ở khu phố nhà mình rồi!' };
+    }
+    const fbUrl = deviceConfig.firebaseUrl;
+    if (!fbUrl) {
+      return { ok: false, msg: '⚠️ Chưa kết nối máy chủ Firebase để tham quan khu phố khác!' };
+    }
+    const visitFbRoot = cleanSlug === 'b2ks' ? 'b2ks_family_rpg_v16' : `b2ks_family_ns_${cleanSlug}`;
+
+    try {
+      const [metaRes, sharedRes, dirRes] = await Promise.all([
+        fetch(`${fbUrl}/${visitFbRoot}/auth_meta.json`, { cache: 'no-store' }),
+        fetch(`${fbUrl}/${visitFbRoot}/shared.json`, { cache: 'no-store' }),
+        fetch(`${fbUrl}/b2ks_family_directory/${cleanSlug}.json`, { cache: 'no-store' })
+      ]);
+      const [remoteMeta, remoteShared, remoteDir] = await Promise.all([
+        metaRes.json().catch(() => null),
+        sharedRes.json().catch(() => null),
+        dirRes.json().catch(() => null)
+      ]);
+
+      if (remoteDir && remoteDir.deleted === true) {
+        return { ok: false, msg: '❌ Khu phố này không còn hoạt động!' };
+      }
+      if (!remoteShared || !Array.isArray(remoteShared.members) || remoteShared.members.length === 0) {
+        return { ok: false, msg: '❌ Không tìm thấy dữ liệu khu phố đích!' };
+      }
+
+      const allowVisitors =
+        remoteMeta && typeof remoteMeta.allowVisitors === 'boolean'
+          ? remoteMeta.allowVisitors
+          : remoteShared && typeof remoteShared.allowVisitors === 'boolean'
+            ? remoteShared.allowVisitors
+            : remoteDir && typeof remoteDir.allowVisitors === 'boolean'
+              ? remoteDir.allowVisitors
+              : true;
+
+      if (!allowVisitors) {
+        AudioEngine.playError();
+        return { ok: false, msg: '🔒 Gia đình này hiện đang đóng cổng không nhận khách tham quan!' };
+      }
+
+      const expectedPasscode = String(
+        (remoteMeta && remoteMeta.visitorPasscode) || (remoteShared && remoteShared.visitorPasscode) || ''
+      ).trim();
+      if (expectedPasscode && String(passcodeInput || '').trim() !== expectedPasscode) {
+        AudioEngine.playError();
+        return { ok: false, msg: '🔑 Sai mật khẩu ghé thăm do phụ huynh khu phố này cài đặt!' };
+      }
+
+      // Clean up any previous visiting session or local indoor state
+      arcadeEngine.forceLeaveIfActive();
+      soccerGame.forceLeaveIfActive();
+      if (visitingWorld) {
+        cleanupVisitorPresence(visitingWorld.visitFbRoot, false);
+      }
+
+      const visitFamilyName = String(
+        remoteShared.familyName || remoteMeta?.familyName || remoteDir?.familyName || cleanSlug.toUpperCase()
+      ).trim() || cleanSlug.toUpperCase();
+
+      const hostBillboards = normalizeBillboardSettings(remoteShared.billboards, remoteShared.billboardText);
+      const hostHouse = remoteShared.house && typeof remoteShared.house === 'object'
+        ? { plotIndex: Number(remoteShared.house.plotIndex ?? 1), style: String(remoteShared.house.style || 'modern') }
+        : { plotIndex: 1, style: 'modern' };
+      const hostBuildingLayouts = remoteShared.buildingLayouts && typeof remoteShared.buildingLayouts === 'object'
+        ? { ...remoteShared.buildingLayouts }
+        : {};
+      const hostDecor = Array.isArray(remoteShared.decorativeBuildings)
+        ? normalizeDecorativeBuildings(remoteShared.decorativeBuildings)
+        : DEFAULT_DECORATIVE_BUILDINGS.map((d) => ({ ...d }));
+
+      const nextVisitingWorld: VisitingWorldState = {
+        visitSlug: cleanSlug,
+        visitFbRoot,
+        visitFamilyName,
+        enteredAt: Date.now(),
+        hostHouse,
+        hostBuildingLayouts,
+        hostDecorativeBuildings: hostDecor,
+        hostDecorativeBuildingsUpdatedAt: Number(remoteShared.decorativeBuildingsUpdatedAt) || 0,
+        hostBillboards,
+        hostMembers: Array.isArray(remoteShared.members) ? remoteShared.members : [],
+        hostPosMap: {},
+        hostPosTimestamps: {}
+      };
+      visitingWorld = nextVisitingWorld;
+      visitorPresenceMap = {};
+      visitorMessages = [];
+      phoneSelectedRemoteSlug = null;
+      phoneRemotePickerOpen = false;
+      phoneRemotePasscodePromptSlug = null;
+      activeNavTargetId = null;
+
+      // Teleport local avatar into the host's Magic Portal entrance (strictly outdoors)
+      const me = getCurrentUser();
+      const hostPortalLoc = resolveNeighborhoodLocations({
+        house: nextVisitingWorld.hostHouse,
+        buildingLayouts: nextVisitingWorld.hostBuildingLayouts,
+        familyName: nextVisitingWorld.visitFamilyName
+      }).find((l) => l.id === 'magic_portal');
+      controller3d?.clearTapTarget();
+      me.scene = 'neighborhood';
+      me.privateRoomId = null;
+      me.x = hostPortalLoc ? hostPortalLoc.x : MAGIC_PORTAL_POS.x;
+      me.y = (hostPortalLoc ? hostPortalLoc.y : MAGIC_PORTAL_POS.y) + 60;
+      me.dir = 'down';
+
+      if (smartphoneCurrentView === 'tasks' || smartphoneCurrentView === 'robot') {
+        smartphoneCurrentView = 'home';
+      } else if (smartphoneCurrentView === 'messenger') {
+        smartphoneChatTargetId = 'visitor_group';
+      }
+
+      pushVisitorPresence(true);
+      pullFromFirebase();
+      lastHudSignature = '';
+      updateHUD();
+      notifySubscribers();
+      AudioEngine.playSuccess();
+      triggerConfetti();
+      showToast(`🌀 Chào mừng đến tham quan khu phố ${visitFamilyName}!`);
+      return { ok: true, msg: `🌀 Đã dịch chuyển sang khu phố ${visitFamilyName}!` };
+    } catch {
+      AudioEngine.playError();
+      return { ok: false, msg: '❌ Lỗi kết nối khi mở Cánh Cửa Thần Kỳ!' };
+    }
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('beforeunload', () => {
+      if (visitingWorld) cleanupVisitorPresence(visitingWorld.visitFbRoot, true);
+    });
+  }
 
   function touchMemberData(member: Member, ts = Date.now()) {
     if (!member) return;
@@ -1293,6 +1948,9 @@ export function initB2KSGameEngine() {
         board2: { ...DEFAULT_BILLBOARD_SETTINGS.board2 }
       },
       billboardsUpdatedAt: 0,
+      allowVisitors: true,
+      visitorPasscode: '',
+      visitorSettingsUpdatedAt: 0,
       dailyParentAllowance: DAILY_PARENT_ALLOWANCE,
       maxParentPoints: MAX_PARENT_POINTS,
       maxParentPointsUpdatedAt: 0,
@@ -1593,6 +2251,9 @@ export function initB2KSGameEngine() {
     if (typeof state.billboardUpdatedAt !== 'number') state.billboardUpdatedAt = 0;
     state.billboards = normalizeBillboardSettings(state.billboards, state.billboardText);
     if (typeof state.billboardsUpdatedAt !== 'number') state.billboardsUpdatedAt = state.billboardUpdatedAt || 0;
+    if (typeof state.allowVisitors !== 'boolean') state.allowVisitors = true;
+    if (typeof state.visitorPasscode !== 'string') state.visitorPasscode = '';
+    if (typeof state.visitorSettingsUpdatedAt !== 'number') state.visitorSettingsUpdatedAt = 0;
     if (typeof state.houseUpdatedAt !== 'number') state.houseUpdatedAt = 0;
     if (typeof state.dailyParentAllowance !== 'number' || Number.isNaN(state.dailyParentAllowance)) {
       state.dailyParentAllowance = DAILY_PARENT_ALLOWANCE;
@@ -1656,7 +2317,10 @@ export function initB2KSGameEngine() {
         gamePassword: state.gamePassword || '1111',
         gamePasswordUpdatedAt: state.gamePasswordUpdatedAt || 0,
         parentPin: state.parentPin || '1234',
-        parentPinUpdatedAt: state.parentPinUpdatedAt || 0
+        parentPinUpdatedAt: state.parentPinUpdatedAt || 0,
+        allowVisitors: state.allowVisitors !== false,
+        visitorPasscode: state.visitorPasscode || '',
+        visitorSettingsUpdatedAt: state.visitorSettingsUpdatedAt || 0
       };
       localStorage.setItem(getDurableSecretsKey(), JSON.stringify(payload));
       localStorage.setItem('b2ks_parent_pin', String(payload.parentPin));
@@ -2020,7 +2684,10 @@ export function initB2KSGameEngine() {
         gamePassword: state.gamePassword || '1111',
         gamePasswordUpdatedAt: state.gamePasswordUpdatedAt || 0,
         parentPin: state.parentPin || '1234',
-        parentPinUpdatedAt: state.parentPinUpdatedAt || 0
+        parentPinUpdatedAt: state.parentPinUpdatedAt || 0,
+        allowVisitors: state.allowVisitors !== false,
+        visitorPasscode: state.visitorPasscode || '',
+        visitorSettingsUpdatedAt: state.visitorSettingsUpdatedAt || 0
       })
     }).catch(() => {});
 
@@ -2047,19 +2714,23 @@ export function initB2KSGameEngine() {
 
     const liveTs = Date.now();
     livePosTimestamps.set(cur.id, liveTs);
-    fetch(`${deviceConfig.firebaseUrl}/${fbBase}/live_pos/${cur.id}.json`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        x: Math.round(cur.x),
-        y: Math.round(cur.y),
-        dir: cur.dir || 'down',
-        scene: cur.scene || 'neighborhood',
-        privateRoomId: cur.privateRoomId || null,
-        speech: cur.speech || null,
-        ts: liveTs
-      })
-    }).catch(() => {});
+    if (!isVisitingWorld()) {
+      fetch(`${deviceConfig.firebaseUrl}/${fbBase}/live_pos/${cur.id}.json`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          x: Math.round(cur.x),
+          y: Math.round(cur.y),
+          dir: cur.dir || 'down',
+          scene: cur.scene || 'neighborhood',
+          privateRoomId: cur.privateRoomId || null,
+          speech: cur.speech || null,
+          ts: liveTs
+        })
+      }).catch(() => {});
+    } else {
+      pushVisitorPresence(true);
+    }
 
     publishFamilyDirectorySummary();
   }
@@ -2073,6 +2744,8 @@ export function initB2KSGameEngine() {
       updatedAt: Date.now(),
       dailyParentAllowance: state.dailyParentAllowance ?? DAILY_PARENT_ALLOWANCE,
       maxParentPoints: getMaxParentPoints(),
+      allowVisitors: state.allowVisitors !== false,
+      hasVisitorPasscode: Boolean((state.visitorPasscode || '').trim()),
       deleted: false,
       members: state.members.map((m) => ({
         id: m.id,
@@ -2391,15 +3064,34 @@ export function initB2KSGameEngine() {
   }
 
   function getUnreadMessageCount(member: Member): number {
-    if (!member || !Array.isArray(state.familyMessages)) return 0;
+    if (!member) return 0;
     const cutoff = Date.now() - MSG_RETENTION_MS;
     let count = 0;
-    (state.familyMessages as any[]).forEach((msg) => {
-      if ((msg.ts || 0) < cutoff || msg.senderId === member.id) return;
-      const isForMe = msg.recipientId === 'family_group' || msg.recipientId === member.id;
-      if (!isForMe) return;
-      const readBy = Array.isArray(msg.readBy) ? msg.readBy : [];
-      if (!readBy.includes(member.id)) count++;
+    if (!isVisitingWorld() && Array.isArray(state.familyMessages)) {
+      (state.familyMessages as any[]).forEach((msg) => {
+        if ((msg.ts || 0) < cutoff || msg.senderId === member.id) return;
+        const isForMe = msg.recipientId === 'family_group' || msg.recipientId === member.id;
+        if (!isForMe) return;
+        const readBy = Array.isArray(msg.readBy) ? msg.readBy : [];
+        if (!readBy.includes(member.id)) count++;
+      });
+    }
+    const homeSlug = getActiveFamilySlug();
+    const targetSid = `${homeSlug}__${member.id}`;
+    const activeSlug = getActiveWorldSlug();
+    const visiting = isVisitingWorld();
+    const readSet = loadVisitorReadIds();
+    visitorMessages.forEach((vm) => {
+      if (vm.ts < cutoff || vm.fromSessionId === targetSid || readSet.has(vm.id)) return;
+      if (visiting) {
+        if (vm.worldSlug !== activeSlug) return;
+        const isForMe = vm.toSessionId === 'visitor_group' || vm.toSessionId === targetSid;
+        if (isForMe) count++;
+      } else {
+        const isDirectToMe = vm.toSessionId === targetSid;
+        const isHomeGroup = vm.worldSlug === homeSlug && vm.toSessionId === 'visitor_group';
+        if (isDirectToMe || isHomeGroup) count++;
+      }
     });
     return count;
   }
@@ -2489,6 +3181,9 @@ export function initB2KSGameEngine() {
   }
 
   function getMemberLocationText(user: Member): string {
+    if (isVisitingWorld() && visitingWorld && user.id === getCurrentUser().id) {
+      return `🌀 Tham quan ${visitingWorld.visitFamilyName}`;
+    }
     const brand = (state.familyName || 'B2KS').trim() || 'B2KS';
     if (user.scene === 'neighborhood') return `🏘️ Khu phố ${brand}`;
     if (user.scene === 'private_room') return getActivePrivateRoom()?.name.split(' (')[0] || '🛏️ Phòng riêng';
@@ -2591,15 +3286,42 @@ export function initB2KSGameEngine() {
       }
     }
 
-    const showParentTools = isParent(user);
-    const showAdminBtn = getActiveFamilySlug() === 'b2ks' && user.role === 'Bố';
+    const visiting = isVisitingWorld();
+    const visitName = visitingWorld?.visitFamilyName || '';
+    const showParentTools = isParent(user) && !visiting;
+    const showAdminBtn = getActiveFamilySlug() === 'b2ks' && user.role === 'Bố' && !visiting;
+
+    const visitPill = document.getElementById('hud-visiting-pill');
+    const visitLabel = document.getElementById('hud-visiting-label');
+    if (visitPill) visitPill.style.display = visiting ? 'inline-flex' : 'none';
+    if (visitLabel && visiting) visitLabel.textContent = `🌀 Tham quan: ${visitName}`;
+
+    const switcherWrap = document.getElementById('member-switcher-wrap');
+    if (switcherWrap) switcherWrap.style.display = visiting ? 'none' : 'flex';
+
     const tasksBtn = document.getElementById('hud-tasks-btn');
     if (tasksBtn) {
-      tasksBtn.style.display = showParentTools ? 'none' : 'inline-flex';
+      tasksBtn.style.display = showParentTools || visiting ? 'none' : 'inline-flex';
     }
     const achBtn = document.getElementById('hud-achievements-btn');
     if (achBtn) {
-      achBtn.style.display = showParentTools ? 'none' : 'inline-flex';
+      achBtn.style.display = showParentTools || visiting ? 'none' : 'inline-flex';
+    }
+    const customBtn = document.getElementById('hud-custom-btn');
+    if (customBtn) {
+      customBtn.style.display = visiting ? 'none' : 'inline-flex';
+    }
+    const bagBtn = document.getElementById('hud-bag-btn');
+    if (bagBtn) {
+      bagBtn.style.display = visiting ? 'none' : 'inline-flex';
+    }
+    const petBtn = document.getElementById('hud-pet-btn');
+    if (petBtn) {
+      petBtn.style.display = visiting ? 'none' : 'inline-flex';
+    }
+    const donateBtn = document.getElementById('hud-donate-btn');
+    if (donateBtn) {
+      donateBtn.style.display = visiting ? 'none' : 'inline-flex';
     }
     const miniWinBtn = document.getElementById('hud-mini-window-btn');
     if (miniWinBtn) {
@@ -2661,7 +3383,7 @@ export function initB2KSGameEngine() {
     if (phoneHomeLoc) phoneHomeLoc.textContent = locText;
 
     const petSummary = getMemberPetBonuses(user);
-    const sig = `${brand}|${user.id}|${user.name}|${user.role}|${user.age || ''}|${user.outfit}|${user.points}|${lighting.label}|${currentWeather?.condition || ''}|${currentWeather?.tempC || ''}|${currentWeather?.locationLabel || ''}|${locText}|${deviceConfig.isLockedToMember}|${unreadCount}|${pendingTasksCount}|${overdueTasksCount}|${pendingCWCount}|${petSummary.pet?.id || ''}|${petSummary.pet?.stage || 0}|${activeNavTargetId || ''}|${showAdminAnnBtn}|${globalAdminAnnouncement.updatedAt}|${hasUnreadAnn}`;
+    const sig = `${brand}|${visiting ? visitingWorld?.visitSlug : ''}|${user.id}|${user.name}|${user.role}|${user.age || ''}|${user.outfit}|${user.points}|${lighting.label}|${currentWeather?.condition || ''}|${currentWeather?.tempC || ''}|${currentWeather?.locationLabel || ''}|${locText}|${deviceConfig.isLockedToMember}|${unreadCount}|${pendingTasksCount}|${overdueTasksCount}|${pendingCWCount}|${petSummary.pet?.id || ''}|${petSummary.pet?.stage || 0}|${activeNavTargetId || ''}|${showAdminAnnBtn}|${globalAdminAnnouncement.updatedAt}|${hasUnreadAnn}`;
     if (sig === lastHudSignature) return;
     lastHudSignature = sig;
 
@@ -2851,7 +3573,14 @@ export function initB2KSGameEngine() {
     closeModal,
     openModal,
     maxParentPoints: MAX_PARENT_POINTS,
-    getMaxParentPoints
+    getMaxParentPoints,
+    getSessionPlayerId,
+    getSessionPlayerName,
+    getActiveWorldSlug,
+    getActiveWorldFirebaseRoot,
+    getActiveWorldLocationsState,
+    getZoneActors: computeRemoteNeighborhoodActors,
+    isVisitingWorld
   });
 
   const soccerGame = createSoccerMiniGame({
@@ -2866,7 +3595,14 @@ export function initB2KSGameEngine() {
     triggerSpeechBubble,
     showToast,
     openModal,
-    closeModal
+    closeModal,
+    getSessionPlayerId,
+    getSessionPlayerName,
+    getActiveWorldSlug,
+    getActiveWorldFirebaseRoot,
+    getActiveWorldLocationsState,
+    getZoneActors: computeRemoteNeighborhoodActors,
+    isVisitingWorld
   });
 
   /* ==================== 11. PRIVATE ROOM & MODAL ACTIONS ==================== */
@@ -2919,6 +3655,11 @@ export function initB2KSGameEngine() {
   }
 
   function openModal(id: string) {
+    const ALLOWED_VISITING_MODALS = new Set(['smartphone-modal', 'arcade-modal', 'soccer-modal', 'guide-modal']);
+    if (isVisitingWorld() && !ALLOWED_VISITING_MODALS.has(id)) {
+      guardRestrictedWhileVisiting();
+      return;
+    }
     AudioEngine.init();
     AudioEngine.playClick();
     const el = document.getElementById(id);
@@ -2953,6 +3694,11 @@ export function initB2KSGameEngine() {
   }
 
   function openReactModal(modal: ActiveReactModal) {
+    const ALLOWED_VISITING_REACT: Set<ActiveReactModal> = new Set(['magic_portal', 'admin_announcement']);
+    if (isVisitingWorld() && modal && !ALLOWED_VISITING_REACT.has(modal)) {
+      guardRestrictedWhileVisiting();
+      return;
+    }
     AudioEngine.init();
     AudioEngine.playClick();
     if (window.__OPEN_B2KS_MODAL__) {
@@ -4558,19 +5304,52 @@ export function initB2KSGameEngine() {
 
   function getUnreadSummaryByChannel(me: Member) {
     const cutoff = Date.now() - MSG_RETENTION_MS;
-    const channelUnreadCount: Record<string, number> = { family_group: 0 };
-    const channelSenders: Record<string, string[]> = { family_group: [] };
+    const channelUnreadCount: Record<string, number> = { family_group: 0, visitor_group: 0 };
+    const channelSenders: Record<string, string[]> = { family_group: [], visitor_group: [] };
 
-    (state.familyMessages as any[]).forEach((msg) => {
-      if ((msg.ts || 0) < cutoff || msg.senderId === me.id) return;
-      const isForMe = msg.recipientId === 'family_group' || msg.recipientId === me.id;
-      if (!isForMe) return;
-      const readBy = Array.isArray(msg.readBy) ? msg.readBy : [];
-      if (readBy.includes(me.id)) return;
-      const chKey = msg.recipientId === 'family_group' ? 'family_group' : msg.senderId;
+    if (!isVisitingWorld() && Array.isArray(state.familyMessages)) {
+      (state.familyMessages as any[]).forEach((msg) => {
+        if ((msg.ts || 0) < cutoff || msg.senderId === me.id) return;
+        const isForMe = msg.recipientId === 'family_group' || msg.recipientId === me.id;
+        if (!isForMe) return;
+        const readBy = Array.isArray(msg.readBy) ? msg.readBy : [];
+        if (readBy.includes(me.id)) return;
+        const chKey = msg.recipientId === 'family_group' ? 'family_group' : msg.senderId;
+        channelUnreadCount[chKey] = (channelUnreadCount[chKey] || 0) + 1;
+        const sObj = state.members.find((x) => x.id === msg.senderId);
+        const sName = sObj ? sObj.name : msg.senderName || 'Gia đình';
+        if (!channelSenders[chKey]) channelSenders[chKey] = [];
+        if (!channelSenders[chKey].includes(sName)) channelSenders[chKey].push(sName);
+      });
+    }
+
+    const mySid = getSessionPlayerId();
+    const homeSlug = getActiveFamilySlug();
+    const activeSlug = getActiveWorldSlug();
+    const visiting = isVisitingWorld();
+    const readSet = loadVisitorReadIds();
+    visitorMessages.forEach((vm) => {
+      if (vm.ts < cutoff || vm.fromSessionId === mySid || readSet.has(vm.id)) return;
+      let chKey = '';
+      if (vm.toSessionId === 'visitor_group') {
+        if (visiting) {
+          if (vm.worldSlug !== activeSlug) return;
+          chKey = 'visitor_group';
+        } else if (vm.worldSlug === homeSlug) {
+          chKey = 'visitor_group';
+        } else if (phoneSelectedRemoteSlug && vm.worldSlug === phoneSelectedRemoteSlug) {
+          chKey = `visitor_group@${phoneSelectedRemoteSlug}`;
+        } else {
+          return;
+        }
+      } else if (vm.toSessionId === mySid) {
+        if (visiting && vm.worldSlug !== activeSlug) return;
+        chKey = `dm:${vm.fromSessionId}`;
+      } else {
+        return;
+      }
       channelUnreadCount[chKey] = (channelUnreadCount[chKey] || 0) + 1;
-      const sObj = state.members.find((x) => x.id === msg.senderId);
-      const sName = sObj ? sObj.name : msg.senderName || 'Gia đình';
+      const sName = `${vm.fromName} (${vm.fromFamilyName})`;
       if (!channelSenders[chKey]) channelSenders[chKey] = [];
       if (!channelSenders[chKey].includes(sName)) channelSenders[chKey].push(sName);
     });
@@ -4589,23 +5368,36 @@ export function initB2KSGameEngine() {
     const body = document.getElementById('phone-screen-body');
     if (!body) return;
     const me = getCurrentUser();
+    const visiting = isVisitingWorld();
     const lighting = getRealTimeLighting();
     const locText = getMemberLocationText(me);
     const unreadTotal = getUnreadMessageCount(me);
     const unreadSummary = getUnreadSummaryByChannel(me);
-    const pendingTasks = getPendingTasksCountForMember(me);
+    const pendingTasks = visiting ? 0 : getPendingTasksCountForMember(me);
     const statusTime = document.getElementById('phone-status-time');
     if (statusTime) statusTime.textContent = lighting.label;
 
     const brand = (state.familyName || 'B2KS').trim() || 'B2KS';
+    const activeWorldBrand = getActiveWorldLocationsState().familyName || brand;
+
+    if (visiting && (smartphoneCurrentView === 'tasks' || smartphoneCurrentView === 'robot')) {
+      smartphoneCurrentView = 'home';
+    }
+
     if (smartphoneCurrentView === 'home') {
       const wInfo = currentWeather || getCachedWeatherInfo();
       const senderHint =
         unreadSummary.allUnreadSenders.length > 0
           ? `<div style="font-size:10.5px; color:#DC2626; font-weight:700;">Mới từ: ${escapeHtml(unreadSummary.allUnreadSenders.join(', '))}</div>`
-          : `<div style="font-size:10.5px; color:#666;">Nhắn tin (Lưu 72h)</div>`;
+          : `<div style="font-size:10.5px; color:#666;">${visiting ? 'Nhắn tin khu phố này' : 'Nhắn tin (Lưu 72h)'}</div>`;
       body.innerHTML = `
         <div style="background:rgba(255,255,255,0.94); border:2.5px solid #2C3E50; border-radius:18px; padding:11px; margin-bottom:12px; box-shadow:0 3px 0 #2C3E50;">
+          ${visiting && visitingWorld ? `
+            <div style="background:linear-gradient(135deg,#7C3AED,#4F46E5); color:#FFF; border-radius:10px; padding:6px 9px; margin-bottom:8px; display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:11px; font-weight:700;">
+              <span>🌀 Đang tham quan ${escapeHtml(visitingWorld.visitFamilyName)}</span>
+              <button type="button" onclick="window.B2KS?.returnHomeNeighborhood(); closeModal('smartphone-modal');" style="background:#FFF; color:#4C1D95; border:none; border-radius:6px; padding:2px 7px; font-size:10.5px; font-weight:800; cursor:pointer;">🏠 Về nhà</button>
+            </div>
+          ` : ''}
           <div style="display:flex; align-items:center; gap:10px; margin-bottom:9px;">
             <div style="width:42px; height:42px; border-radius:50%; background:#FFE66D; border:2.5px solid #2C3E50; display:flex; align-items:center; justify-content:center; font-size:23px;">${me.outfit || getRoleEmoji(me.role)}</div>
             <div>
@@ -4658,8 +5450,8 @@ export function initB2KSGameEngine() {
               <div id="phone-home-points" style="font-size:16px; font-weight:700; color:#D35400;">${me.points}⭐</div>
             </div>
             <div style="background:#EAFAF1; border:2px solid #27AE60; border-radius:12px; padding:7px; text-align:center;">
-              <div style="font-size:11px; color:#145A32; font-weight:600;">📍 Trong Khu Phố</div>
-              <div id="phone-home-loc" style="font-size:11.5px; font-weight:700; color:#1E8449; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${locText}</div>
+              <div style="font-size:11px; color:#145A32; font-weight:600;">📍 Vị trí hiện tại</div>
+              <div id="phone-home-loc" style="font-size:11.5px; font-weight:700; color:#1E8449; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(locText)}</div>
             </div>
           </div>
         </div>
@@ -4671,31 +5463,31 @@ export function initB2KSGameEngine() {
             <div style="font-weight:700; font-size:13px; color:#2C3E50;">Messenger</div>
             ${senderHint}
           </button>
-          <button type="button" class="phone-app-icon-btn" onclick="switchSmartphoneView('tasks')">
-            ${pendingTasks > 0 ? `<span class="unread-badge-dot" style="top:-6px; right:-6px; background:#F39C12; color:#2C3E50;">${pendingTasks}</span>` : ''}
+          <button type="button" class="phone-app-icon-btn" style="${visiting ? 'opacity:0.5; background:#F1F5F9; border-color:#94A3B8;' : ''}" onclick="switchSmartphoneView('tasks')">
+            ${!visiting && pendingTasks > 0 ? `<span class="unread-badge-dot" style="top:-6px; right:-6px; background:#F39C12; color:#2C3E50;">${pendingTasks}</span>` : ''}
             <div style="width:48px; height:48px; border-radius:14px; background:linear-gradient(135deg, #FF6B6B, #EE5253); display:flex; align-items:center; justify-content:center; font-size:25px; color:#FFF; border:2px solid #2C3E50;">📋</div>
             <div style="font-weight:700; font-size:13px; color:#2C3E50;">Tasks</div>
-            <div style="font-size:10.5px; color:#666;">Việc nhà & Đồng đội</div>
+            <div style="font-size:10.5px; color:#666;">${visiting ? '🔒 Chỉ dùng ở nhà' : 'Việc nhà & Đồng đội'}</div>
           </button>
           <button type="button" class="phone-app-icon-btn" style="grid-column:span 2; ${activeNavTargetId ? 'border-color:#16A34A; background:#ECFDF5;' : ''}" onclick="switchSmartphoneView('maps')">
             ${activeNavTargetId ? `<span class="unread-badge-dot" style="top:-6px; right:-6px; background:#16A34A;">ON</span>` : ''}
             <div style="display:flex; align-items:center; gap:10px;">
               <div style="width:44px; height:44px; border-radius:13px; background:linear-gradient(135deg, #10B981, #0284C7); display:flex; align-items:center; justify-content:center; font-size:24px; color:#FFF; border:2px solid #2C3E50;">🗺️</div>
               <div style="text-align:left;">
-                <div style="font-weight:700; font-size:13.5px; color:#2C3E50;">Chỉ Đường (${escapeHtml(brand)} Maps)</div>
+                <div style="font-weight:700; font-size:13.5px; color:#2C3E50;">Chỉ Đường (${escapeHtml(activeWorldBrand)} Maps)</div>
                 <div style="font-size:10.5px; color:${activeNavTargetId ? '#15803D' : '#666'}; font-weight:${activeNavTargetId ? '700' : '400'};">
                   ${activeNavTargetId ? `🧭 Đang dẫn tới: ${escapeHtml(getResolvedNavTarget()?.name || '')}` : 'Chọn địa điểm để bật mũi tên Minimap'}
                 </div>
               </div>
             </div>
           </button>
-          <button type="button" class="phone-app-icon-btn" style="grid-column:span 2; border-color:#6366F1; background:#EEF2FF;" onclick="switchSmartphoneView('robot')">
+          <button type="button" class="phone-app-icon-btn" style="grid-column:span 2; ${visiting ? 'opacity:0.5; background:#F1F5F9; border-color:#94A3B8;' : 'border-color:#6366F1; background:#EEF2FF;'}" onclick="switchSmartphoneView('robot')">
             <div style="display:flex; align-items:center; gap:10px;">
               <div style="width:44px; height:44px; border-radius:13px; background:linear-gradient(135deg, #6366F1, #8B5CF6); display:flex; align-items:center; justify-content:center; font-size:24px; color:#FFF; border:2px solid #2C3E50;">🤖</div>
               <div style="text-align:left;">
                 <div style="font-weight:700; font-size:13.5px; color:#312E81;">Robot Giúp Đỡ &amp; Nhắc Nhở</div>
                 <div style="font-size:10.5px; color:#4338CA; font-weight:600;">
-                  ${isParent(me) ? 'Chọn mẫu robot & đặt lịch nhắc cho các con' : 'Xem mẫu robot & lịch nhắc nhở của con'}
+                  ${visiting ? '🔒 Chỉ dùng tại khu phố nhà' : isParent(me) ? 'Chọn mẫu robot & đặt lịch nhắc cho các con' : 'Xem mẫu robot & lịch nhắc nhở của con'}
                 </div>
               </div>
             </div>
@@ -4707,42 +5499,197 @@ export function initB2KSGameEngine() {
 
     if (smartphoneCurrentView === 'messenger') {
       pruneExpiredFamilyMessages();
-      if (
-        smartphoneChatTargetId !== 'family_group' &&
-        !state.members.some((m) => m.id !== me.id && m.id === smartphoneChatTargetId)
-      ) {
-        smartphoneChatTargetId = 'family_group';
-      }
-      // Compute unread channels & newly read bubbles BEFORE marking current channel read
-      const beforeSummary = getUnreadSummaryByChannel(me);
-      const newlyReadIds = new Set<string>();
-      let changed = false;
-      (state.familyMessages as any[]).forEach((msg) => {
-        if (msg.senderId === me.id) return;
-        const match =
-          smartphoneChatTargetId === 'family_group'
-            ? msg.recipientId === 'family_group'
-            : (msg.senderId === smartphoneChatTargetId && msg.recipientId === me.id) || (msg.senderId === me.id && msg.recipientId === smartphoneChatTargetId);
-        if (match) {
-          if (!Array.isArray(msg.readBy)) msg.readBy = [];
-          if (!msg.readBy.includes(me.id)) {
-            if (msg.id) newlyReadIds.add(String(msg.id));
-            msg.readBy.push(me.id);
-            changed = true;
-          }
+      visitorMessages = pruneExpiredVisitorMessages(visitorMessages);
+      const mySid = getSessionPlayerId();
+      const homeSlug = getActiveFamilySlug();
+      const activeSlug = getActiveWorldSlug();
+      const remoteActors = computeRemoteNeighborhoodActors();
+      const remoteFam =
+        !visiting && phoneSelectedRemoteSlug
+          ? phoneDirectoryCache.find((f) => f.slug === phoneSelectedRemoteSlug) || null
+          : null;
+      const channels: Array<{
+        id: string;
+        label: string;
+        kind: 'family' | 'visitor_group' | 'dm';
+        worldSlug?: string;
+        toName?: string;
+        toFamilyName?: string;
+      }> = [];
+
+      if (visiting) {
+        channels.push({
+          id: 'visitor_group',
+          label: `🌐 Khu Phố ${activeWorldBrand} (Chung)`,
+          kind: 'visitor_group',
+          worldSlug: activeSlug
+        });
+        const dmSeen = new Set<string>();
+        remoteActors.forEach((actor) => {
+          const chId = `dm:${actor.sessionId}`;
+          dmSeen.add(chId);
+          channels.push({
+            id: chId,
+            label: `${actor.isHost ? '🏡' : '🌀'} ${actor.displayName}`,
+            kind: 'dm',
+            worldSlug: activeSlug,
+            toName: actor.name,
+            toFamilyName: actor.familyName
+          });
+        });
+        visitorMessages.forEach((vm) => {
+          if (vm.worldSlug !== activeSlug || vm.toSessionId === 'visitor_group') return;
+          const otherSid = vm.fromSessionId === mySid ? vm.toSessionId : vm.fromSessionId;
+          const chId = `dm:${otherSid}`;
+          if (!otherSid || otherSid === mySid || dmSeen.has(chId)) return;
+          dmSeen.add(chId);
+          const otherLabel =
+            vm.fromSessionId === mySid
+              ? vm.toName
+                ? `${vm.toName}${vm.toFamilyName ? ` (${vm.toFamilyName})` : ''}`
+                : otherSid.split('__').slice(1).join('__') || otherSid
+              : `${vm.fromName} (${vm.fromFamilyName})`;
+          channels.push({
+            id: chId,
+            label: `💬 ${otherLabel}`,
+            kind: 'dm',
+            worldSlug: activeSlug
+          });
+        });
+      } else if (remoteFam) {
+        channels.push({
+          id: `visitor_group@${remoteFam.slug}`,
+          label: `🌐 Nhóm Khu Phố ${remoteFam.familyName}`,
+          kind: 'visitor_group',
+          worldSlug: remoteFam.slug
+        });
+        remoteFam.members.forEach((rm) => {
+          const chId = `dm:${remoteFam.slug}__${rm.id}`;
+          channels.push({
+            id: chId,
+            label: `${rm.outfit || getRoleEmoji(rm.role)} ${rm.name} (${rm.role})`,
+            kind: 'dm',
+            worldSlug: remoteFam.slug,
+            toName: rm.name,
+            toFamilyName: remoteFam.familyName
+          });
+        });
+      } else {
+        channels.push({
+          id: 'family_group',
+          label: '👨‍👩‍👧‍👦 Nhóm Gia Đình',
+          kind: 'family'
+        });
+        state.members
+          .filter((m) => m.id !== me.id)
+          .forEach((m) =>
+            channels.push({
+              id: m.id,
+              label: `${m.outfit || getRoleEmoji(m.role)} ${m.name}`,
+              kind: 'family'
+            })
+          );
+        const hasVisitorChatAtHome =
+          remoteActors.length > 0 || visitorMessages.some((vm) => vm.worldSlug === homeSlug && vm.toSessionId === 'visitor_group');
+        if (hasVisitorChatAtHome) {
+          channels.push({
+            id: 'visitor_group',
+            label: `🌐 Giao Lưu Khách Tham Quan`,
+            kind: 'visitor_group',
+            worldSlug: homeSlug
+          });
         }
-      });
-      if (changed) {
-        lastHudSignature = '';
-        updateHUD();
-        saveGame();
+        const dmSeen = new Set<string>();
+        remoteActors.forEach((actor) => {
+          const chId = `dm:${actor.sessionId}`;
+          dmSeen.add(chId);
+          channels.push({
+            id: chId,
+            label: `${actor.isHost ? '🏡' : '🌀'} ${actor.displayName}`,
+            kind: 'dm',
+            worldSlug: homeSlug,
+            toName: actor.name,
+            toFamilyName: actor.familyName
+          });
+        });
+        visitorMessages.forEach((vm) => {
+          if (vm.toSessionId === 'visitor_group') return;
+          if (vm.worldSlug !== homeSlug && vm.fromSessionId !== mySid && vm.toSessionId !== mySid) return;
+          const otherSid = vm.fromSessionId === mySid ? vm.toSessionId : vm.fromSessionId;
+          const chId = `dm:${otherSid}`;
+          if (!otherSid || otherSid === mySid || dmSeen.has(chId)) return;
+          dmSeen.add(chId);
+          const otherLabel =
+            vm.fromSessionId === mySid
+              ? vm.toName
+                ? `${vm.toName}${vm.toFamilyName ? ` (${vm.toFamilyName})` : ''}`
+                : otherSid.split('__').slice(1).join('__') || otherSid
+              : `${vm.fromName} (${vm.fromFamilyName})`;
+          channels.push({
+            id: chId,
+            label: `💬 ${otherLabel}`,
+            kind: 'dm',
+            worldSlug: vm.worldSlug
+          });
+        });
       }
 
-      const channels = [
-        { id: 'family_group', label: '👨‍👩‍👧‍👦 Nhóm Gia Đình' },
-        ...state.members.filter((m) => m.id !== me.id).map((m) => ({ id: m.id, label: `${m.outfit || getRoleEmoji(m.role)} ${m.name}` }))
-      ];
+      if (!channels.some((c) => c.id === smartphoneChatTargetId)) {
+        smartphoneChatTargetId = channels[0]?.id || (visiting ? 'visitor_group' : 'family_group');
+      }
+
+      // Compute unread summary BEFORE marking current channel read
+      const beforeSummary = getUnreadSummaryByChannel(me);
+      const newlyReadIds = new Set<string>();
       const activeChannel = channels.find((ch) => ch.id === smartphoneChatTargetId) || channels[0];
+
+      if (activeChannel.kind === 'family') {
+        let changed = false;
+        (state.familyMessages as any[]).forEach((msg) => {
+          if (msg.senderId === me.id) return;
+          const match =
+            activeChannel.id === 'family_group'
+              ? msg.recipientId === 'family_group'
+              : (msg.senderId === activeChannel.id && msg.recipientId === me.id) || (msg.senderId === me.id && msg.recipientId === activeChannel.id);
+          if (match) {
+            if (!Array.isArray(msg.readBy)) msg.readBy = [];
+            if (!msg.readBy.includes(me.id)) {
+              if (msg.id) newlyReadIds.add(String(msg.id));
+              msg.readBy.push(me.id);
+              changed = true;
+            }
+          }
+        });
+        if (changed) {
+          lastHudSignature = '';
+          updateHUD();
+          saveGame();
+        }
+      } else {
+        const readSet = loadVisitorReadIds();
+        const toMark: string[] = [];
+        const targetSid = activeChannel.id.startsWith('dm:') ? activeChannel.id.slice(3) : '';
+        const groupTargetSlug = activeChannel.id.startsWith('visitor_group@')
+          ? activeChannel.id.slice('visitor_group@'.length)
+          : activeSlug;
+        visitorMessages.forEach((vm) => {
+          if (vm.fromSessionId === mySid) return;
+          const match =
+            activeChannel.kind === 'visitor_group'
+              ? vm.worldSlug === groupTargetSlug && vm.toSessionId === 'visitor_group'
+              : vm.fromSessionId === targetSid && vm.toSessionId === mySid;
+          if (match && !readSet.has(vm.id)) {
+            newlyReadIds.add(vm.id);
+            toMark.push(vm.id);
+          }
+        });
+        if (toMark.length > 0) {
+          markVisitorMessagesRead(toMark);
+          lastHudSignature = '';
+          updateHUD();
+        }
+      }
+
       const otherUnreadChannels = channels.filter(
         (ch) => ch.id !== activeChannel.id && (beforeSummary.channelUnreadCount[ch.id] || 0) > 0
       );
@@ -4750,18 +5697,113 @@ export function initB2KSGameEngine() {
         (sum, ch) => sum + (beforeSummary.channelUnreadCount[ch.id] || 0),
         0
       );
-      const msgs = (state.familyMessages as any[]).filter((msg) =>
-        activeChannel.id === 'family_group'
-          ? msg.recipientId === 'family_group'
-          : (msg.senderId === me.id && msg.recipientId === activeChannel.id) || (msg.senderId === activeChannel.id && msg.recipientId === me.id)
-      );
+
+      let msgRowsHtml = '';
+      if (activeChannel.kind === 'family') {
+        const msgs = (state.familyMessages as any[]).filter((msg) =>
+          activeChannel.id === 'family_group'
+            ? msg.recipientId === 'family_group'
+            : (msg.senderId === me.id && msg.recipientId === activeChannel.id) || (msg.senderId === activeChannel.id && msg.recipientId === me.id)
+        );
+        msgRowsHtml =
+          msgs.length === 0
+            ? `<div style="text-align:center; color:#7F8C8D; font-size:12px; margin:auto;">Chưa có tin nhắn nào trong 72 giờ qua.</div>`
+            : msgs
+                .map((m) => {
+                  const isMine = m.senderId === me.id;
+                  const sObj = state.members.find((x) => x.id === m.senderId);
+                  const isFreshUnread = !isMine && m.id && newlyReadIds.has(String(m.id));
+                  return `<div class="msg-bubble-row ${isMine ? 'me' : 'other'}${isFreshUnread ? ' msg-unread-new' : ''}"><div style="font-size:10px; color:#555; margin-bottom:2px; font-weight:600;">${isMine ? 'Bạn' : escapeHtml(sObj ? sObj.name : m.senderName)} • ${formatTimestamp(m.ts)} ${isFreshUnread ? '<span class="tag" style="background:#EF4444; color:#FFF; border-color:#B91C1C; font-size:9px;">MỚI</span>' : ''}</div><div class="msg-bubble">${escapeHtml(m.text)}</div></div>`;
+                })
+                .join('');
+      } else {
+        const targetSid = activeChannel.id.startsWith('dm:') ? activeChannel.id.slice(3) : '';
+        const groupTargetSlug = activeChannel.id.startsWith('visitor_group@')
+          ? activeChannel.id.slice('visitor_group@'.length)
+          : activeSlug;
+        const vMsgs = visitorMessages.filter((vm) => {
+          if (activeChannel.kind === 'visitor_group') {
+            return vm.worldSlug === groupTargetSlug && vm.toSessionId === 'visitor_group';
+          }
+          return (
+            (vm.fromSessionId === mySid && vm.toSessionId === targetSid) ||
+            (vm.fromSessionId === targetSid && vm.toSessionId === mySid)
+          );
+        });
+        const chatTargetDisplayName = remoteFam ? remoteFam.familyName : activeWorldBrand;
+        msgRowsHtml =
+          vMsgs.length === 0
+            ? `<div style="text-align:center; color:#7F8C8D; font-size:12px; margin:auto;">Hãy nhắn lời chào tới ${escapeHtml(chatTargetDisplayName)} nhé! 👋</div>`
+            : vMsgs
+                .map((vm) => {
+                  const isMine = vm.fromSessionId === mySid;
+                  const isFreshUnread = !isMine && newlyReadIds.has(vm.id);
+                  const senderLbl = isMine ? 'Bạn' : `${vm.fromName} (${vm.fromFamilyName})`;
+                  return `<div class="msg-bubble-row ${isMine ? 'me' : 'other'}${isFreshUnread ? ' msg-unread-new' : ''}"><div style="font-size:10px; color:#555; margin-bottom:2px; font-weight:600;">${escapeHtml(senderLbl)} • ${formatTimestamp(vm.ts)} ${isFreshUnread ? '<span class="tag" style="background:#EF4444; color:#FFF; border-color:#B91C1C; font-size:9px;">MỚI</span>' : ''}</div><div class="msg-bubble">${escapeHtml(vm.text)}</div></div>`;
+                })
+                .join('');
+      }
+
+      const remotePickerHtml = !visiting && phoneRemotePickerOpen
+        ? `<div style="background:#F5F3FF; border:2px solid #6D28D9; border-radius:12px; padding:8px; margin-bottom:6px; max-height:190px; overflow-y:auto;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:6px;">
+              <b style="font-size:11.5px; color:#4C1D95;">🌍 Chọn gia đình / khu phố để nhắn tin:</b>
+              <button type="button" class="btn btn-sm" style="padding:2px 7px; font-size:10.5px; background:#EDE9FE; color:#4C1D95; border:1px solid #8B5CF6; box-shadow:none;" onclick="refreshPhoneDirectory()">🔄</button>
+            </div>
+            ${phoneDirectoryLoading
+              ? `<div style="font-size:11px; color:#5B21B6; padding:8px; text-align:center;">⏳ Đang tải danh sách khu phố...</div>`
+              : phoneDirectoryError
+                ? `<div style="font-size:11px; color:#991B1B; padding:6px; text-align:center;">${escapeHtml(phoneDirectoryError)}</div>`
+                : `<div style="display:flex; flex-direction:column; gap:5px;">
+                    ${phoneDirectoryCache.map((fam) => {
+                      const isLockedOut = !fam.allowVisitors;
+                      const needsPw = fam.hasVisitorPasscode && !phoneUnlockedRemoteSlugs.has(fam.slug);
+                      const isChosen = phoneSelectedRemoteSlug === fam.slug;
+                      const showPwPrompt = phoneRemotePasscodePromptSlug === fam.slug;
+                      return `<div style="background:#FFF; border:1.5px solid ${isChosen ? '#6D28D9' : '#DDD6FE'}; border-radius:9px; padding:5px 7px;">
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
+                          <div style="min-width:0;">
+                            <div style="font-size:11.5px; font-weight:800; color:#1E293B; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">🏘️ ${escapeHtml(fam.familyName)}</div>
+                            <div style="font-size:10px; color:#64748B;">${fam.members.length} thành viên • ${isLockedOut ? '🔒 Đang đóng nhận khách' : needsPw ? '🔑 Có mật khẩu' : '🟢 Mở giao lưu'}</div>
+                          </div>
+                          <button type="button" class="btn btn-sm" style="padding:3px 8px; font-size:10.5px; background:${isLockedOut ? '#CBD5E1' : isChosen ? '#6D28D9' : '#0284C7'}; color:${isLockedOut ? '#475569' : '#FFF'}; box-shadow:none; flex-shrink:0;" ${isLockedOut ? 'disabled' : ''} onclick="selectPhoneRemoteFamily('${escapeHtml(fam.slug)}')">${isChosen ? '✓ Đang mở' : needsPw ? '🔑 Nhập mã' : '💬 Nhắn'}</button>
+                        </div>
+                        ${showPwPrompt ? `<div style="display:flex; gap:5px; margin-top:5px;">
+                          <input type="password" id="phone-remote-passcode-input" placeholder="Nhập mật khẩu khách..." style="flex:1; padding:4px 7px; border:1.5px solid #6D28D9; border-radius:7px; font-size:11px;" onkeypress="if(event.key==='Enter') submitPhoneRemotePasscode('${escapeHtml(fam.slug)}')">
+                          <button type="button" class="btn btn-sm btn-primary" style="padding:3px 8px; font-size:10.5px;" onclick="submitPhoneRemotePasscode('${escapeHtml(fam.slug)}')">Mở</button>
+                        </div>` : ''}
+                      </div>`;
+                    }).join('')}
+                  </div>`
+            }
+          </div>`
+        : '';
+
+      const remoteCrossBarHtml = !visiting
+        ? `<div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:6px;">
+            ${remoteFam
+              ? `<div style="flex:1; background:#EDE9FE; border:1.5px solid #7C3AED; border-radius:9px; padding:4px 8px; display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:11px; color:#4C1D95; font-weight:700;">
+                  <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">🌍 Đang nhắn: <b>${escapeHtml(remoteFam.familyName)}</b></span>
+                  <div style="display:flex; gap:4px; flex-shrink:0;">
+                    <button type="button" class="btn btn-sm" style="padding:2px 6px; font-size:10px; background:#FFF; color:#5B21B6; border:1px solid #8B5CF6; box-shadow:none;" onclick="togglePhoneRemotePicker()">Đổi phố</button>
+                    <button type="button" class="btn btn-sm" style="padding:2px 6px; font-size:10px; background:#6D28D9; color:#FFF; box-shadow:none;" onclick="clearPhoneRemoteFamily()">✖ Về nhà</button>
+                  </div>
+                </div>`
+              : `<button type="button" class="btn btn-sm" style="width:100%; background:#F5F3FF; color:#5B21B6; border:1.5px solid #8B5CF6; box-shadow:none; font-size:11px; font-weight:700; padding:5px 8px; justify-content:space-between;" onclick="togglePhoneRemotePicker()">
+                  <span>🌍 Nhắn tin sang khu phố khác (không cần qua cổng)</span>
+                  <span>${phoneRemotePickerOpen ? '▲' : '▾'}</span>
+                </button>`
+            }
+          </div>${remotePickerHtml}`
+        : '';
 
       body.innerHTML = `
         <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
           <button type="button" class="btn btn-sm" style="background:#34495E;" onclick="switchSmartphoneView('home')">◀ Trang chủ</button>
-          <b style="font-size:14px; color:#006AFF;">💬 Family Messenger</b>
+          <b style="font-size:14px; color:#006AFF;">💬 ${visiting ? `Chat @ ${escapeHtml(activeWorldBrand)}` : remoteFam ? `Chat @ ${escapeHtml(remoteFam.familyName)}` : 'Family Messenger'}</b>
           <span class="tag" style="background:#D6EAF8; font-size:10px;">Lưu 72h</span>
         </div>
+        ${remoteCrossBarHtml}
         <div style="position:relative; margin-bottom:6px; z-index:25;">
           <button
             type="button"
@@ -4789,11 +5831,11 @@ export function initB2KSGameEngine() {
                   const sendersForCh = beforeSummary.channelSenders[ch.id] || [];
                   const unreadBadge =
                     unreadForCh > 0
-                      ? ch.id === 'family_group' && sendersForCh.length > 0
+                      ? (ch.kind === 'family' && ch.id === 'family_group' || ch.kind === 'visitor_group') && sendersForCh.length > 0
                         ? `🔴 ${unreadForCh} (${sendersForCh.join(', ')})`
                         : `🔴 ${unreadForCh}`
                       : '';
-                  return `<button type="button" class="btn btn-sm ${active ? 'btn-primary' : unreadForCh > 0 ? 'phone-unread-channel' : ''}" style="width:100%; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 9px; text-align:left; ${active ? '' : unreadForCh > 0 ? '' : 'background:#F8FAFC; color:#0F172A; border-color:#CBD5E1; box-shadow:none;'}" onclick="switchSmartphoneView('messenger', '${ch.id}')">
+                  return `<button type="button" class="btn btn-sm ${active ? 'btn-primary' : unreadForCh > 0 ? 'phone-unread-channel' : ''}" style="width:100%; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 9px; text-align:left; ${active ? '' : unreadForCh > 0 ? '' : 'background:#F8FAFC; color:#0F172A; border-color:#CBD5E1; box-shadow:none;'}" onclick="switchSmartphoneView('messenger', '${escapeHtml(ch.id)}')">
                     <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(ch.label)}</span>
                     ${active
                       ? '<span style="font-size:10px; font-weight:800; background:rgba(255,255,255,0.22); padding:1px 6px; border-radius:999px; flex-shrink:0;">✓ Đang xem</span>'
@@ -4813,23 +5855,14 @@ export function initB2KSGameEngine() {
               .map((ch) => {
                 const cnt = beforeSummary.channelUnreadCount[ch.id] || 0;
                 const sNames = (beforeSummary.channelSenders[ch.id] || []).join(', ');
-                const titleTxt = ch.id === 'family_group' ? `Nhóm (${sNames})` : ch.label;
-                return `<button type="button" class="btn btn-sm btn-danger" style="padding:2px 7px; font-size:11px;" onclick="switchSmartphoneView('messenger', '${ch.id}')">${escapeHtml(titleTxt)} (${cnt})</button>`;
+                const titleTxt = ch.id === 'family_group' ? `Nhóm (${sNames})` : ch.kind === 'visitor_group' ? `Khu phố (${sNames})` : ch.label;
+                return `<button type="button" class="btn btn-sm btn-danger" style="padding:2px 7px; font-size:11px;" onclick="switchSmartphoneView('messenger', '${escapeHtml(ch.id)}')">${escapeHtml(titleTxt)} (${cnt})</button>`;
               })
               .join('')}
           </div>
         ` : ''}
         <div id="phone-msg-feed" style="flex:1; overflow-y:auto; background:rgba(255,255,255,0.85); border:2px solid #2C3E50; border-radius:12px; padding:8px; display:flex; flex-direction:column; gap:8px; margin-bottom:8px;">
-          ${msgs.length === 0
-            ? `<div style="text-align:center; color:#7F8C8D; font-size:12px; margin:auto;">Chưa có tin nhắn nào trong 72 giờ qua.</div>`
-            : msgs
-                .map((m) => {
-                  const isMine = m.senderId === me.id;
-                  const sObj = state.members.find((x) => x.id === m.senderId);
-                  const isFreshUnread = !isMine && m.id && newlyReadIds.has(String(m.id));
-                  return `<div class="msg-bubble-row ${isMine ? 'me' : 'other'}${isFreshUnread ? ' msg-unread-new' : ''}"><div style="font-size:10px; color:#555; margin-bottom:2px; font-weight:600;">${isMine ? 'Bạn' : escapeHtml(sObj ? sObj.name : m.senderName)} • ${formatTimestamp(m.ts)} ${isFreshUnread ? '<span class="tag" style="background:#EF4444; color:#FFF; border-color:#B91C1C; font-size:9px;">MỚI</span>' : ''}</div><div class="msg-bubble">${escapeHtml(m.text)}</div></div>`;
-                })
-                .join('')}
+          ${msgRowsHtml}
         </div>
         <div style="display:flex; gap:6px;">
           <input type="text" id="phone-msg-input" placeholder="Nhập tin nhắn..." style="flex:1; padding:7px 9px; border:2px solid #2C3E50; border-radius:10px; font-size:13px;" onkeypress="if(event.key==='Enter') sendSmartphoneMessage()">
@@ -5005,10 +6038,12 @@ export function initB2KSGameEngine() {
     }
 
     if (smartphoneCurrentView === 'maps') {
+      const worldLocState = getActiveWorldLocationsState();
       const currentTarget = getResolvedNavTarget();
-      const resolvedLocs = resolveNeighborhoodLocations(state);
+      const resolvedLocs = resolveNeighborhoodLocations(worldLocState);
       const listHtml = resolvedLocs.map((loc) => {
-        const distM = me.scene === 'neighborhood' ? Math.round(Math.hypot(me.x - loc.x, me.y - loc.y) / 10) : null;
+        const ent = getLocationEntrancePos(loc);
+        const distM = me.scene === 'neighborhood' ? Math.round(Math.hypot(me.x - ent.x, me.y - ent.y) / 10) : null;
         const isCurrent = currentTarget?.id === loc.id;
         return `
           <div style="background:${isCurrent ? '#ECFDF5' : '#FFFFFF'}; border:2px solid ${isCurrent ? '#16A34A' : '#2C3E50'}; border-radius:12px; padding:8px 10px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
@@ -5026,7 +6061,7 @@ export function initB2KSGameEngine() {
       body.innerHTML = `
         <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
           <button type="button" class="btn btn-sm" style="background:#34495E;" onclick="switchSmartphoneView('home')">◀ Trang chủ</button>
-          <b style="font-size:14px; color:#0F766E;">🗺️ Chỉ Đường ${escapeHtml(brand)}</b>
+          <b style="font-size:14px; color:#0F766E;">🗺️ Chỉ Đường ${escapeHtml(activeWorldBrand)}</b>
           <span class="tag" style="background:#CCFBF1; font-size:10px;">Minimap</span>
         </div>
         ${currentTarget ? `
@@ -5096,6 +6131,7 @@ export function initB2KSGameEngine() {
 
   /* ==================== 17. GLOBAL WINDOW & REACT BRIDGE BINDINGS ==================== */
   function selectMemberById(memberId: string) {
+    if (guardRestrictedWhileVisiting('Đổi nhân vật')) return;
     AudioEngine.playClick();
     controller3d?.clearTapTarget();
     state.currentUserId = memberId;
@@ -5122,6 +6158,9 @@ export function initB2KSGameEngine() {
     const modal = document.getElementById('smartphone-modal');
     if (modal) modal.style.display = 'flex';
     renderSmartphoneScreen();
+    if (initialView === 'messenger' && !isVisitingWorld() && phoneSelectedRemoteSlug) {
+      fetchRemoteNeighborhoodMessages(phoneSelectedRemoteSlug);
+    }
   }
 
   function renderPetShopModal() {
@@ -5624,6 +6663,10 @@ export function initB2KSGameEngine() {
     renderSmartphoneScreen();
   };
   w.switchSmartphoneView = (viewName: 'home' | 'messenger' | 'tasks' | 'maps' | 'robot', targetId?: string) => {
+    if (isVisitingWorld() && (viewName === 'tasks' || viewName === 'robot')) {
+      guardRestrictedWhileVisiting(viewName === 'tasks' ? 'Bảng Nhiệm vụ' : 'Robot nhắc nhở');
+      return;
+    }
     AudioEngine.playClick();
     smartphoneCurrentView = viewName;
     smartphoneChannelMenuOpen = false;
@@ -5631,6 +6674,92 @@ export function initB2KSGameEngine() {
       if (viewName === 'robot') smartphoneRobotChildId = targetId;
       else smartphoneChatTargetId = targetId;
     }
+    renderSmartphoneScreen();
+    if (viewName === 'messenger' && !isVisitingWorld() && phoneSelectedRemoteSlug) {
+      fetchRemoteNeighborhoodMessages(phoneSelectedRemoteSlug);
+    }
+  };
+  w.togglePhoneRemotePicker = () => {
+    if (isVisitingWorld()) return;
+    AudioEngine.playClick();
+    phoneRemotePickerOpen = !phoneRemotePickerOpen;
+    phoneRemotePasscodePromptSlug = null;
+    renderSmartphoneScreen();
+    if (phoneRemotePickerOpen && phoneDirectoryCache.length === 0 && !phoneDirectoryLoading) {
+      refreshPhoneDirectory(false);
+    }
+  };
+  w.refreshPhoneDirectory = () => {
+    if (isVisitingWorld()) return;
+    AudioEngine.playClick();
+    refreshPhoneDirectory(false);
+  };
+  w.selectPhoneRemoteFamily = (slug: string) => {
+    if (isVisitingWorld()) return;
+    const cleanSlug = normalizeFamilySlug(slug);
+    const fam = phoneDirectoryCache.find((f) => f.slug === cleanSlug);
+    if (!fam) return;
+    if (!fam.allowVisitors) {
+      AudioEngine.playError();
+      return showToast(`🔒 Gia đình ${fam.familyName} đang tạm đóng giao lưu khu phố!`);
+    }
+    if (fam.hasVisitorPasscode && !phoneUnlockedRemoteSlugs.has(fam.slug)) {
+      AudioEngine.playClick();
+      phoneRemotePasscodePromptSlug = phoneRemotePasscodePromptSlug === fam.slug ? null : fam.slug;
+      renderSmartphoneScreen();
+      return;
+    }
+    AudioEngine.playSuccess();
+    phoneSelectedRemoteSlug = fam.slug;
+    phoneRemotePickerOpen = false;
+    phoneRemotePasscodePromptSlug = null;
+    smartphoneChatTargetId = `visitor_group@${fam.slug}`;
+    renderSmartphoneScreen();
+    fetchRemoteNeighborhoodMessages(fam.slug);
+  };
+  w.submitPhoneRemotePasscode = async (slug: string) => {
+    if (isVisitingWorld() || !deviceConfig.firebaseUrl) return;
+    const cleanSlug = normalizeFamilySlug(slug);
+    const fam = phoneDirectoryCache.find((f) => f.slug === cleanSlug);
+    if (!fam) return;
+    const inp = document.getElementById('phone-remote-passcode-input') as HTMLInputElement | null;
+    const code = String(inp?.value || '').trim();
+    if (!code) {
+      AudioEngine.playError();
+      return showToast('🔑 Vui lòng nhập mật khẩu khách!');
+    }
+    try {
+      const fbRoot = getFirebaseRootForSlug(cleanSlug);
+      const [metaRes, sharedRes] = await Promise.all([
+        fetch(`${deviceConfig.firebaseUrl}/${fbRoot}/auth_meta.json`, { cache: 'no-store' }),
+        fetch(`${deviceConfig.firebaseUrl}/${fbRoot}/shared/visitorPasscode.json`, { cache: 'no-store' })
+      ]);
+      const [metaVal, sharedPw] = await Promise.all([metaRes.json().catch(() => null), sharedRes.json().catch(() => null)]);
+      const expected = String(metaVal?.visitorPasscode || sharedPw || '').trim();
+      if (expected && code !== expected) {
+        AudioEngine.playError();
+        return showToast('❌ Mật khẩu khách chưa đúng!');
+      }
+      phoneUnlockedRemoteSlugs.add(cleanSlug);
+      phoneSelectedRemoteSlug = cleanSlug;
+      phoneRemotePickerOpen = false;
+      phoneRemotePasscodePromptSlug = null;
+      smartphoneChatTargetId = `visitor_group@${cleanSlug}`;
+      AudioEngine.playSuccess();
+      showToast(`🔓 Đã mở kênh nhắn tin với khu phố ${fam.familyName}!`);
+      renderSmartphoneScreen();
+      fetchRemoteNeighborhoodMessages(cleanSlug);
+    } catch {
+      AudioEngine.playError();
+      showToast('⚠️ Không thể kiểm tra mật khẩu lúc này.');
+    }
+  };
+  w.clearPhoneRemoteFamily = () => {
+    AudioEngine.playClick();
+    phoneSelectedRemoteSlug = null;
+    phoneRemotePickerOpen = false;
+    phoneRemotePasscodePromptSlug = null;
+    smartphoneChatTargetId = 'family_group';
     renderSmartphoneScreen();
   };
   w.selectPhoneRobotChild = (childId: string) => {
@@ -5708,7 +6837,7 @@ export function initB2KSGameEngine() {
   };
   w.renderSmartphoneScreen = renderSmartphoneScreen;
   w.setNavigationTarget = (locId: string) => {
-    const loc = resolveNeighborhoodLocations(state).find((l) => l.id === locId);
+    const loc = resolveNeighborhoodLocations(getActiveWorldLocationsState()).find((l) => l.id === locId);
     if (!loc) return;
     AudioEngine.playSuccess();
     activeNavTargetId = locId;
@@ -5730,6 +6859,7 @@ export function initB2KSGameEngine() {
     updateHUD();
   };
   w.openPetCollectionModal = () => {
+    if (guardRestrictedWhileVisiting('Thú cưng')) return;
     petModalMode = 'hud_collection';
     petShopTab = 'my_pets';
     openModal('pet-shop-modal');
@@ -5981,12 +7111,62 @@ export function initB2KSGameEngine() {
     const text = inp.value.trim();
     if (!text) return;
     const me = getCurrentUser();
+    const targetId = smartphoneChatTargetId || (isVisitingWorld() ? 'visitor_group' : 'family_group');
+    if (targetId === 'visitor_group' || targetId.startsWith('visitor_group@') || targetId.startsWith('dm:')) {
+      if (targetId.startsWith('visitor_group@')) {
+        const targetSlug = targetId.slice('visitor_group@'.length);
+        sendVisitorMessage(text, 'visitor_group', targetSlug);
+      } else if (targetId.startsWith('dm:')) {
+        const recipientSessionId = targetId.slice(3);
+        const targetSlug =
+          phoneSelectedRemoteSlug ||
+          (!isVisitingWorld() && recipientSessionId.includes('__')
+            ? recipientSessionId.split('__')[0]
+            : undefined);
+        let recDisplay: { name?: string; familyName?: string } | undefined;
+        if (recipientSessionId.includes('__')) {
+          const [rSlug, ...rIdParts] = recipientSessionId.split('__');
+          const rMemId = rIdParts.join('__');
+          const dirFam = phoneDirectoryCache.find((f) => f.slug === normalizeFamilySlug(rSlug));
+          const dirMem = dirFam?.members.find((m) => m.id === rMemId);
+          if (dirFam && dirMem) {
+            recDisplay = { name: dirMem.name, familyName: dirFam.familyName };
+          }
+        }
+        if (!recDisplay) {
+          const actor = computeRemoteNeighborhoodActors().find((a) => a.sessionId === recipientSessionId);
+          if (actor) recDisplay = { name: actor.name, familyName: actor.familyName };
+        }
+        if (!recDisplay) {
+          const prevMsg = visitorMessages.find(
+            (m) => m.fromSessionId === recipientSessionId || (m.toSessionId === recipientSessionId && m.toName)
+          );
+          if (prevMsg) {
+            recDisplay =
+              prevMsg.fromSessionId === recipientSessionId
+                ? { name: prevMsg.fromName, familyName: prevMsg.fromFamilyName }
+                : { name: prevMsg.toName, familyName: prevMsg.toFamilyName };
+          }
+        }
+        sendVisitorMessage(text, recipientSessionId, targetSlug, recDisplay);
+      } else {
+        sendVisitorMessage(text, 'visitor_group');
+      }
+      AudioEngine.playClick();
+      inp.value = '';
+      renderSmartphoneScreen();
+      return;
+    }
+    if (isVisitingWorld()) {
+      guardRestrictedWhileVisiting('Nhóm gia đình riêng');
+      return;
+    }
     if (!Array.isArray(state.familyMessages)) state.familyMessages = [];
     (state.familyMessages as any[]).push({
       id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       senderId: me.id,
       senderName: me.name,
-      recipientId: smartphoneChatTargetId || 'family_group',
+      recipientId: targetId,
       text,
       ts: Date.now(),
       readBy: [me.id]
@@ -6125,6 +7305,15 @@ export function initB2KSGameEngine() {
     const count = words.filter((wd) => ENGLISH_WORDS.has(wd)).length;
     const isEng = !hasVN && words.length >= 2 && (count >= 2 || (words.length >= 3 && count >= 1));
 
+    if (isVisitingWorld()) {
+      if (isEng) speakEnglish(text, 0.9);
+      else AudioEngine.playClick();
+      triggerSpeechBubble(user, text, false);
+      input.value = '';
+      pushVisitorPresence(true);
+      return;
+    }
+
     if (isEng) {
       speakEnglish(text, 0.9);
       const chatCfg = getActivityConfig('english_chat');
@@ -6180,6 +7369,7 @@ export function initB2KSGameEngine() {
   };
 
   w.enterHouseScene = () => {
+    if (guardRestrictedWhileVisiting('Vào nhà phố khác')) return;
     const user = getCurrentUser();
     const { yShift } = getHouseLayoutMetrics();
     controller3d?.clearTapTarget();
@@ -7546,87 +8736,7 @@ export function initB2KSGameEngine() {
       saveGame(true);
       return { ok: true, msg: `🗑️ Đã xóa thành viên "${target.name}" khỏi gia đình.` };
     },
-    fetchOtherFamiliesDirectory: async () => {
-      publishFamilyDirectorySummary();
-      const fbUrl = deviceConfig.firebaseUrl;
-      if (!fbUrl) return [];
-      const currentSlug = getActiveFamilySlug();
-      const bySlug = new Map<string, OtherFamilySummary>();
-
-      try {
-        const dirRes = await fetch(`${fbUrl}/b2ks_family_directory.json`);
-        const dirData = await dirRes.json();
-        if (dirData && typeof dirData === 'object') {
-          Object.entries(dirData).forEach(([slug, val]: [string, any]) => {
-            if (!val || typeof val !== 'object' || slug === currentSlug || val.deleted) return;
-            if (!Array.isArray(val.members) || val.members.length === 0) return;
-            bySlug.set(slug, {
-              slug,
-              familyName: String(val.familyName || slug),
-              updatedAt: Number(val.updatedAt) || 0,
-              dailyParentAllowance: typeof val.dailyParentAllowance === 'number' ? val.dailyParentAllowance : undefined,
-              members: val.members.map((m: any) => ({
-                id: String(m.id || ''),
-                name: String(m.name || 'Thành viên'),
-                role: String(m.role || 'Con gái'),
-                age: typeof m.age === 'number' ? m.age : undefined,
-                outfit: String(m.outfit || ''),
-                points: Number(m.points) || 0
-              }))
-            });
-          });
-        }
-      } catch {
-        // ignore directory error
-      }
-
-      try {
-        const rootRes = await fetch(`${fbUrl}/.json?shallow=true`);
-        const rootKeys = await rootRes.json();
-        if (rootKeys && typeof rootKeys === 'object') {
-          const namespaces = Object.keys(rootKeys).filter(
-            (k) => k === 'b2ks_family_rpg_v16' || k.startsWith('b2ks_family_ns_')
-          );
-          const toProbe = namespaces
-            .map((ns) => ({ ns, slug: ns === 'b2ks_family_rpg_v16' ? 'b2ks' : ns.replace(/^b2ks_family_ns_/, '') }))
-            .filter((item) => item.slug !== currentSlug && !bySlug.has(item.slug))
-            .slice(0, 12);
-
-          await Promise.all(
-            toProbe.map(async ({ ns, slug }) => {
-              try {
-                const [fnRes, memRes] = await Promise.all([
-                  fetch(`${fbUrl}/${ns}/shared/familyName.json`),
-                  fetch(`${fbUrl}/${ns}/shared/members.json`)
-                ]);
-                const [fnVal, memVal] = await Promise.all([fnRes.json(), memRes.json()]);
-                if (Array.isArray(memVal) && memVal.length > 0) {
-                  bySlug.set(slug, {
-                    slug,
-                    familyName: typeof fnVal === 'string' && fnVal.trim() ? fnVal.trim() : slug.toUpperCase(),
-                    updatedAt: 0,
-                    members: memVal.map((m: any) => ({
-                      id: String(m.id || ''),
-                      name: String(m.name || 'Thành viên'),
-                      role: String(m.role || 'Con gái'),
-                      age: typeof m.age === 'number' ? m.age : undefined,
-                      outfit: String(m.outfit || ''),
-                      points: Number(m.points) || 0
-                    }))
-                  });
-                }
-              } catch {
-                // ignore single namespace probe error
-              }
-            })
-          );
-        }
-      } catch {
-        // ignore shallow probe error
-      }
-
-      return Array.from(bySlug.values()).sort((a, b) => a.familyName.localeCompare(b.familyName));
-    },
+    fetchOtherFamiliesDirectory: () => fetchOtherFamiliesDirectoryInternal(),
     getBgmTheme: () => AudioEngine.themeId,
     setBgmTheme: (themeId: BgmThemeId) => {
       AudioEngine.init();
@@ -8713,7 +9823,10 @@ export function initB2KSGameEngine() {
         };
       }
 
-      // Authenticated! Now load target family state cleanly
+      // Authenticated! Ensure any prior portal visit ends cleanly before switching home family
+      if (visitingWorld) {
+        returnHomeNeighborhood(true);
+      }
       loadGame(cleanFamily);
       if (remoteAuthMeta && typeof remoteAuthMeta === 'object') {
         if ((remoteAuthMeta.gamePasswordUpdatedAt || 0) >= (state.gamePasswordUpdatedAt || 0) && remoteAuthMeta.gamePassword) {
@@ -8727,6 +9840,13 @@ export function initB2KSGameEngine() {
         if ((remoteAuthMeta.familyNameUpdatedAt || 0) >= (state.familyNameUpdatedAt || 0) && remoteAuthMeta.familyName) {
           state.familyName = String(remoteAuthMeta.familyName);
           state.familyNameUpdatedAt = remoteAuthMeta.familyNameUpdatedAt || 0;
+        }
+        if ((remoteAuthMeta.visitorSettingsUpdatedAt || 0) >= (state.visitorSettingsUpdatedAt || 0)) {
+          state.allowVisitors = remoteAuthMeta.allowVisitors !== false;
+          if (typeof remoteAuthMeta.visitorPasscode === 'string') {
+            state.visitorPasscode = remoteAuthMeta.visitorPasscode;
+          }
+          state.visitorSettingsUpdatedAt = remoteAuthMeta.visitorSettingsUpdatedAt || 0;
         }
       } else if (fbUrl && !hasLocalSaveFile) {
         try {
@@ -8791,6 +9911,35 @@ export function initB2KSGameEngine() {
         }
       });
       return out;
+    },
+    isVisitingWorld,
+    getVisitingWorld: () => (visitingWorld ? { ...visitingWorld } : null),
+    enterNeighborhoodPortal,
+    returnHomeNeighborhood,
+    getRemoteNeighborhoodActors: computeRemoteNeighborhoodActors,
+    getSessionPlayerId,
+    getVisitorSettings: () => ({
+      allowVisitors: state.allowVisitors !== false,
+      visitorPasscode: state.visitorPasscode || '',
+      visitorSettingsUpdatedAt: state.visitorSettingsUpdatedAt || 0
+    }),
+    setVisitorSettings: (opts: { allowVisitors: boolean; visitorPasscode?: string }) => {
+      const cleanPass = String(opts.visitorPasscode ?? '').trim().slice(0, 16);
+      state.allowVisitors = Boolean(opts.allowVisitors);
+      state.visitorPasscode = cleanPass;
+      state.visitorSettingsUpdatedAt = Date.now();
+      persistDurableSecrets();
+      saveGame(true);
+      publishFamilyDirectorySummary();
+      notifySubscribers();
+      return {
+        ok: true,
+        msg: state.allowVisitors
+          ? cleanPass
+            ? `🌀 Đã MỞ Cánh Cửa Thần Kỳ (Mật khẩu khách: ${cleanPass}).`
+            : '🌀 Đã MỞ Cánh Cửa Thần Kỳ (Cho phép tự do tham quan).'
+          : '🔒 Đã ĐÓNG Cánh Cửa Thần Kỳ — các khu phố khác tạm thời không thể ghé thăm.'
+      };
     },
     subscribe: (fn: () => void) => {
       subscribers.add(fn);
@@ -9016,11 +10165,12 @@ export function initB2KSGameEngine() {
       manualChatOrigin = null;
     }
 
+    const visiting = isVisitingWorld();
     const chatCfg = getActivityConfig('english_chat');
-    const chatRewardText = chatCfg.enabled && chatCfg.reward > 0 ? `+${chatCfg.reward}⭐` : '+0⭐';
+    const chatRewardText = !visiting && chatCfg.enabled && chatCfg.reward > 0 ? `+${chatCfg.reward}⭐` : '+0⭐';
 
     let contextPlaceholder: string | null = null;
-    if (me.scene === 'neighborhood') {
+    if (!visiting && me.scene === 'neighborhood') {
       if (Math.hypot(me.x - 175, me.y - 425) < 95) {
         contextPlaceholder = `💬 Luyện Tiếng Anh tại Công viên (${chatRewardText})...`;
       } else if (Math.hypot(me.x - 1540, me.y - 1400) < 95) {
@@ -9028,12 +10178,22 @@ export function initB2KSGameEngine() {
       }
     }
 
-    if (!contextPlaceholder) {
+    if (!contextPlaceholder && !visiting) {
       const nearOther = state.members.find(
         (other) => other.id !== me.id && other.scene === me.scene && Math.hypot(me.x - other.x, me.y - other.y) < 85
       );
       if (nearOther) {
         contextPlaceholder = `💬 Nói với ${nearOther.name} (${chatRewardText} nếu dùng Tiếng Anh)...`;
+      }
+    }
+
+    if (!contextPlaceholder && me.scene === 'neighborhood') {
+      const remoteActors = computeRemoteNeighborhoodActors();
+      const nearRemote = remoteActors.find((a) => Math.hypot(me.x - a.x, me.y - a.y) < 90);
+      if (nearRemote) {
+        contextPlaceholder = visiting
+          ? `💬 Trò chuyện cùng ${nearRemote.displayName}...`
+          : `💬 Nói với khách ${nearRemote.displayName}...`;
       }
     }
 
@@ -9055,10 +10215,66 @@ export function initB2KSGameEngine() {
 
   function getWorldInteractables() {
     const me = getCurrentUser();
-    const brand = (state.familyName || 'B2KS').trim() || 'B2KS';
+    const visiting = isVisitingWorld();
+    const homeBrand = (state.familyName || 'B2KS').trim() || 'B2KS';
+    const activeBrand = visiting && visitingWorld ? visitingWorld.visitFamilyName : homeBrand;
     const items: { x: number; y: number; radius: number; label: string; action: () => void }[] = [];
     const chatCfg = getActivityConfig('english_chat');
-    const chatRewardText = chatCfg.enabled && chatCfg.reward > 0 ? `+${chatCfg.reward}⭐` : '+0⭐';
+    const chatRewardText = !visiting && chatCfg.enabled && chatCfg.reward > 0 ? `+${chatCfg.reward}⭐` : '+0⭐';
+
+    if (visiting) {
+      if (me.scene === 'neighborhood') {
+        const resolvedLocs = resolveNeighborhoodLocations(getActiveWorldLocationsState());
+        const locById = new Map(resolvedLocs.map((l) => [l.id, l]));
+        const pPortal = locById.get('magic_portal');
+        const pArcade = locById.get('arcade');
+        const pSoccer = locById.get('soccer');
+
+        if (pPortal) {
+          const pt = getLocationEntrancePos(pPortal);
+          items.push({
+            x: pt.x,
+            y: pt.y,
+            radius: 100,
+            label: `🌀 Cánh Cửa Thần Kỳ (Về ${homeBrand} / Đổi phố)`,
+            action: () => openReactModal('magic_portal')
+          });
+        }
+        if (pArcade) {
+          const pt = getLocationEntrancePos(pArcade);
+          items.push({
+            x: pt.x,
+            y: pt.y,
+            radius: 95,
+            label: '🕹️ Vào Khu Vui Chơi Online (1⭐/lượt)',
+            action: () => openModal('arcade-modal')
+          });
+        }
+        if (pSoccer) {
+          const pt = getLocationEntrancePos(pSoccer);
+          items.push({
+            x: pt.x,
+            y: pt.y,
+            radius: 145,
+            label: `⚽ Sân Bóng Đá ${activeBrand} (1P / 2P / Xem)`,
+            action: () => openModal('soccer-modal')
+          });
+        }
+
+        computeRemoteNeighborhoodActors().forEach((actor) => {
+          items.push({
+            x: actor.x,
+            y: actor.y,
+            radius: 68,
+            label: `💬 Nói với ${actor.displayName}`,
+            action: () => {
+              openContextualChatBar(`💬 Trò chuyện cùng ${actor.displayName}...`, `Hi ${actor.name}! Nice to meet you!`);
+            }
+          });
+        });
+      }
+      return items;
+    }
 
     if (me.scene === 'neighborhood') {
       const resolvedLocs = resolveNeighborhoodLocations(state);
@@ -9080,18 +10296,20 @@ export function initB2KSGameEngine() {
       const pZoo = locById.get('zoo');
       const pRead = locById.get('reading_corner');
       const pSoccer = locById.get('soccer');
+      const pPortal = locById.get('magic_portal');
 
-      if (pHouse) items.push({ x: pHouse.x, y: pHouse.y, radius: 75, label: '🏠 Vào nhà', action: () => openModal('house-modal') });
-      if (pEngPark) items.push({ x: pEngPark.x, y: pEngPark.y, radius: 82, label: '💬 Luyện Tiếng Anh', action: () => { openContextualChatBar(`💬 Nhập câu tiếng Anh tại Công viên (${chatRewardText})...`); showToast(`💡 Hãy nhập một câu tiếng Anh để nhận ${chatRewardText}!`); } });
-      if (pSuper) items.push({ x: pSuper.x, y: pSuper.y, radius: 88, label: '🏪 Vào Siêu thị', action: () => openModal('shop-modal') });
-      if (pCW) items.push({ x: pCW.x, y: pCW.y, radius: 92, label: '🌌 Trung Tâm Xuyên Thế Giới', action: () => openReactModal('cross_world') });
-      if (pEngCenter) items.push({ x: pEngCenter.x, y: pEngCenter.y, radius: 88, label: '🎓 Vào Trung Tâm Tiếng Anh', action: () => openModal('english-center-modal') });
-      if (pFashion) items.push({ x: pFashion.x, y: pFashion.y, radius: 88, label: '👗 Cửa Hàng Thời Trang', action: () => openModal('fashion-modal') });
-      if (pArcade) items.push({ x: pArcade.x, y: pArcade.y, radius: 92, label: '🕹️ Vào Khu Vui Chơi (1⭐/lượt)', action: () => openModal('arcade-modal') });
-      if (pLab) items.push({ x: pLab.x, y: pLab.y, radius: 90, label: '🧪 Vào Phòng Thí Nghiệm (10⭐)', action: () => openModal('invention-lab-modal') });
-      if (pFlea) items.push({ x: pFlea.x, y: pFlea.y, radius: 92, label: `🎪 Vào Chợ Trời ${brand}`, action: () => openReactModal('flea_market') });
-      if (pChurch) items.push({ x: pChurch.x, y: pChurch.y, radius: 95, label: '⛪ Vào Nhà Thờ Tin Lành (Đố Kinh Thánh)', action: () => openReactModal('church_bible') });
-      if (pSalon) items.push({ x: pSalon.x, y: pSalon.y, radius: 88, label: '💇 Salon Tóc', action: () => openModal('salon-modal') });
+      if (pHouse) { const pt = getLocationEntrancePos(pHouse); items.push({ x: pt.x, y: pt.y, radius: 75, label: '🏠 Vào nhà', action: () => openModal('house-modal') }); }
+      if (pEngPark) { const pt = getLocationEntrancePos(pEngPark); items.push({ x: pt.x, y: pt.y, radius: 82, label: '💬 Luyện Tiếng Anh', action: () => { openContextualChatBar(`💬 Nhập câu tiếng Anh tại Công viên (${chatRewardText})...`); showToast(`💡 Hãy nhập một câu tiếng Anh để nhận ${chatRewardText}!`); } }); }
+      if (pSuper) { const pt = getLocationEntrancePos(pSuper); items.push({ x: pt.x, y: pt.y, radius: 88, label: '🏪 Vào Siêu thị', action: () => openModal('shop-modal') }); }
+      if (pCW) { const pt = getLocationEntrancePos(pCW); items.push({ x: pt.x, y: pt.y, radius: 92, label: '🌌 Trung Tâm Xuyên Thế Giới', action: () => openReactModal('cross_world') }); }
+      if (pEngCenter) { const pt = getLocationEntrancePos(pEngCenter); items.push({ x: pt.x, y: pt.y, radius: 88, label: '🎓 Vào Trung Tâm Tiếng Anh', action: () => openModal('english-center-modal') }); }
+      if (pFashion) { const pt = getLocationEntrancePos(pFashion); items.push({ x: pt.x, y: pt.y, radius: 88, label: '👗 Cửa Hàng Thời Trang', action: () => openModal('fashion-modal') }); }
+      if (pArcade) { const pt = getLocationEntrancePos(pArcade); items.push({ x: pt.x, y: pt.y, radius: 92, label: '🕹️ Vào Khu Vui Chơi (1⭐/lượt)', action: () => openModal('arcade-modal') }); }
+      if (pLab) { const pt = getLocationEntrancePos(pLab); items.push({ x: pt.x, y: pt.y, radius: 90, label: '🧪 Vào Phòng Thí Nghiệm (10⭐)', action: () => openModal('invention-lab-modal') }); }
+      if (pFlea) { const pt = getLocationEntrancePos(pFlea); items.push({ x: pt.x, y: pt.y, radius: 92, label: `🎪 Vào Chợ Trời ${homeBrand}`, action: () => openReactModal('flea_market') }); }
+      if (pChurch) { const pt = getLocationEntrancePos(pChurch); items.push({ x: pt.x, y: pt.y, radius: 95, label: '⛪ Vào Nhà Thờ Tin Lành (Đố Kinh Thánh)', action: () => openReactModal('church_bible') }); }
+      if (pSalon) { const pt = getLocationEntrancePos(pSalon); items.push({ x: pt.x, y: pt.y, radius: 88, label: '💇 Salon Tóc', action: () => openModal('salon-modal') }); }
+      if (pPortal) { const pt = getLocationEntrancePos(pPortal); items.push({ x: pt.x, y: pt.y, radius: 100, label: '🌀 Cánh Cửa Thần Kỳ (Tham quan phố bạn)', action: () => openReactModal('magic_portal') }); }
 
       foreignNpcStates.forEach((npc) => {
         items.push({
@@ -9112,17 +10330,32 @@ export function initB2KSGameEngine() {
         : parkSt.onCooldown
         ? `⛲ Nghỉ chân (Chờ ${Math.ceil(parkSt.remainMs / 60000)}p)`
         : '⛲ Nghỉ chân Quảng trường';
-      if (pFountain) items.push({ x: pFountain.x, y: pFountain.y, radius: 85, label: parkLabel, action: () => performRoutineActivity(me, 'park_rest', 'What a lovely sunny park!') });
-      if (pZoo) items.push({ x: pZoo.x, y: pZoo.y, radius: 98, label: `🦁 Vào Sở Thú Ảo ${brand} Zoo`, action: () => openReactModal('virtual_zoo') });
-      if (pRead) items.push({
-        x: pRead.x, y: pRead.y, radius: 85, label: '📚 Góc Đọc Sách Tiếng Anh',
-        action: () => {
-          openContextualChatBar(`📖 Nhập câu Tiếng Anh (${chatRewardText})...`, 'I love reading English books in the park!');
-          showToast(`📖 Nhấn Nói để đọc to câu tiếng Anh & nhận ${chatRewardText}!`);
-        }
+      if (pFountain) { const pt = getLocationEntrancePos(pFountain); items.push({ x: pt.x, y: pt.y, radius: 85, label: parkLabel, action: () => performRoutineActivity(me, 'park_rest', 'What a lovely sunny park!') }); }
+      if (pZoo) { const pt = getLocationEntrancePos(pZoo); items.push({ x: pt.x, y: pt.y, radius: 98, label: `🦁 Vào Sở Thú Ảo ${homeBrand} Zoo`, action: () => openReactModal('virtual_zoo') }); }
+      if (pRead) {
+        const pt = getLocationEntrancePos(pRead);
+        items.push({
+          x: pt.x, y: pt.y, radius: 85, label: '📚 Góc Đọc Sách Tiếng Anh',
+          action: () => {
+            openContextualChatBar(`📖 Nhập câu Tiếng Anh (${chatRewardText})...`, 'I love reading English books in the park!');
+            showToast(`📖 Nhấn Nói để đọc to câu tiếng Anh & nhận ${chatRewardText}!`);
+          }
+        });
+      }
+      if (pSoccer) { const pt = getLocationEntrancePos(pSoccer); items.push({ x: pt.x, y: pt.y, radius: 145, label: `⚽ Sân Bóng Đá ${homeBrand} (1P / 2P / Xem)`, action: () => openModal('soccer-modal') }); }
+      if (pPetShop) { const pt = getLocationEntrancePos(pPetShop); items.push({ x: pt.x, y: pt.y, radius: 92, label: `🐾 Cửa Hàng Thú Cưng ${homeBrand}`, action: () => { petModalMode = 'shop'; petShopTab = 'eggs'; openModal('pet-shop-modal'); } }); }
+
+      computeRemoteNeighborhoodActors().forEach((actor) => {
+        items.push({
+          x: actor.x,
+          y: actor.y,
+          radius: 68,
+          label: `💬 Nói với khách ${actor.displayName}`,
+          action: () => {
+            openContextualChatBar(`💬 Chào đón ${actor.displayName}...`, `Welcome to ${homeBrand}, ${actor.name}!`);
+          }
+        });
       });
-      if (pSoccer) items.push({ x: pSoccer.x, y: pSoccer.y, radius: 145, label: `⚽ Sân Bóng Đá ${brand} (1P / 2P / Xem)`, action: () => openModal('soccer-modal') });
-      if (pPetShop) items.push({ x: pPetShop.x, y: pPetShop.y, radius: 92, label: `🐾 Cửa Hàng Thú Cưng ${brand}`, action: () => { petModalMode = 'shop'; petShopTab = 'eggs'; openModal('pet-shop-modal'); } });
     } else if (me.scene === 'private_room') {
       const room = getActivePrivateRoom();
       const isOwner = Boolean(room && room.ownerIds && room.ownerIds.includes(me.id));
@@ -9165,10 +10398,12 @@ export function initB2KSGameEngine() {
         action: () => {
           const houseLoc = resolveNeighborhoodLocations(state).find((l) => l.id === 'house');
           const plot = PLOTS[state.house.plotIndex] || PLOTS[1];
+          const ent = houseLoc ? getLocationEntrancePos(houseLoc) : { x: plot.x, y: plot.y + 85 };
+          const hRot = houseLoc?.rotY || 0;
           controller3d?.clearTapTarget();
           me.scene = 'neighborhood';
-          me.x = houseLoc ? houseLoc.x : plot.x;
-          me.y = (houseLoc ? houseLoc.y : plot.y + 85) + 15;
+          me.x = Math.round(ent.x + Math.sin(hRot) * 18);
+          me.y = Math.round(ent.y + Math.cos(hRot) * 18);
           me.dir = 'down';
           AudioEngine.playClick();
           showToast('🏘️ Bạn đã bước ra ngoài Khu phố!');
@@ -9237,6 +10472,9 @@ export function initB2KSGameEngine() {
 
   /* ==================== 19. LOAD & PERIODIC CLOUD SYNC ==================== */
   function loadGame(overrideFamilyName?: string) {
+    visitingWorld = null;
+    visitorPresenceMap = {};
+    visitorMessages = [];
     loadSharedEnglishBank();
     loadSharedSpeakingBank();
     loadSharedBibleBank();
@@ -9280,7 +10518,7 @@ export function initB2KSGameEngine() {
       }
     }
 
-    // Restore durable secrets if saved independently (prevents password/pin resets on updates)
+    // Restore durable secrets if saved independently (prevents password/pin/visitor-setting resets on updates)
     try {
       const secRaw = localStorage.getItem(getDurableSecretsKey(famName));
       if (secRaw) {
@@ -9297,6 +10535,13 @@ export function initB2KSGameEngine() {
           if ((sec.parentPinUpdatedAt || 0) >= (state.parentPinUpdatedAt || 0) && sec.parentPin) {
             state.parentPin = String(sec.parentPin);
             state.parentPinUpdatedAt = sec.parentPinUpdatedAt || 0;
+          }
+          if ((sec.visitorSettingsUpdatedAt || 0) >= (state.visitorSettingsUpdatedAt || 0)) {
+            state.allowVisitors = sec.allowVisitors !== false;
+            if (typeof sec.visitorPasscode === 'string') {
+              state.visitorPasscode = sec.visitorPasscode;
+            }
+            state.visitorSettingsUpdatedAt = sec.visitorSettingsUpdatedAt || 0;
           }
         }
       }
@@ -9426,6 +10671,14 @@ export function initB2KSGameEngine() {
           state.parentPinUpdatedAt = meta.parentPinUpdatedAt || 0;
           metaChanged = true;
         }
+        if ((meta.visitorSettingsUpdatedAt || 0) > (state.visitorSettingsUpdatedAt || 0)) {
+          state.allowVisitors = meta.allowVisitors !== false;
+          if (typeof meta.visitorPasscode === 'string') {
+            state.visitorPasscode = meta.visitorPasscode;
+          }
+          state.visitorSettingsUpdatedAt = meta.visitorSettingsUpdatedAt || 0;
+          metaChanged = true;
+        }
         if (metaChanged) {
           persistDurableSecrets();
           updateFamilyBrandingDOM();
@@ -9532,6 +10785,9 @@ export function initB2KSGameEngine() {
           const localMaxParentPtsTs = state.maxParentPointsUpdatedAt || 0;
           const localActCfg = state.activityConfigs;
           const localActCfgTs = state.activityConfigsUpdatedAt || 0;
+          const localAllowVisitors = state.allowVisitors;
+          const localVisitorPasscode = state.visitorPasscode;
+          const localVisitorSettingsTs = state.visitorSettingsUpdatedAt || 0;
           const prevUnread = getUnreadMessageCount(getCurrentUser());
 
           const { englishQuestions: _ignoreRemoteEq, ...remoteRest } = remote;
@@ -9540,6 +10796,11 @@ export function initB2KSGameEngine() {
           state.currentUserId = curId;
           ensureStateArrays();
 
+          if (localVisitorSettingsTs > (remote.visitorSettingsUpdatedAt || 0)) {
+            state.allowVisitors = localAllowVisitors;
+            state.visitorPasscode = localVisitorPasscode;
+            state.visitorSettingsUpdatedAt = localVisitorSettingsTs;
+          }
           if (localActCfg && localActCfgTs > (remote.activityConfigsUpdatedAt || 0)) {
             state.activityConfigs = localActCfg;
             state.activityConfigsUpdatedAt = localActCfgTs;
@@ -9979,30 +11240,150 @@ export function initB2KSGameEngine() {
 
     fetchGlobalAdminAnnouncement(false);
 
-    fetch(`${deviceConfig.firebaseUrl}/${fbBase}/live_pos.json`, { cache: 'no-store' })
+    // Sync active world's visitors & visitor messages (works both at home for incoming guests & while visiting)
+    const activeSlugForSync = getActiveWorldSlug();
+    const activeFbRootForSync = getActiveWorldFirebaseRoot();
+    const mySidForSync = getSessionPlayerId();
+
+    fetch(`${deviceConfig.firebaseUrl}/${activeFbRootForSync}/visitors.json`, { cache: 'no-store' })
       .then((r) => r.json())
-      .then((posMap) => {
-        if (!posMap || typeof posMap !== 'object') return;
-        let presenceChanged = false;
-        state.members.forEach((m) => {
-          const entry = posMap[m.id];
-          if (!entry) return;
-          if (typeof entry.ts === 'number') {
-            livePosTimestamps.set(m.id, entry.ts);
-            presenceChanged = true;
-          }
-          if (m.id !== curId) {
-            m.x = entry.x;
-            m.y = entry.y;
-            m.dir = entry.dir || 'down';
-            m.scene = entry.scene || 'neighborhood';
-            m.privateRoomId = entry.privateRoomId || null;
-            if (entry.speech && Date.now() < entry.speech.expiresAt) m.speech = entry.speech;
-          }
-        });
-        if (presenceChanged) notifySubscribers();
+      .then((vMap) => {
+        const now = Date.now();
+        const nextMap: Record<string, VisitorPresence> = {};
+        if (vMap && typeof vMap === 'object') {
+          Object.entries(vMap).forEach(([sid, vp]: [string, any]) => {
+            if (!vp || typeof vp !== 'object' || sid === mySidForSync) return;
+            if (typeof vp.ts === 'number' && now - vp.ts < 25000) {
+              nextMap[sid] = vp as VisitorPresence;
+            }
+          });
+        }
+        visitorPresenceMap = nextMap;
+        notifySubscribers();
       })
       .catch(() => {});
+
+    fetch(`${deviceConfig.firebaseUrl}/${activeFbRootForSync}/visitor_messages.json`, { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((vmMap) => {
+        const homeSlugForSync = getActiveFamilySlug();
+        const prevUnread = getUnreadMessageCount(getCurrentUser());
+        const rawList =
+          vmMap && typeof vmMap === 'object'
+            ? (Array.isArray(vmMap) ? vmMap : Object.values(vmMap)).filter(
+                (m): m is VisitorMessage =>
+                  Boolean(
+                    m &&
+                      typeof m === 'object' &&
+                      m.id &&
+                      (m.worldSlug === activeSlugForSync ||
+                        (!isVisitingWorld() &&
+                          (m.toSessionId === mySidForSync ||
+                            m.fromSessionId === mySidForSync ||
+                            m.fromHomeSlug === homeSlugForSync)))
+                  )
+              )
+            : [];
+        const preservedRemote = !isVisitingWorld() && phoneSelectedRemoteSlug
+          ? visitorMessages.filter((m) => m.worldSlug === phoneSelectedRemoteSlug)
+          : [];
+        visitorMessages = mergeVisitorMessages(preservedRemote, rawList);
+        const nextUnread = getUnreadMessageCount(getCurrentUser());
+        if (nextUnread > prevUnread) {
+          AudioEngine.playTone(784, 'sine', 0.12, 0.06);
+        }
+        lastHudSignature = '';
+        updateHUD();
+        refreshOpenMemberViews();
+      })
+      .catch(() => {});
+
+    if (!isVisitingWorld() && phoneSelectedRemoteSlug && smartphoneCurrentView === 'messenger') {
+      const pmEl = document.getElementById('smartphone-modal');
+      if (pmEl && pmEl.style.display === 'flex' && Date.now() - lastRemotePhoneFetchAt > 3000) {
+        fetchRemoteNeighborhoodMessages(phoneSelectedRemoteSlug);
+      }
+    }
+
+    if (isVisitingWorld() && visitingWorld) {
+      const visitRef = visitingWorld;
+      const visitSlugNow = visitRef.visitSlug;
+      fetch(`${deviceConfig.firebaseUrl}/${visitRef.visitFbRoot}/auth_meta.json`, { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((meta) => {
+          if (!visitingWorld || visitingWorld.visitSlug !== visitSlugNow) return;
+          if (meta && meta.allowVisitors === false) {
+            returnHomeNeighborhood(true);
+            AudioEngine.playError();
+            showToast('🚪 Gia đình chủ nhà vừa đóng Cánh Cửa Thần Kỳ, bạn đã trở về khu phố nhà mình!');
+          }
+        })
+        .catch(() => {});
+
+      fetch(`${deviceConfig.firebaseUrl}/${visitRef.visitFbRoot}/shared.json`, { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((remoteHost) => {
+          if (!visitingWorld || visitingWorld.visitSlug !== visitSlugNow || !remoteHost || typeof remoteHost !== 'object') return;
+          if (typeof remoteHost.familyName === 'string' && remoteHost.familyName.trim()) {
+            visitingWorld.visitFamilyName = remoteHost.familyName.trim();
+          }
+          if (Array.isArray(remoteHost.members)) {
+            visitingWorld.hostMembers = remoteHost.members;
+          }
+          if (remoteHost.house && typeof remoteHost.house === 'object') {
+            visitingWorld.hostHouse = remoteHost.house;
+          }
+          if (remoteHost.buildingLayouts && typeof remoteHost.buildingLayouts === 'object') {
+            visitingWorld.hostBuildingLayouts = { ...remoteHost.buildingLayouts };
+          }
+          if (Array.isArray(remoteHost.decorativeBuildings)) {
+            visitingWorld.hostDecorativeBuildings = normalizeDecorativeBuildings(remoteHost.decorativeBuildings);
+            visitingWorld.hostDecorativeBuildingsUpdatedAt = remoteHost.decorativeBuildingsUpdatedAt || 0;
+          }
+          if (remoteHost.billboards && typeof remoteHost.billboards === 'object') {
+            visitingWorld.hostBillboards = normalizeBillboardSettings(remoteHost.billboards, remoteHost.billboardText || '');
+          }
+        })
+        .catch(() => {});
+
+      fetch(`${deviceConfig.firebaseUrl}/${visitRef.visitFbRoot}/live_pos.json`, { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((hostPosMap) => {
+          if (!visitingWorld || visitingWorld.visitSlug !== visitSlugNow || !hostPosMap || typeof hostPosMap !== 'object') return;
+          visitingWorld.hostPosMap = hostPosMap;
+          const nextTs: Record<string, number> = {};
+          Object.entries(hostPosMap).forEach(([id, entry]: [string, any]) => {
+            if (entry && typeof entry.ts === 'number') nextTs[id] = entry.ts;
+          });
+          visitingWorld.hostPosTimestamps = nextTs;
+        })
+        .catch(() => {});
+    } else {
+      fetch(`${deviceConfig.firebaseUrl}/${fbBase}/live_pos.json`, { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((posMap) => {
+          if (!posMap || typeof posMap !== 'object') return;
+          let presenceChanged = false;
+          state.members.forEach((m) => {
+            const entry = posMap[m.id];
+            if (!entry) return;
+            if (typeof entry.ts === 'number') {
+              livePosTimestamps.set(m.id, entry.ts);
+              presenceChanged = true;
+            }
+            if (m.id !== curId) {
+              m.x = entry.x;
+              m.y = entry.y;
+              m.dir = entry.dir || 'down';
+              m.scene = entry.scene || 'neighborhood';
+              m.privateRoomId = entry.privateRoomId || null;
+              if (entry.speech && Date.now() < entry.speech.expiresAt) m.speech = entry.speech;
+            }
+          });
+          if (presenceChanged) notifySubscribers();
+        })
+        .catch(() => {});
+    }
   }
 
   window.setInterval(pullFromFirebase, 2500);
@@ -10010,6 +11391,10 @@ export function initB2KSGameEngine() {
   window.setInterval(soccerGame.pullSoccerRoomFromFirebase, 900);
   window.setInterval(() => {
     if (!deviceConfig.firebaseUrl || !isGameUnlocked) return;
+    if (isVisitingWorld()) {
+      pushVisitorPresence(false);
+      return;
+    }
     const cur = getCurrentUser();
     const ts = Date.now();
     livePosTimestamps.set(cur.id, ts);
@@ -10034,7 +11419,7 @@ export function initB2KSGameEngine() {
   }, 15 * 60 * 1000);
 
   window.addEventListener('storage', (e) => {
-    const slug = getActiveFamilySlug();
+    const slug = getActiveWorldSlug();
     if (e.key === `b2ks_arcade_online_room_${slug}` && e.newValue) {
       try {
         const parsed = JSON.parse(e.newValue);
@@ -10261,8 +11646,10 @@ export function initB2KSGameEngine() {
       }
     }
 
-    // Update Roaming Foreign NPCs (pause when player approaches)
-    if (isGameUnlocked) {
+    const visiting = isVisitingWorld();
+
+    // Update Roaming Foreign NPCs ONLY on home neighborhood (visitors do not interact with host NPCs)
+    if (isGameUnlocked && !visiting) {
       foreignNpcStates.forEach((npc) => {
         const distPlayer = me.scene === 'neighborhood' ? Math.hypot(me.x - npc.x, me.y - npc.y) : Infinity;
         if (distPlayer < 95) {
@@ -10324,14 +11711,16 @@ export function initB2KSGameEngine() {
     }
 
     const nowMs = Date.now();
-    const visibleMembers = state.members.filter((m) => {
-      if (m.scene !== me.scene) return false;
-      if (me.scene === 'private_room') {
-        const myRoomId = me.privateRoomId || activePrivateRoomId;
-        return (m.privateRoomId || null) === myRoomId;
-      }
-      return true;
-    });
+    const visibleMembers = visiting
+      ? state.members.filter((m) => m.id === me.id)
+      : state.members.filter((m) => {
+          if (m.scene !== me.scene) return false;
+          if (me.scene === 'private_room') {
+            const myRoomId = me.privateRoomId || activePrivateRoomId;
+            return (m.privateRoomId || null) === myRoomId;
+          }
+          return true;
+        });
     const memberMovingMap = new Map<string, boolean>();
     visibleMembers.forEach((m) => {
       if (m.id === me.id) {
@@ -10352,185 +11741,189 @@ export function initB2KSGameEngine() {
       }
     });
 
-    // Update Helper Robots for every child (smooth breadcrumb pursuit trailing behind subject)
+    // Update Helper Robots for every child (only rendered on home neighborhood/house)
     const helperRobots: HelperRobotRenderItem[] = [];
-    state.members
-      .filter((m) => !isParent(m))
-      .forEach((kid) => {
-        ensureMemberProps(kid);
-        const cfg = kid.helperRobot!;
-        const activeRem = (cfg.reminders || []).find((r) => nowMs >= r.startAt && nowMs <= r.endAt) || null;
-        const myRoom = getMemberPrivateRoom(kid);
-        const targetScene = activeRem ? kid.scene : 'private_room';
-        const targetPrivateRoomId = activeRem ? (kid.privateRoomId || null) : (myRoom?.id || null);
+    if (!visiting) {
+      state.members
+        .filter((m) => !isParent(m))
+        .forEach((kid) => {
+          ensureMemberProps(kid);
+          const cfg = kid.helperRobot!;
+          const activeRem = (cfg.reminders || []).find((r) => nowMs >= r.startAt && nowMs <= r.endAt) || null;
+          const myRoom = getMemberPrivateRoom(kid);
+          const targetScene = activeRem ? kid.scene : 'private_room';
+          const targetPrivateRoomId = activeRem ? (kid.privateRoomId || null) : (myRoom?.id || null);
 
-        const dirAng = cardinalWorldAngle(kid.dir || 'down');
-        const dirHx = Math.cos(dirAng);
-        const dirHy = Math.sin(dirAng);
+          const dirAng = cardinalWorldAngle(kid.dir || 'down');
+          const dirHx = Math.cos(dirAng);
+          const dirHy = Math.sin(dirAng);
 
-        let rt = helperRobotRuntimeMap.get(kid.id);
-        const sceneChanged = !rt || rt.scene !== targetScene || rt.privateRoomId !== targetPrivateRoomId;
+          let rt = helperRobotRuntimeMap.get(kid.id);
+          const sceneChanged = !rt || rt.scene !== targetScene || rt.privateRoomId !== targetPrivateRoomId;
 
-        if (sceneChanged || !rt) {
-          const initHx = dirHx;
-          const initHy = dirHy;
-          const initX = activeRem ? kid.x - initHx * 48 - initHy * 12 : 185;
-          const initY = activeRem ? kid.y - initHy * 48 + initHx * 12 : 112;
-          rt = {
-            x: initX,
-            y: initY,
-            scene: targetScene,
-            privateRoomId: targetPrivateRoomId,
-            headingX: initHx,
-            headingY: initHy,
-            lastKidX: kid.x,
-            lastKidY: kid.y,
-            yaw: activeRem ? Math.atan2(kid.x - initX, kid.y - initY) : 0.35,
-            trail: [{ x: kid.x, y: kid.y }]
-          };
-          helperRobotRuntimeMap.set(kid.id, rt);
-        }
-
-        // Track subject heading & breadcrumbs inside current scene
-        const kidStepDx = kid.x - rt.lastKidX;
-        const kidStepDy = kid.y - rt.lastKidY;
-        const kidStepDist = Math.hypot(kidStepDx, kidStepDy);
-        if (kidStepDist > 0.6 && kidStepDist < 240) {
-          const nx = kidStepDx / kidStepDist;
-          const ny = kidStepDy / kidStepDist;
-          const hBlend = Math.min(1, deltaSec * 12);
-          const mx = rt.headingX + (nx - rt.headingX) * hBlend;
-          const my = rt.headingY + (ny - rt.headingY) * hBlend;
-          const mLen = Math.hypot(mx, my) || 1;
-          rt.headingX = mx / mLen;
-          rt.headingY = my / mLen;
-
-          const lastPt = rt.trail[rt.trail.length - 1];
-          if (!lastPt || Math.hypot(kid.x - lastPt.x, kid.y - lastPt.y) >= 10) {
-            rt.trail.push({ x: kid.x, y: kid.y });
-            if (rt.trail.length > 28) rt.trail.shift();
+          if (sceneChanged || !rt) {
+            const initHx = dirHx;
+            const initHy = dirHy;
+            const initX = activeRem ? kid.x - initHx * 48 - initHy * 12 : 185;
+            const initY = activeRem ? kid.y - initHy * 48 + initHx * 12 : 112;
+            rt = {
+              x: initX,
+              y: initY,
+              scene: targetScene,
+              privateRoomId: targetPrivateRoomId,
+              headingX: initHx,
+              headingY: initHy,
+              lastKidX: kid.x,
+              lastKidY: kid.y,
+              yaw: activeRem ? Math.atan2(kid.x - initX, kid.y - initY) : 0.35,
+              trail: [{ x: kid.x, y: kid.y }]
+            };
+            helperRobotRuntimeMap.set(kid.id, rt);
           }
-        } else if (kidStepDist > 240) {
-          rt.trail = [{ x: kid.x, y: kid.y }];
-          rt.headingX = dirHx;
-          rt.headingY = dirHy;
-        }
-        rt.lastKidX = kid.x;
-        rt.lastKidY = kid.y;
 
-        // Compute follow point behind the subject along breadcrumb path
-        let targetX = 185;
-        let targetY = 112;
-        if (activeRem) {
-          const followDist = 48;
-          let bx = kid.x - rt.headingX * followDist;
-          let by = kid.y - rt.headingY * followDist;
+          // Track subject heading & breadcrumbs inside current scene
+          const kidStepDx = kid.x - rt.lastKidX;
+          const kidStepDy = kid.y - rt.lastKidY;
+          const kidStepDist = Math.hypot(kidStepDx, kidStepDy);
+          if (kidStepDist > 0.6 && kidStepDist < 240) {
+            const nx = kidStepDx / kidStepDist;
+            const ny = kidStepDy / kidStepDist;
+            const hBlend = Math.min(1, deltaSec * 12);
+            const mx = rt.headingX + (nx - rt.headingX) * hBlend;
+            const my = rt.headingY + (ny - rt.headingY) * hBlend;
+            const mLen = Math.hypot(mx, my) || 1;
+            rt.headingX = mx / mLen;
+            rt.headingY = my / mLen;
 
-          if (rt.trail.length >= 2) {
-            let accDist = 0;
-            let curX = kid.x;
-            let curY = kid.y;
-            let foundOnTrail = false;
-            for (let i = rt.trail.length - 1; i >= 0; i--) {
-              const pt = rt.trail[i];
-              const segLen = Math.hypot(curX - pt.x, curY - pt.y);
-              if (accDist + segLen >= followDist && segLen > 0.01) {
-                const remain = followDist - accDist;
-                const t = remain / segLen;
-                bx = curX + (pt.x - curX) * t;
-                by = curY + (pt.y - curY) * t;
-                foundOnTrail = true;
-                break;
+            const lastPt = rt.trail[rt.trail.length - 1];
+            if (!lastPt || Math.hypot(kid.x - lastPt.x, kid.y - lastPt.y) >= 10) {
+              rt.trail.push({ x: kid.x, y: kid.y });
+              if (rt.trail.length > 28) rt.trail.shift();
+            }
+          } else if (kidStepDist > 240) {
+            rt.trail = [{ x: kid.x, y: kid.y }];
+            rt.headingX = dirHx;
+            rt.headingY = dirHy;
+          }
+          rt.lastKidX = kid.x;
+          rt.lastKidY = kid.y;
+
+          // Compute follow point behind the subject along breadcrumb path
+          let targetX = 185;
+          let targetY = 112;
+          if (activeRem) {
+            const followDist = 48;
+            let bx = kid.x - rt.headingX * followDist;
+            let by = kid.y - rt.headingY * followDist;
+
+            if (rt.trail.length >= 2) {
+              let accDist = 0;
+              let curX = kid.x;
+              let curY = kid.y;
+              let foundOnTrail = false;
+              for (let i = rt.trail.length - 1; i >= 0; i--) {
+                const pt = rt.trail[i];
+                const segLen = Math.hypot(curX - pt.x, curY - pt.y);
+                if (accDist + segLen >= followDist && segLen > 0.01) {
+                  const remain = followDist - accDist;
+                  const t = remain / segLen;
+                  bx = curX + (pt.x - curX) * t;
+                  by = curY + (pt.y - curY) * t;
+                  foundOnTrail = true;
+                  break;
+                }
+                accDist += segLen;
+                curX = pt.x;
+                curY = pt.y;
               }
-              accDist += segLen;
-              curX = pt.x;
-              curY = pt.y;
+              if (!foundOnTrail && accDist > 4) {
+                const tail = rt.trail[0];
+                const vx = tail.x - kid.x;
+                const vy = tail.y - kid.y;
+                const vLen = Math.hypot(vx, vy) || 1;
+                bx = kid.x + (vx / vLen) * followDist;
+                by = kid.y + (vy / vLen) * followDist;
+              }
             }
-            if (!foundOnTrail && accDist > 4) {
-              const tail = rt.trail[0];
-              const vx = tail.x - kid.x;
-              const vy = tail.y - kid.y;
-              const vLen = Math.hypot(vx, vy) || 1;
-              bx = kid.x + (vx / vLen) * followDist;
-              by = kid.y + (vy / vLen) * followDist;
+
+            targetX = bx - rt.headingY * 14;
+            targetY = by + rt.headingX * 14;
+
+            if (targetScene === 'neighborhood') {
+              targetX = Math.max(40, Math.min(STREET_WORLD.width - 40, targetX));
+              targetY = Math.max(260, Math.min(STREET_WORLD.height - 40, targetY));
+            } else if (targetScene === 'private_room') {
+              targetX = Math.max(20, Math.min(PRIVATE_ROOM_WORLD.width - 20, targetX));
+              targetY = Math.max(24, Math.min(PRIVATE_ROOM_WORLD.height - 20, targetY));
+            } else {
+              targetX = Math.max(36, Math.min(HOUSE_WORLD.width - 36, targetX));
+              targetY = Math.max(40, Math.min(houseMetrics.houseHeight - 24, targetY));
             }
           }
 
-          // Subtle shoulder offset perpendicular to heading so robot stays visible behind child
-          targetX = bx - rt.headingY * 14;
-          targetY = by + rt.headingX * 14;
-
-          if (targetScene === 'neighborhood') {
-            targetX = Math.max(40, Math.min(STREET_WORLD.width - 40, targetX));
-            targetY = Math.max(260, Math.min(STREET_WORLD.height - 40, targetY));
-          } else if (targetScene === 'private_room') {
-            targetX = Math.max(20, Math.min(PRIVATE_ROOM_WORLD.width - 20, targetX));
-            targetY = Math.max(24, Math.min(PRIVATE_ROOM_WORLD.height - 20, targetY));
-          } else {
-            targetX = Math.max(36, Math.min(HOUSE_WORLD.width - 36, targetX));
-            targetY = Math.max(40, Math.min(houseMetrics.houseHeight - 24, targetY));
+          const prevRx = rt.x;
+          const prevRy = rt.y;
+          const distToTarget = Math.hypot(targetX - rt.x, targetY - rt.y);
+          if (distToTarget > 380) {
+            rt.x = targetX;
+            rt.y = targetY;
+          } else if (distToTarget > 0.5) {
+            const maxStep = Math.max(195, distToTarget * 5.2) * Math.max(0.008, deltaSec);
+            const step = Math.min(distToTarget, maxStep);
+            rt.x += ((targetX - rt.x) / distToTarget) * step;
+            rt.y += ((targetY - rt.y) / distToTarget) * step;
           }
-        }
 
-        const prevRx = rt.x;
-        const prevRy = rt.y;
-        const distToTarget = Math.hypot(targetX - rt.x, targetY - rt.y);
-        if (distToTarget > 380) {
-          rt.x = targetX;
-          rt.y = targetY;
-        } else if (distToTarget > 0.5) {
-          const maxStep = Math.max(195, distToTarget * 5.2) * Math.max(0.008, deltaSec);
-          const step = Math.min(distToTarget, maxStep);
-          rt.x += ((targetX - rt.x) / distToTarget) * step;
-          rt.y += ((targetY - rt.y) / distToTarget) * step;
-        }
-
-        // Maintain personal space bubble when following so robot never overlaps child
-        if (activeRem) {
-          const sepDx = rt.x - kid.x;
-          const sepDy = rt.y - kid.y;
-          const sepDist = Math.hypot(sepDx, sepDy);
-          if (sepDist < 34) {
-            const pushX = sepDist > 0.5 ? sepDx / sepDist : -rt.headingX;
-            const pushY = sepDist > 0.5 ? sepDy / sepDist : -rt.headingY;
-            rt.x = kid.x + pushX * 34;
-            rt.y = kid.y + pushY * 34;
+          if (activeRem) {
+            const sepDx = rt.x - kid.x;
+            const sepDy = rt.y - kid.y;
+            const sepDist = Math.hypot(sepDx, sepDy);
+            if (sepDist < 34) {
+              const pushX = sepDist > 0.5 ? sepDx / sepDist : -rt.headingX;
+              const pushY = sepDist > 0.5 ? sepDy / sepDist : -rt.headingY;
+              rt.x = kid.x + pushX * 34;
+              rt.y = kid.y + pushY * 34;
+            }
           }
-        }
 
-        const moveDx = rt.x - prevRx;
-        const moveDy = rt.y - prevRy;
-        const movedDist = Math.hypot(moveDx, moveDy);
-        const isRobotMoving = movedDist > 0.35 && movedDist < 120;
+          const moveDx = rt.x - prevRx;
+          const moveDy = rt.y - prevRy;
+          const movedDist = Math.hypot(moveDx, moveDy);
+          const isRobotMoving = movedDist > 0.35 && movedDist < 120;
 
-        let desiredYaw = 0.35;
-        if (isRobotMoving) {
-          desiredYaw = Math.atan2(moveDx, moveDy);
-        } else if (activeRem) {
-          desiredYaw = Math.atan2(kid.x - rt.x, kid.y - rt.y);
-        }
-        let yawDelta = desiredYaw - rt.yaw;
-        while (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
-        while (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
-        rt.yaw += yawDelta * Math.min(1, deltaSec * 9);
+          let desiredYaw = 0.35;
+          if (isRobotMoving) {
+            desiredYaw = Math.atan2(moveDx, moveDy);
+          } else if (activeRem) {
+            desiredYaw = Math.atan2(kid.x - rt.x, kid.y - rt.y);
+          }
+          let yawDelta = desiredYaw - rt.yaw;
+          while (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
+          while (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
+          rt.yaw += yawDelta * Math.min(1, deltaSec * 9);
 
-        helperRobots.push({
-          childId: kid.id,
-          childName: kid.name,
-          skin: cfg.skin,
-          x: rt.x,
-          y: rt.y,
-          scene: targetScene as HelperRobotRenderItem['scene'],
-          privateRoomId: targetPrivateRoomId,
-          isFollowing: Boolean(activeRem),
-          isMoving: isRobotMoving,
-          reminderText: activeRem ? activeRem.text : '',
-          facingYaw: rt.yaw
+          helperRobots.push({
+            childId: kid.id,
+            childName: kid.name,
+            skin: cfg.skin,
+            x: rt.x,
+            y: rt.y,
+            scene: targetScene as HelperRobotRenderItem['scene'],
+            privateRoomId: targetPrivateRoomId,
+            isFollowing: Boolean(activeRem),
+            isMoving: isRobotMoving,
+            reminderText: activeRem ? activeRem.text : '',
+            facingYaw: rt.yaw
+          });
         });
-      });
+    }
 
-    // Build Kids Leaderboard summary for 3D Leader Board
-    const kidsLeaderboard = state.members
+    const activeWorldState = getActiveWorldStateView();
+    const resolvedLocs = resolveNeighborhoodLocations(getActiveWorldLocationsState());
+    const remoteActors = me.scene === 'neighborhood' ? computeRemoteNeighborhoodActors() : [];
+
+    // Build Kids Leaderboard summary for 3D Leader Board (shows active world kids)
+    const kidsLeaderboard = (activeWorldState.members || [])
       .filter((m) => !isParent(m))
       .slice()
       .sort((a, b) => b.points - a.points)
@@ -10557,11 +11950,11 @@ export function initB2KSGameEngine() {
     controller3d?.render({
       deltaSec,
       nowMs,
-      state,
+      state: activeWorldState,
       me,
       lighting,
       weather: currentWeather,
-      locations: resolveNeighborhoodLocations(state),
+      locations: resolvedLocs,
       streetCars,
       arcadeRoom: arcadeEngine.getRoomState(),
       arcadeCatalog: ARCADE_GAME_CATALOG,
@@ -10571,9 +11964,11 @@ export function initB2KSGameEngine() {
       roomDecorSlots: ROOM_DECOR_SLOTS,
       findAnyCatalogItem,
       memberMovingMap,
-      foreignNpcs: foreignNpcStates,
+      foreignNpcs: visiting ? [] : foreignNpcStates,
       helperRobots,
       kidsLeaderboard,
+      visitingSlug: visiting && visitingWorld ? visitingWorld.visitSlug : null,
+      remoteActors,
       getPetForMember: getActivePet,
       getPetSpecies,
       getPetResolvedColors
@@ -10593,7 +11988,8 @@ export function initB2KSGameEngine() {
       mmCollapsedPill.style.display = canShowNeighborhoodMap && minimapCollapsed ? 'inline-flex' : 'none';
       if (mmCollapsedNav) {
         if (activeTarget) {
-          const distM = Math.round(Math.hypot(me.x - activeTarget.x, me.y - activeTarget.y) / 10);
+          const tEnt = getLocationEntrancePos(activeTarget);
+          const distM = Math.round(Math.hypot(me.x - tEnt.x, me.y - tEnt.y) / 10);
           mmCollapsedNav.style.display = 'inline';
           mmCollapsedNav.textContent = `${activeTarget.icon}${distM}m`;
         } else {
@@ -10606,13 +12002,12 @@ export function initB2KSGameEngine() {
       mmContainer.style.display = showMinimap ? 'flex' : 'none';
       if (showMinimap && mmCanvas) {
         const mmCtx = mmCanvas.getContext('2d');
-        const resolvedLocs = resolveNeighborhoodLocations(state);
         if (mmCtx) {
           drawNeighborhoodMinimap(
             mmCtx,
             mmCanvas.width,
             mmCanvas.height,
-            state,
+            activeWorldState,
             me,
             activeTarget,
             resolvedLocs,
@@ -10622,7 +12017,9 @@ export function initB2KSGameEngine() {
               orientMode: minimapOrientMode,
               zoomScale: MINIMAP_ZOOM_STEPS[minimapZoomIdx] ?? 1.0,
               streetCars,
-              foreignNpcs: foreignNpcStates,
+              foreignNpcs: visiting ? [] : foreignNpcStates,
+              visitingSlug: visiting && visitingWorld ? visitingWorld.visitSlug : null,
+              remoteActors,
               outPinHits: minimapPinHits
             }
           );
@@ -10631,7 +12028,8 @@ export function initB2KSGameEngine() {
           let nearestLoc: NavDestination | null = null;
           let nearestDist = 170;
           for (const loc of resolvedLocs) {
-            const d = Math.hypot(me.x - loc.x, me.y - loc.y);
+            const lEnt = getLocationEntrancePos(loc);
+            const d = Math.hypot(me.x - lEnt.x, me.y - lEnt.y);
             if (d < nearestDist) {
               nearestDist = d;
               nearestLoc = loc;
@@ -10651,7 +12049,8 @@ export function initB2KSGameEngine() {
         }
         if (mmBanner && mmLabel) {
           if (activeTarget) {
-            const distM = Math.round(Math.hypot(me.x - activeTarget.x, me.y - activeTarget.y) / 10);
+            const tEnt = getLocationEntrancePos(activeTarget);
+            const distM = Math.round(Math.hypot(me.x - tEnt.x, me.y - tEnt.y) / 10);
             mmBanner.style.display = 'flex';
             mmLabel.textContent = `${activeTarget.icon} ${activeTarget.name} · ${distM}m`;
           } else {

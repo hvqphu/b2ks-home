@@ -29,10 +29,15 @@ Webgame nhập vai (RPG) dành cho gia đình (Bố, Mẹ và các con) kết h�
   - **Cơ chế Độ No & Thưởng**: Khi dắt thú cưng đi cùng ngoài bản đồ, Độ No giảm nhẹ theo từng loài. Chỉ khi **đang dắt đi cùng** và **Độ No > 0%**, thú cưng mới kích hoạt **buff tăng tốc độ di chuyển** và **cộng thêm sao thưởng** (khi làm việc nhà, chấm bài tập, hoàn thành nhiệm vụ đồng đội, đọc xong truyện tranh). Nếu Độ No về `0%`, thú cưng hiện cảnh báo **❗ ĐÓI!** và tạm tắt toàn bộ buff cho tới khi được cho ăn.
 - **Giải trí & Xã hội gia đình**:
   - **Sân Bóng Đá (Miễn phí 0⭐)** (vs AI, 1v1 Online, Khán giả), **Khu Arcade Online**, **Nhà Thờ Tin Lành (Đố Kinh Thánh 200 câu NIV & 1925)**, **Siêu Thị**, **Fashion Boutique**, **Salon Tóc**, **Chợ Trời gia đình**, và **Điện thoại Smartphone**.
+- **🌀 Cánh Cửa Thần Kỳ & 🌍 Nhắn tin Xuyên Khu Phố an toàn**:
+  - Bố, mẹ và các con có thể bước qua **Cánh Cửa Thần Kỳ** trên bản đồ để sang tham quan khu phố của gia đình khác (hoặc đón khách từ khu phố khác sang chơi) mà **không gây xung đột dữ liệu**.
+  - Khách tham quan chỉ ở ngoài trời và tham gia đúng **4 hoạt động chung**: **Trò chuyện trên bản đồ**, **Nhắn tin Điện thoại** (kênh nhóm Cánh Cửa & nhắn 1-1), **Chơi Khu Vui Chơi Online** và **Đá Sân Bóng Đá Online**; không thể vào nhà riêng/công trình chức năng hay nhận sao thưởng của gia đình chủ nhà.
+  - **Nhắn tin xuyên khu phố không cần qua cổng**: Ngay trong **📱 Điện thoại → Messenger**, bố, mẹ và các con có thể bấm chọn gia đình/khu phố khác để nhắn tin vào nhóm khu phố hoặc nhắn riêng 1-1 tới từng thành viên mà không cần phải di chuyển sang khu phố đó.
+  - Phụ huynh có thể **bật/tắt quyền ghé thăm** hoặc đặt **Mật khẩu khách** riêng tại **📊 Phụ Huynh → Gia Đình & Nhật Ký**.
 - **Bảng Điều Khiển Phụ Huynh, Công Cụ Admin & Mini Window**:
   - Mở bảng Phụ Huynh bằng nút **📊 Phụ Huynh** (Passcode mặc định: **`1234`**).
-  - **Menu Gia Đình & Nhật Ký**: Quản lý Tên gia đình, 2 Mật khẩu (*Mật khẩu vào Khu Phố* và *Passcode Phụ Huynh*), thêm/bớt/sửa tên & tuổi thành viên, chọn 5 chủ đề Nhạc nền, xem Nhật Ký Gia Đình.
-  - **Menu Bản Đồ riêng biệt**: Kéo thả vị trí các công trình, chọn **4 kiểu kiến trúc công trình**, **thêm/xóa/tùy biến tòa nhà & kiến trúc trang trí** từ thư viện 11 mẫu kiến trúc (Chung cư, Quán Cà phê, Tiệm Hoa, Tháp Đồng Hồ, Chòi Nghỉ, Khu Cầu Tuột, Hồ Sen...), đồng thời cho phép **ẩn / thêm lại các tòa nhà chức năng** khỏi bản đồ mà vẫn giữ nguyên 100% dữ liệu của mọi thành viên.
+  - **Menu Gia Đình & Nhật Ký**: Quản lý Tên gia đình, 2 Mật khẩu (*Mật khẩu vào Khu Phố* và *Passcode Phụ Huynh*), bật/tắt **Cánh Cửa Thần Kỳ** & **Mật khẩu khách**, thêm/bớt/sửa tên & tuổi thành viên, chọn 5 chủ đề Nhạc nền, xem Nhật Ký Gia Đình.
+  - **Menu Bản Đồ riêng biệt (Chuẩn tỉ lệ 1:1 & Xoay công trình)**: Vẽ các công trình đúng **tỉ lệ 1:1** ngoài bản đồ 3D kèm vỉa hè, hàng rào và **cảnh báo trùng/đè**; hỗ trợ kéo thả, tinh chỉnh tọa độ `±10px`, **xoay hướng (Nam / Đông / Bắc / Tây hoặc góc tự do)** cho cả công trình chức năng và trang trí, chọn **4 kiểu kiến trúc công trình**, **thêm/xóa/tùy biến tòa nhà trang trí** từ thư viện 11 mẫu kiến trúc, hoặc **ẩn / thêm lại các tòa nhà chức năng** mà vẫn giữ nguyên 100% dữ liệu của mọi thành viên.
   - **2 Bảng Quảng Cáo LED Khu Phố**: Bố mẹ tùy chỉnh nội dung chạy chữ độc lập cho Bảng 1 & Bảng 2, cỡ chữ, màu chữ, màu nền, viền Neon và tốc độ chạy.
   - **Quản lý Ngân Hàng**: Xem tiến độ Lớp/Unit Tiếng Anh (Lớp 4–9) của các con, quản lý **Ngân Hàng Tiếng Anh (2.880 câu)**, **Speaking** & **Đố Kinh Thánh** (Xuất/Nhập CSV UTF-8 BOM). *(Riêng tab tùy chỉnh "Hoạt động & điểm" chỉ hiển thị cho Phụ Huynh khu phố gốc để bảo đảm công bằng giữa các khu phố).*
   - **🛠️ Công cụ Admin (Dành riêng cho Quản trị viên trong thanh công cụ mở rộng `>`)**:
@@ -58,7 +63,7 @@ Webgame nhập vai (RPG) dành cho gia đình (Bố, Mẹ và các con) kết h�
 
 ## 3. Hướng dẫn tạo & chia sẻ cho gia đình khác
 
-Game tách biệt dữ liệu từng khu phố (không giao lưu giữa các khu phố với nhau, ngoại trừ **Ngân hàng câu hỏi Tiếng Anh** và **Thông báo Admin** dùng chung), giúp mỗi gia đình chơi độc lập và an toàn.
+Game tách biệt dữ liệu từng khu phố (mỗi gia đình chơi độc lập và an toàn; chỉ dùng chung **Ngân hàng câu hỏi**, **Thông báo Admin** và giao lưu ngoài trời có kiểm soát qua **🌀 Cánh Cửa Thần Kỳ**).
 
 ### Cách 1: Cấp khu phố mới trực tiếp qua Công cụ Admin *(Khuyên dùng)*
 1. Đăng nhập vào khu phố quản trị bằng nhân vật **Bố**.
@@ -112,7 +117,7 @@ Game tách biệt dữ liệu từng khu phố (không giao lưu giữa các khu
 - Danh bạ khu phố Admin: `/b2ks_family_directory/`
 - Thông báo Admin toàn hệ thống: `/b2ks_global_admin_announcement.json`
 - Ngân hàng Tiếng Anh dùng chung (Global Success Lớp 4–9): `/b2ks_shared_english_bank.json` & `/b2ks_shared_english_bank_meta.json`
-- Các nút trong từng khu phố: `shared.json`, `auth_meta.json`, `member_data/`, `live_pos/`, `cross_world_requests.json`, `flea_market.json`, `activity_logs.json`, `arcade_room.json`, `soccer_room.json`.
+- Các nút trong từng khu phố: `shared.json`, `auth_meta.json`, `member_data/`, `live_pos/`, `visitors/`, `visitor_messages/`, `cross_world_requests.json`, `flea_market.json`, `activity_logs.json`, `arcade_room.json`, `soccer_room.json`.
 
 ---
 

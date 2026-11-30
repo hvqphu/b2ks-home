@@ -647,9 +647,10 @@ function addBuildingShapeDecor3D(THREE, mats, group, shape, width, height, depth
 /**
  * Dựng Nhà Phố Gia Đình 3D (nền đá tương phản, phào chỉ tầng, ban công kính, mái hiên, ống khói & vườn hoa)
  */
-function buildTownhouse3D(THREE, mats, x, z, style, shape, isNight) {
+function buildTownhouse3D(THREE, mats, x, z, style, shape, isNight, rotY = 0) {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
+  g.rotation.y = rotY || 0;
 
   let wallCol = '#FFF8EE';
   let wainscotCol = '#D97706';
@@ -821,9 +822,10 @@ function buildTownhouse3D(THREE, mats, x, z, style, shape, isNight) {
 /**
  * Dựng 10 công trình cửa hàng / khu chức năng 3D sắc nét, tương phản rõ & thể hiện đúng chức năng
  */
-function buildShopBuilding3D(THREE, mats, x, z, type, shape, isNight) {
+function buildShopBuilding3D(THREE, mats, x, z, type, shape, isNight, rotY = 0) {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
+  g.rotation.y = rotY || 0;
 
   // Paved terrace + dark curb rim for contrast
   const curb = makeBox(THREE, 11.2, 0.1, 8.0, mats.get('#94A3B8', { roughness: 0.85 }), false, true);
@@ -1627,9 +1629,10 @@ function buildShopBuilding3D(THREE, mats, x, z, type, shape, isNight) {
 /**
  * Dựng 4 khu vực ngoài trời: Công viên Tiếng Anh, Đài Phun Nước, Góc Đọc Sách, Sân Bóng Đá
  */
-function buildOutdoorLandmark3D(THREE, mats, type, x, z, isNight = false) {
+function buildOutdoorLandmark3D(THREE, mats, type, x, z, isNight = false, rotY = 0) {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
+  g.rotation.y = rotY || 0;
 
   if (type === 'eng_park') {
     // Lush vibrant English Park: manicured lawn, stone circle plaza, octagonal gazebo, chalkboard, 5 varied trees, flowerbeds & butterflies
@@ -2058,6 +2061,61 @@ function buildOutdoorLandmark3D(THREE, mats, type, x, z, isNight = false) {
     ball.position.set(0, 0.45, 0);
     g.userData.soccerBall = ball;
     g.add(ball);
+  } else if (type === 'magic_portal') {
+    const stoneMat = mats.get('#475569', { roughness: 0.72 });
+    const runeStoneMat = mats.get('#4C1D95', { roughness: 0.55, metalness: 0.18 });
+    const crystalMat = mats.get('#38BDF8', { emissive: '#0EA5E9', emissiveIntensity: isNight ? 2.4 : 1.1, roughness: 0.2 });
+    const ringMat = mats.get('#A855F7', { emissive: '#9333EA', emissiveIntensity: isNight ? 2.2 : 1.0, roughness: 0.25 });
+
+    const baseStep1 = makeCyl(THREE, 4.4, 4.7, 0.24, 16, stoneMat, false, true);
+    baseStep1.position.y = 0.12;
+    const baseStep2 = makeCyl(THREE, 3.6, 3.85, 0.22, 16, runeStoneMat, false, true);
+    baseStep2.position.y = 0.35;
+    const runeDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(3.15, 24),
+      mats.get('#0EA5E9', { emissive: '#38BDF8', emissiveIntensity: isNight ? 1.4 : 0.65, roughness: 0.3 })
+    );
+    runeDisc.rotation.x = -Math.PI / 2;
+    runeDisc.position.y = 0.47;
+    g.add(baseStep1, baseStep2, runeDisc);
+
+    [-2.05, 2.05].forEach((px) => {
+      const pillar = makeBox(THREE, 0.75, 4.4, 0.85, runeStoneMat);
+      pillar.position.set(px, 2.55, 0);
+      const cap = makeBox(THREE, 0.95, 0.35, 1.05, stoneMat);
+      cap.position.set(px, 4.85, 0);
+      const orb = makeSphere(THREE, 0.28, 10, 8, crystalMat, false, false);
+      orb.position.set(px, 5.25, 0);
+      g.add(pillar, cap, orb);
+    });
+
+    const archTop = makeBox(THREE, 5.1, 0.65, 0.95, runeStoneMat);
+    archTop.position.set(0, 5.05, 0);
+    const centerGem = makeBox(THREE, 0.7, 0.7, 0.5, crystalMat, false, false);
+    centerGem.rotation.z = Math.PI / 4;
+    centerGem.position.set(0, 5.65, 0);
+    g.add(archTop, centerGem);
+
+    const portalCore = new THREE.Mesh(
+      new THREE.CircleGeometry(1.72, 28),
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: isNight ? 0.62 : 0.45,
+        side: THREE.DoubleSide,
+      })
+    );
+    portalCore.position.set(0, 2.75, 0);
+    g.add(portalCore);
+
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.85, 0.17, 10, 28), ringMat);
+    ring.position.set(0, 2.75, 0);
+    g.userData.portalRing = ring;
+    g.add(ring);
+
+    const outerGlowRing = new THREE.Mesh(new THREE.TorusGeometry(2.15, 0.08, 8, 28), crystalMat);
+    outerGlowRing.position.set(0, 2.75, 0);
+    g.add(outerGlowRing);
   }
 
   return g;
@@ -5969,6 +6027,8 @@ export async function createScene3D(canvasEl) {
   let lastVehicleNightState = null;
   const memberMeshes = new Map();
   const petMeshes = new Map();
+  const remoteActorMeshes = new Map();
+  const remotePetMeshes = new Map();
   const vehicleMeshes = new Map();
   const foreignNpcMeshes = new Map();
   const helperRobotMeshes = new Map();
@@ -6439,7 +6499,7 @@ export async function createScene3D(canvasEl) {
     const byId = new Map(locations.map((l) => [l.id, l]));
     const getLoc = (id, fx, fy) => {
       const f = byId.get(id);
-      return { x: f ? f.x : fx, y: f ? f.y : fy, shape: f?.shape || 'classic', name: f?.name || id };
+      return { x: f ? f.x : fx, y: f ? f.y : fy, shape: f?.shape || 'classic', name: f?.name || id, rotY: f?.rotY || 0 };
     };
     const plots = [
       { x: 440, y: 340, label: 'Lô số 1' },
@@ -6456,7 +6516,7 @@ export async function createScene3D(canvasEl) {
     plots.forEach((p, idx) => {
       occupiedBoxes.push({ x: p.x, y: p.y, hw: 155, hd: 120 });
       if (houseVisible && idx === state.house.plotIndex && !houseOv) {
-        const house3d = buildTownhouse3D(THREE, mats, p.x * WORLD_SCALE, p.y * WORLD_SCALE, state.house.style, 'classic', lighting.isNight);
+        const house3d = buildTownhouse3D(THREE, mats, p.x * WORLD_SCALE, p.y * WORLD_SCALE, state.house.style, 'classic', lighting.isNight, 0);
         grp.add(house3d);
         nightBuildingAnchors.push({ x: p.x * WORLD_SCALE, y: 4.0, z: p.y * WORLD_SCALE + 3.2, color: '#FDE68A', intensity: 18 });
         labelTargets.push({ x: p.x * WORLD_SCALE, y: 12.2, z: p.y * WORLD_SCALE, text: `🏡 Nhà Phố ${brand}`, kind: 'building' });
@@ -6470,10 +6530,17 @@ export async function createScene3D(canvasEl) {
     if (houseVisible && houseOv) {
       const hLoc = getLoc('house', 860, 425);
       const hy = hLoc.y - 85;
+      const hRot = hLoc.rotY || 0;
       occupiedBoxes.push({ x: hLoc.x, y: hy, hw: 155, hd: 120 });
-      const house3d = buildTownhouse3D(THREE, mats, hLoc.x * WORLD_SCALE, hy * WORLD_SCALE, state.house.style, hLoc.shape, lighting.isNight);
+      const house3d = buildTownhouse3D(THREE, mats, hLoc.x * WORLD_SCALE, hy * WORLD_SCALE, state.house.style, hLoc.shape, lighting.isNight, hRot);
       grp.add(house3d);
-      nightBuildingAnchors.push({ x: hLoc.x * WORLD_SCALE, y: 4.0, z: hy * WORLD_SCALE + 3.2, color: '#FDE68A', intensity: 18 });
+      nightBuildingAnchors.push({
+        x: hLoc.x * WORLD_SCALE + Math.sin(hRot) * 3.2,
+        y: 4.0,
+        z: hy * WORLD_SCALE + Math.cos(hRot) * 3.2,
+        color: '#FDE68A',
+        intensity: 18,
+      });
       labelTargets.push({ x: hLoc.x * WORLD_SCALE, y: 12.2, z: hy * WORLD_SCALE, text: `🏡 Nhà Phố ${brand}`, kind: 'building' });
     }
 
@@ -6496,16 +6563,23 @@ export async function createScene3D(canvasEl) {
       const loc = getLoc(sd.id, sd.fx, sd.fy);
       const bx = loc.x;
       const by = loc.y - 65;
+      const bRot = loc.rotY || 0;
       occupiedBoxes.push({
         x: bx,
         y: by,
         hw: sd.id === 'zoo' ? 195 : sd.id === 'church' ? 170 : 150,
         hd: sd.id === 'zoo' ? 145 : 120,
       });
-      const b = buildShopBuilding3D(THREE, mats, bx * WORLD_SCALE, by * WORLD_SCALE, sd.type, loc.shape, lighting.isNight);
+      const b = buildShopBuilding3D(THREE, mats, bx * WORLD_SCALE, by * WORLD_SCALE, sd.type, loc.shape, lighting.isNight, bRot);
       grp.add(b);
       animatedProps.push(b);
-      nightBuildingAnchors.push({ x: bx * WORLD_SCALE, y: 3.6, z: by * WORLD_SCALE + 2.8, color: sd.lightCol, intensity: 17 });
+      nightBuildingAnchors.push({
+        x: bx * WORLD_SCALE + Math.sin(bRot) * 2.8,
+        y: 3.6,
+        z: by * WORLD_SCALE + Math.cos(bRot) * 2.8,
+        color: sd.lightCol,
+        intensity: 17,
+      });
       labelTargets.push({ x: bx * WORLD_SCALE, y: 6.8, z: by * WORLD_SCALE, text: sd.title, kind: 'building' });
     });
 
@@ -6530,7 +6604,7 @@ export async function createScene3D(canvasEl) {
     if (byId.has('eng_park')) {
       const engPark = getLoc('eng_park', 175, 425);
       occupiedBoxes.push({ x: engPark.x, y: engPark.y - 70, hw: 145, hd: 120 });
-      const engParkMesh = buildOutdoorLandmark3D(THREE, mats, 'eng_park', engPark.x * WORLD_SCALE, (engPark.y - 70) * WORLD_SCALE, lighting.isNight);
+      const engParkMesh = buildOutdoorLandmark3D(THREE, mats, 'eng_park', engPark.x * WORLD_SCALE, (engPark.y - 70) * WORLD_SCALE, lighting.isNight, engPark.rotY || 0);
       grp.add(engParkMesh);
       animatedProps.push(engParkMesh);
       nightBuildingAnchors.push({ x: engPark.x * WORLD_SCALE, y: 3.4, z: (engPark.y - 70) * WORLD_SCALE, color: '#FDE047', intensity: 15 });
@@ -6540,7 +6614,7 @@ export async function createScene3D(canvasEl) {
     if (byId.has('fountain_plaza')) {
       const plaza = getLoc('fountain_plaza', 280, 1420);
       occupiedBoxes.push({ x: plaza.x, y: plaza.y, hw: 145, hd: 145 });
-      const plazaMesh = buildOutdoorLandmark3D(THREE, mats, 'fountain_plaza', plaza.x * WORLD_SCALE, plaza.y * WORLD_SCALE, lighting.isNight);
+      const plazaMesh = buildOutdoorLandmark3D(THREE, mats, 'fountain_plaza', plaza.x * WORLD_SCALE, plaza.y * WORLD_SCALE, lighting.isNight, plaza.rotY || 0);
       grp.add(plazaMesh);
       animatedProps.push(plazaMesh);
       nightBuildingAnchors.push({ x: plaza.x * WORLD_SCALE, y: 3.6, z: plaza.y * WORLD_SCALE, color: '#7DD3FC', intensity: 16 });
@@ -6550,7 +6624,7 @@ export async function createScene3D(canvasEl) {
     if (byId.has('reading_corner')) {
       const reading = getLoc('reading_corner', 1540, 1400);
       occupiedBoxes.push({ x: reading.x, y: reading.y, hw: 140, hd: 115 });
-      grp.add(buildOutdoorLandmark3D(THREE, mats, 'reading_corner', reading.x * WORLD_SCALE, reading.y * WORLD_SCALE, lighting.isNight));
+      grp.add(buildOutdoorLandmark3D(THREE, mats, 'reading_corner', reading.x * WORLD_SCALE, reading.y * WORLD_SCALE, lighting.isNight, reading.rotY || 0));
       nightBuildingAnchors.push({ x: reading.x * WORLD_SCALE, y: 3.4, z: reading.y * WORLD_SCALE, color: '#FDE68A', intensity: 15 });
       labelTargets.push({ x: reading.x * WORLD_SCALE, y: 3.8, z: reading.y * WORLD_SCALE, text: '📚 Góc Đọc Sách', kind: 'building' });
     }
@@ -6558,7 +6632,7 @@ export async function createScene3D(canvasEl) {
     if (byId.has('soccer')) {
       const soccer = getLoc('soccer', 2060, 1400);
       occupiedBoxes.push({ x: soccer.x, y: soccer.y, hw: 230, hd: 160 });
-      const soccerMesh = buildOutdoorLandmark3D(THREE, mats, 'soccer', soccer.x * WORLD_SCALE, soccer.y * WORLD_SCALE, lighting.isNight);
+      const soccerMesh = buildOutdoorLandmark3D(THREE, mats, 'soccer', soccer.x * WORLD_SCALE, soccer.y * WORLD_SCALE, lighting.isNight, soccer.rotY || 0);
       grp.add(soccerMesh);
       animatedProps.push(soccerMesh);
       nightBuildingAnchors.push({ x: soccer.x * WORLD_SCALE, y: 5.5, z: soccer.y * WORLD_SCALE, color: '#E0F2FE', intensity: 18 });
@@ -6576,6 +6650,16 @@ export async function createScene3D(canvasEl) {
           kind: isLive ? 'live' : 'lobby',
         });
       }
+    }
+
+    if (byId.has('magic_portal')) {
+      const portal = getLoc('magic_portal', 1760, 1325);
+      occupiedBoxes.push({ x: portal.x, y: portal.y, hw: 120, hd: 100 });
+      const portalMesh = buildOutdoorLandmark3D(THREE, mats, 'magic_portal', portal.x * WORLD_SCALE, portal.y * WORLD_SCALE, lighting.isNight, portal.rotY || 0);
+      grp.add(portalMesh);
+      animatedProps.push(portalMesh);
+      nightBuildingAnchors.push({ x: portal.x * WORLD_SCALE, y: 4.5, z: portal.y * WORLD_SCALE, color: '#A855F7', intensity: 18 });
+      labelTargets.push({ x: portal.x * WORLD_SCALE, y: 6.4, z: portal.y * WORLD_SCALE, text: '🌀 Cánh Cửa Thần Kỳ (Khu phố khác)', kind: 'building' });
     }
 
     // Parent-Managed Decorative City Buildings & Architecture Library (with auto-fallback for legacy states)
@@ -6674,7 +6758,7 @@ export async function createScene3D(canvasEl) {
       [1365, 300, 'pine'], [1760, 315, 'orange'], [2265, 335, 'palm'], [2930, 310, 'sakura'], [3140, 340, 'palm'],
       [80, 730, 'oak'], [420, 685, 'sakura'], [770, 745, 'pine'], [1360, 740, 'orange'], [2185, 760, 'palm'],
       [2930, 740, 'pine'], [90, 1290, 'sakura'], [560, 1340, 'oak'], [1080, 1360, 'pine'], [1350, 1290, 'orange'],
-      [2340, 1490, 'palm'], [1830, 1320, 'sakura'], [2468, 780, 'oak'], [350, 1950, 'sakura'], [1380, 1960, 'pine'],
+      [2340, 1490, 'palm'], [1880, 1245, 'sakura'], [2468, 780, 'oak'], [350, 1950, 'sakura'], [1380, 1960, 'pine'],
       [2440, 1960, 'palm'],
     ];
     treeCoords.forEach(([tx, ty, tk]) => {
@@ -7112,6 +7196,8 @@ export async function createScene3D(canvasEl) {
       foreignNpcs,
       helperRobots,
       kidsLeaderboard,
+      visitingSlug = null,
+      remoteActors = [],
       tapTarget,
       getPetForMember,
       getPetSpecies,
@@ -7130,7 +7216,7 @@ export async function createScene3D(canvasEl) {
     ledBoards[1].tex.offset.x = (ledBoards[1].tex.offset.x + deltaSec * 0.14 * ledBoards[1].scrollSpeed) % 1;
 
     // 1. Rebuild static world only when scene / building layouts / night state / rooms change
-    const locSig = locations.map((l) => `${l.id}:${l.x}:${l.y}:${l.shape}`).join('|');
+    const locSig = locations.map((l) => `${l.id}:${l.x}:${l.y}:${l.shape}:${Math.round((l.rotY || 0) * 1000)}`).join('|');
     const decorSig = Array.isArray(state.decorativeBuildings)
       ? state.decorativeBuildings.map((d) => `${d.id}:${d.variant}:${d.paletteId}:${d.x}:${d.y}:${d.rotY || 0}:${d.floors || 1}`).join('|')
       : 'auto';
@@ -7146,7 +7232,7 @@ export async function createScene3D(canvasEl) {
             JSON.stringify(state.members.find((m) => m.id === (houseRooms.find((r) => r.id === me.privateRoomId)?.ownerIds?.[0]))?.roomSlots || {}) +
             '|' +
             (state.members.find((m) => m.id === (houseRooms.find((r) => r.id === me.privateRoomId)?.ownerIds?.[0]))?.roomWall || '')
-          : `${locSig}|${decorSig}|${state.decorativeBuildingsUpdatedAt || 0}|${state.house?.plotIndex}|${state.house?.style}|${state.familyName}|${weather?.condition}|${arcadeRoom?.status}|${soccerRoom?.status}|${b1Cfg?.borderColor || ''}|${b2Cfg?.borderColor || ''}`;
+          : `${visitingSlug || ''}|${locSig}|${decorSig}|${state.decorativeBuildingsUpdatedAt || 0}|${state.house?.plotIndex}|${state.house?.style}|${state.familyName}|${weather?.condition}|${arcadeRoom?.status}|${soccerRoom?.status}|${b1Cfg?.borderColor || ''}|${b2Cfg?.borderColor || ''}`;
     const worldSig = `${me.scene}|${lighting.phase}|${roomSig}`;
 
     if (worldSig !== lastWorldSignature) {
@@ -7320,13 +7406,15 @@ export async function createScene3D(canvasEl) {
     }
 
     // 4. Sync 3D Chibi Characters & Companion Pets
-    const visibleMembers = state.members.filter((m) => {
-      if (m.scene !== me.scene) return false;
-      if (me.scene === 'private_room') {
-        return (m.privateRoomId || null) === (me.privateRoomId || null);
-      }
-      return true;
-    });
+    const visibleMembers = visitingSlug
+      ? state.members.filter((m) => m.id === me.id)
+      : state.members.filter((m) => {
+          if (m.scene !== me.scene) return false;
+          if (me.scene === 'private_room') {
+            return (m.privateRoomId || null) === (me.privateRoomId || null);
+          }
+          return true;
+        });
     const visibleIds = new Set(visibleMembers.map((m) => m.id));
 
     memberMeshes.forEach((entry, id) => {
@@ -7603,6 +7691,126 @@ export async function createScene3D(canvasEl) {
       });
     });
 
+    // 4d. Sync Remote Neighborhood Actors (Host family outdoors when visiting, or Visiting guests from other neighborhoods)
+    const visibleRemotes = me.scene === 'neighborhood' && Array.isArray(remoteActors) ? remoteActors : [];
+    const visibleRemoteKeys = new Set(visibleRemotes.map((a) => a.sessionId));
+    remoteActorMeshes.forEach((entry, sid) => {
+      if (!visibleRemoteKeys.has(sid)) {
+        actorsGroup.remove(entry.mesh);
+        remoteActorMeshes.delete(sid);
+      }
+    });
+    remotePetMeshes.forEach((entry, sid) => {
+      if (!visibleRemoteKeys.has(sid)) {
+        actorsGroup.remove(entry.mesh);
+        remotePetMeshes.delete(sid);
+      }
+    });
+    visibleRemotes.forEach((actor) => {
+      const appearanceSig = `${actor.role}|${actor.hairStyle || ''}|${actor.hairColor || ''}|${actor.shirtColor || ''}|${actor.shirtPattern || ''}|${actor.pantsColor || ''}|${actor.pantsStyle || ''}|${actor.outfit || ''}`;
+      let rEntry = remoteActorMeshes.get(actor.sessionId);
+      if (!rEntry || rEntry.sig !== appearanceSig) {
+        if (rEntry) actorsGroup.remove(rEntry.mesh);
+        const charMesh = buildChibiCharacter3D(THREE, mats, textures.shadowTex, actor, false);
+        charMesh.position.set(actor.x * WORLD_SCALE, 0.08, actor.y * WORLD_SCALE);
+        actorsGroup.add(charMesh);
+        rEntry = { mesh: charMesh, sig: appearanceSig, prevX: actor.x, prevY: actor.y, movingUntil: 0 };
+        remoteActorMeshes.set(actor.sessionId, rEntry);
+      }
+
+      const movedDist = Math.hypot(actor.x - rEntry.prevX, actor.y - rEntry.prevY);
+      if (movedDist > 0.5) rEntry.movingUntil = nowMs + 1350;
+      const moveDX = actor.x - rEntry.prevX;
+      const moveDY = actor.y - rEntry.prevY;
+      rEntry.prevX = actor.x;
+      rEntry.prevY = actor.y;
+
+      rEntry.mesh.position.x = THREE.MathUtils.damp(rEntry.mesh.position.x, actor.x * WORLD_SCALE, 16, deltaSec);
+      rEntry.mesh.position.z = THREE.MathUtils.damp(rEntry.mesh.position.z, actor.y * WORLD_SCALE, 16, deltaSec);
+      rEntry.mesh.position.y = 0.08;
+
+      const ud = rEntry.mesh.userData;
+      const isMoving = nowMs < (rEntry.movingUntil || 0);
+      if (movedDist > 0.08) {
+        ud.targetYaw = Math.atan2(moveDX, moveDY);
+      } else {
+        if (actor.dir === 'left') ud.targetYaw = -Math.PI / 2;
+        else if (actor.dir === 'right') ud.targetYaw = Math.PI / 2;
+        else if (actor.dir === 'up') ud.targetYaw = Math.PI;
+        else ud.targetYaw = 0;
+      }
+
+      let diff = ud.targetYaw - ud.currentYaw;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      ud.currentYaw += diff * Math.min(1, deltaSec * 14);
+      ud.bodyRoot.rotation.y = ud.currentYaw;
+
+      if (isMoving) {
+        const phase = nowMs * 0.015;
+        const swing = Math.sin(phase) * 0.65;
+        ud.leftLegPivot.rotation.x = swing;
+        ud.rightLegPivot.rotation.x = -swing;
+        ud.leftArmPivot.rotation.x = -swing * 0.85;
+        ud.rightArmPivot.rotation.x = swing * 0.85;
+        ud.upperGroup.position.y = 0.48 + Math.abs(Math.sin(phase)) * 0.09;
+      } else {
+        ud.leftLegPivot.rotation.x = THREE.MathUtils.damp(ud.leftLegPivot.rotation.x, 0, 12, deltaSec);
+        ud.rightLegPivot.rotation.x = THREE.MathUtils.damp(ud.rightLegPivot.rotation.x, 0, 12, deltaSec);
+        ud.leftArmPivot.rotation.x = THREE.MathUtils.damp(ud.leftArmPivot.rotation.x, 0, 12, deltaSec);
+        ud.rightArmPivot.rotation.x = THREE.MathUtils.damp(ud.rightArmPivot.rotation.x, 0, 12, deltaSec);
+        ud.upperGroup.position.y = 0.48 + Math.sin(nowMs * 0.003 + actor.x) * 0.025;
+      }
+
+      dynamicLabels.push({
+        x: rEntry.mesh.position.x,
+        y: rEntry.mesh.position.y + 2.48,
+        z: rEntry.mesh.position.z,
+        text: actor.isHost ? `🏡 ${actor.displayName}` : `🌀 ${actor.displayName}`,
+        kind: actor.isHost ? 'name-host' : 'name-visitor',
+      });
+      if (actor.speech && nowMs < actor.speech.expiresAt) {
+        dynamicLabels.push({
+          x: rEntry.mesh.position.x,
+          y: rEntry.mesh.position.y + 3.08,
+          z: rEntry.mesh.position.z,
+          text: actor.speech.text,
+          kind: 'speech',
+        });
+      }
+
+      const rPet = actor.activePet;
+      if (rPet && typeof getPetSpecies === 'function' && typeof getPetResolvedColors === 'function') {
+        const sp = getPetSpecies(rPet.speciesId);
+        const col = getPetResolvedColors(sp, rPet.variant);
+        const petSig = `${rPet.id}|${rPet.speciesId}|${rPet.stage}|${rPet.hatched}|${rPet.variant}|${rPet.accessoryId}`;
+        let rpEntry = remotePetMeshes.get(actor.sessionId);
+        if (!rpEntry || rpEntry.sig !== petSig) {
+          if (rpEntry) actorsGroup.remove(rpEntry.mesh);
+          const pm = buildPet3D(THREE, mats, textures.shadowTex, rPet, sp, col);
+          pm.position.set(rEntry.mesh.position.x - 1.2, 0.08, rEntry.mesh.position.z + 0.6);
+          actorsGroup.add(pm);
+          rpEntry = { mesh: pm, sig: petSig };
+          remotePetMeshes.set(actor.sessionId, rpEntry);
+        }
+        const followAngle = ud.currentYaw + Math.PI * 0.72;
+        const pTargetX = rEntry.mesh.position.x + Math.sin(followAngle) * 1.45;
+        const pTargetZ = rEntry.mesh.position.z + Math.cos(followAngle) * 1.45;
+        const pdx = pTargetX - rpEntry.mesh.position.x;
+        const pdz = pTargetZ - rpEntry.mesh.position.z;
+        rpEntry.mesh.position.x = THREE.MathUtils.damp(rpEntry.mesh.position.x, pTargetX, 7, deltaSec);
+        rpEntry.mesh.position.z = THREE.MathUtils.damp(rpEntry.mesh.position.z, pTargetZ, 7, deltaSec);
+        if (Math.hypot(pdx, pdz) > 0.03) {
+          rpEntry.mesh.userData.actor.rotation.y = Math.atan2(pdx, pdz);
+        }
+        const pud = rpEntry.mesh.userData;
+        pud.actor.position.y = isMoving ? Math.abs(Math.sin(nowMs * 0.012)) * 0.25 : Math.sin(nowMs * 0.004) * 0.08;
+      } else if (remotePetMeshes.has(actor.sessionId)) {
+        actorsGroup.remove(remotePetMeshes.get(actor.sessionId).mesh);
+        remotePetMeshes.delete(actor.sessionId);
+      }
+    });
+
     // 5. Tap-to-move visual marker animation
     if (tapTarget) {
       tapMarker.visible = true;
@@ -7806,17 +8014,21 @@ export async function createScene3D(canvasEl) {
         const cls =
           lbl.kind === 'name-me'
             ? 'world-float-label world-name-pill me'
-            : lbl.kind === 'name'
-              ? 'world-float-label world-name-pill'
-              : lbl.kind === 'speech-eng'
-                ? 'world-float-label world-speech-bubble eng'
-                : lbl.kind === 'speech'
-                  ? 'world-float-label world-speech-bubble'
-                  : lbl.kind === 'live'
-                    ? 'world-float-label world-live-banner'
-                    : lbl.kind === 'lobby'
-                      ? 'world-float-label world-live-banner lobby'
-                      : 'world-float-label world-building-sign';
+            : lbl.kind === 'name-host'
+              ? 'world-float-label world-name-pill host'
+              : lbl.kind === 'name-visitor'
+                ? 'world-float-label world-name-pill visitor'
+                : lbl.kind === 'name'
+                  ? 'world-float-label world-name-pill'
+                  : lbl.kind === 'speech-eng'
+                    ? 'world-float-label world-speech-bubble eng'
+                    : lbl.kind === 'speech'
+                      ? 'world-float-label world-speech-bubble'
+                      : lbl.kind === 'live'
+                        ? 'world-float-label world-live-banner'
+                        : lbl.kind === 'lobby'
+                          ? 'world-float-label world-live-banner lobby'
+                          : 'world-float-label world-building-sign';
         if (el.className !== cls) el.className = cls;
       }
     }

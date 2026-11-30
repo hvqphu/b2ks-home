@@ -3,8 +3,10 @@ import {
   Member,
   PenaltyPickPayload,
   PenaltyZoneId,
+  RemoteNeighborhoodActor,
   SoccerOnlineRoom,
-  SoccerPlayerInput
+  SoccerPlayerInput,
+  SoccerPlayerMeta
 } from '../types/b2ks';
 import {
   formatFamilyBrand,
@@ -27,6 +29,13 @@ export interface SoccerEngineDeps {
   showToast: (msg: string) => void;
   openModal?: (id: string) => void;
   closeModal?: (id: string) => void;
+  getSessionPlayerId?: () => string;
+  getSessionPlayerName?: () => string;
+  getActiveWorldSlug?: () => string;
+  getActiveWorldFirebaseRoot?: () => string;
+  getActiveWorldLocationsState?: () => Pick<B2KSState, 'house' | 'buildingLayouts' | 'familyName'>;
+  getZoneActors?: () => RemoteNeighborhoodActor[];
+  isVisitingWorld?: () => boolean;
 }
 
 const LOCAL_SOCCER_ROOM_KEY = 'b2ks_soccer_online_room';
@@ -74,6 +83,7 @@ function createDefaultOnlineRoom(): SoccerOnlineRoom {
     p1Name: '',
     p2Id: null,
     p2Name: null,
+    playerMeta: {},
     p1Goals: 0,
     p2Goals: 0,
     timeLeft: TURN_SECONDS,
@@ -174,6 +184,46 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
   let localAnimKickKey = '';
   let localAnimStartedAt = 0;
 
+  function getMySessionId(): string {
+    return deps.getSessionPlayerId ? deps.getSessionPlayerId() : deps.getCurrentUser().id;
+  }
+
+  function getMyDisplayName(): string {
+    return deps.getSessionPlayerName ? deps.getSessionPlayerName() : deps.getCurrentUser().name;
+  }
+
+  function getActiveSlug(): string {
+    return deps.getActiveWorldSlug ? deps.getActiveWorldSlug() : normalizeFamilySlug(deps.getState().familyName);
+  }
+
+  function getActiveFbRoot(): string {
+    return deps.getActiveWorldFirebaseRoot ? deps.getActiveWorldFirebaseRoot() : getFamilyFirebaseRoot(deps.getState().familyName);
+  }
+
+  function getLocationsState(): Pick<B2KSState, 'house' | 'buildingLayouts' | 'familyName'> {
+    return deps.getActiveWorldLocationsState ? deps.getActiveWorldLocationsState() : deps.getState();
+  }
+
+  function buildMySoccerMeta(): SoccerPlayerMeta {
+    const me = deps.getCurrentUser();
+    const famName = (deps.getState().familyName || 'B2KS').trim() || 'B2KS';
+    return {
+      sessionId: getMySessionId(),
+      memberId: me.id,
+      name: getMyDisplayName(),
+      familyName: famName,
+      familySlug: normalizeFamilySlug(famName),
+      role: me.role,
+      hairStyle: me.hairStyle,
+      hairColor: me.hairColor,
+      shirtColor: me.shirtColor,
+      shirtPattern: me.shirtPattern,
+      pantsColor: me.pantsColor,
+      pantsStyle: me.pantsStyle,
+      outfit: me.outfit || ''
+    };
+  }
+
   function clearHostAdvanceTimer() {
     if (hostAdvanceTimer !== null) {
       clearTimeout(hostAdvanceTimer);
@@ -196,8 +246,8 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
     if (!immediate && now - lastRoomPushAt < 105) return;
     lastRoomPushAt = now;
     localWriteSeq += 1;
-    const slug = normalizeFamilySlug(deps.getState().familyName);
-    const fbRoot = getFamilyFirebaseRoot(deps.getState().familyName);
+    const slug = getActiveSlug();
+    const fbRoot = getActiveFbRoot();
     roomState.rev = (roomState.rev || 0) + revBump;
     roomState.updatedAt = Math.max(now, (roomState.updatedAt || 0) + 1);
     try {
@@ -216,8 +266,8 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
   }
 
   function pushPenaltyPick(role: 'shot' | 'save', payload: PenaltyPickPayload) {
-    const slug = normalizeFamilySlug(deps.getState().familyName);
-    const fbRoot = getFamilyFirebaseRoot(deps.getState().familyName);
+    const slug = getActiveSlug();
+    const fbRoot = getActiveFbRoot();
     const localKey = role === 'shot' ? `${LOCAL_PEN_SHOT_KEY}_${slug}` : `${LOCAL_PEN_SAVE_KEY}_${slug}`;
     try {
       localStorage.setItem(localKey, JSON.stringify(payload));
@@ -239,8 +289,8 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
   }
 
   function clearPenaltyPickNodes() {
-    const slug = normalizeFamilySlug(deps.getState().familyName);
-    const fbRoot = getFamilyFirebaseRoot(deps.getState().familyName);
+    const slug = getActiveSlug();
+    const fbRoot = getActiveFbRoot();
     remoteShotPayload = null;
     remoteSavePayload = null;
     try {
@@ -282,8 +332,8 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
   }
 
   function pullPenaltyPicksForHost() {
-    const slug = normalizeFamilySlug(deps.getState().familyName);
-    const fbRoot = getFamilyFirebaseRoot(deps.getState().familyName);
+    const slug = getActiveSlug();
+    const fbRoot = getActiveFbRoot();
     const fb = deps.getFirebaseUrl();
     const curKick = roomState.kickIndex || 0;
     const shooterId = getCurrentShooterId();
@@ -335,9 +385,10 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
   }
 
   function pullSoccerRoomFromFirebase() {
-    const slug = normalizeFamilySlug(deps.getState().familyName);
-    const fbRoot = getFamilyFirebaseRoot(deps.getState().familyName);
+    const slug = getActiveSlug();
+    const fbRoot = getActiveFbRoot();
     const fb = deps.getFirebaseUrl();
+    const mySid = getMySessionId();
     if (fb) {
       const now = Date.now();
       if (!pullInFlight || now - pullStartedAt >= 2500) {
@@ -361,13 +412,12 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
           });
       }
 
-      const me = deps.getCurrentUser();
       if (
         active &&
         mode === 'online_2p' &&
         roomState.status === 'playing' &&
         roomState.phase === 'choosing' &&
-        roomState.hostId === me.id
+        roomState.hostId === mySid
       ) {
         pullPenaltyPicksForHost();
       }
@@ -380,13 +430,12 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
             onRemoteSoccerRoomUpdate(parsed);
           }
         }
-        const me = deps.getCurrentUser();
         if (
           active &&
           mode === 'online_2p' &&
           roomState.status === 'playing' &&
           roomState.phase === 'choosing' &&
-          roomState.hostId === me.id
+          roomState.hostId === mySid
         ) {
           pullPenaltyPicksForHost();
         }
@@ -409,11 +458,11 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
   }
 
   function onRemoteSoccerRoomUpdate(remote: SoccerOnlineRoom) {
-    const me = deps.getCurrentUser();
+    const mySid = getMySessionId();
     const isHostAuthoritative =
       active &&
       mode === 'online_2p' &&
-      roomState.hostId === me.id &&
+      roomState.hostId === mySid &&
       roomState.status === 'playing' &&
       remote.matchId === roomState.matchId;
     if (isHostAuthoritative) return;
@@ -424,6 +473,7 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
     roomState = {
       ...createDefaultOnlineRoom(),
       ...remote,
+      playerMeta: remote.playerMeta && typeof remote.playerMeta === 'object' ? remote.playerMeta : {},
       readyMap: remote.readyMap && typeof remote.readyMap === 'object' ? remote.readyMap : {},
       p1History: Array.isArray(remote.p1History) ? remote.p1History : [],
       p2History: Array.isArray(remote.p2History) ? remote.p2History : []
@@ -436,7 +486,7 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
       lastPenaltyUiSignature = '';
     }
 
-    const isParticipant = roomState.p1Id === me.id || roomState.p2Id === me.id;
+    const isParticipant = roomState.p1Id === mySid || roomState.p2Id === mySid;
     if (prevStatus === 'playing' && roomState.status === 'idle' && mode === 'online_2p') {
       clearHostAdvanceTimer();
       if (timerId) {
@@ -472,10 +522,10 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
     }
 
     if (roomState.status === 'finished' && prevStatus === 'playing' && isParticipant) {
-      if (roomState.p1Goals > roomState.p2Goals && roomState.p1Id === me.id) {
+      if (roomState.p1Goals > roomState.p2Goals && roomState.p1Id === mySid) {
         deps.playSuccess();
         deps.triggerConfetti();
-      } else if (roomState.p2Goals > roomState.p1Goals && roomState.p2Id === me.id) {
+      } else if (roomState.p2Goals > roomState.p1Goals && roomState.p2Id === mySid) {
         deps.playSuccess();
         deps.triggerConfetti();
       }
@@ -501,14 +551,39 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
     // Kept as no-op compatibility hook for external bridge
   }
 
-  function getNearbyMembersAtPitch(): Member[] {
+  function getPitchCoords() {
+    const pitchLoc = resolveNeighborhoodLocations(getLocationsState()).find((l) => l.id === 'soccer');
+    return {
+      px: pitchLoc ? pitchLoc.x : 2060,
+      py: pitchLoc ? pitchLoc.y : 1400
+    };
+  }
+
+  function getNearbyMembersAtPitch(): Array<{ id: string; name: string; kind: 'local' | 'visitor' | 'host' }> {
     const st = deps.getState();
-    const pitchLoc = resolveNeighborhoodLocations(st).find((l) => l.id === 'soccer');
-    const px = pitchLoc ? pitchLoc.x : 2060;
-    const py = pitchLoc ? pitchLoc.y : 1400;
-    return st.members.filter(
-      (m) => m.scene === 'neighborhood' && Math.hypot(m.x - px, m.y - py) <= 220
-    );
+    const me = deps.getCurrentUser();
+    const mySid = getMySessionId();
+    const homeSlug = normalizeFamilySlug(st.familyName);
+    const visiting = Boolean(deps.isVisitingWorld?.());
+    const { px, py } = getPitchCoords();
+
+    const map = new Map<string, { id: string; name: string; kind: 'local' | 'visitor' | 'host' }>();
+    const localList = visiting ? [me] : st.members;
+    localList.forEach((m) => {
+      if (m.scene === 'neighborhood' && Math.hypot(m.x - px, m.y - py) <= 220) {
+        const sid = m.id === me.id ? mySid : `${homeSlug}__${m.id}`;
+        map.set(sid, { id: sid, name: m.id === me.id ? getMyDisplayName() : m.name, kind: 'local' });
+      }
+    });
+
+    (deps.getZoneActors?.() || []).forEach((actor) => {
+      if (actor.sessionId === mySid) return;
+      if (Math.hypot(actor.x - px, actor.y - py) <= 220 && !map.has(actor.sessionId)) {
+        map.set(actor.sessionId, { id: actor.sessionId, name: actor.displayName || actor.name, kind: actor.kind });
+      }
+    });
+
+    return Array.from(map.values());
   }
 
   function resetSoloPositions() {
@@ -531,9 +606,9 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
     lastPenaltyUiSignature = '';
     pullSoccerRoomFromFirebase();
 
-    const me = deps.getCurrentUser();
+    const mySid = getMySessionId();
     if (roomState.status === 'playing') {
-      if (roomState.p1Id === me.id || roomState.p2Id === me.id) {
+      if (roomState.p1Id === mySid || roomState.p2Id === mySid) {
         mode = 'online_2p';
       } else {
         mode = 'spectator';
@@ -610,7 +685,7 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
       timerId = null;
     }
     const me = deps.getCurrentUser();
-    const brand = (deps.getState().familyName || 'B2KS').trim() || 'B2KS';
+    const brand = (getLocationsState().familyName || 'B2KS').trim() || 'B2KS';
     if (solo.playerGoals > solo.aiGoals) {
       deps.playSuccess();
       deps.triggerConfetti();
@@ -637,15 +712,14 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
       if (k1 === 5 && k2 === 5 && p1G !== p2G) return true;
       return false;
     }
-    // Sudden death pairs
     return k1 === k2 && p1G !== p2G;
   }
 
   function tryHostResolvePenaltyKick() {
-    const me = deps.getCurrentUser();
+    const mySid = getMySessionId();
     if (
       roomState.status !== 'playing' ||
-      roomState.hostId !== me.id ||
+      roomState.hostId !== mySid ||
       roomState.phase !== 'choosing'
     ) {
       return;
@@ -705,7 +779,7 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
 
     clearHostAdvanceTimer();
     hostAdvanceTimer = window.setTimeout(() => {
-      if (roomState.status !== 'playing' || roomState.hostId !== deps.getCurrentUser().id) return;
+      if (roomState.status !== 'playing' || roomState.hostId !== getMySessionId()) return;
       const done = checkShouldEndPenaltyMatch(
         roomState.p1History || [],
         roomState.p2History || [],
@@ -747,18 +821,19 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
     }
     pushOnlineRoom(true, 3);
     const me = deps.getCurrentUser();
+    const mySid = getMySessionId();
     if (roomState.p1Goals > roomState.p2Goals) {
       deps.playSuccess();
       deps.triggerConfetti();
       deps.showToast(`🏆 ${roomState.p1Name} thắng luân lưu ${roomState.p1Goals} - ${roomState.p2Goals}!`);
-      if (me.id === roomState.p1Id) {
+      if (mySid === roomState.p1Id) {
         deps.triggerSpeechBubble(me, `Penalty Victory ${roomState.p1Goals}-${roomState.p2Goals}! ⚽🏆`, true);
       }
     } else if (roomState.p2Goals > roomState.p1Goals) {
       deps.playSuccess();
       deps.triggerConfetti();
       deps.showToast(`🏆 ${roomState.p2Name} thắng luân lưu ${roomState.p2Goals} - ${roomState.p1Goals}!`);
-      if (me.id === roomState.p2Id) {
+      if (mySid === roomState.p2Id) {
         deps.triggerSpeechBubble(me, `Penalty Victory ${roomState.p2Goals}-${roomState.p1Goals}! ⚽🏆`, true);
       }
     } else {
@@ -783,7 +858,8 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
   }
 
   function create2PRoom() {
-    const me = deps.getCurrentUser();
+    const mySid = getMySessionId();
+    const myName = getMyDisplayName();
     deps.playClick();
     clearHostAdvanceTimer();
     const prevRev = roomState?.rev || 0;
@@ -791,10 +867,11 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
     roomState.rev = prevRev;
     roomState.status = 'lobby';
     roomState.modeKind = 'penalty';
-    roomState.hostId = me.id;
-    roomState.p1Id = me.id;
-    roomState.p1Name = me.name;
-    roomState.readyMap = { [me.id]: false };
+    roomState.hostId = mySid;
+    roomState.p1Id = mySid;
+    roomState.p1Name = myName;
+    roomState.playerMeta = { [mySid]: buildMySoccerMeta() };
+    roomState.readyMap = { [mySid]: false };
     clearPenaltyPickNodes();
     mode = 'online_2p';
     lastLobbySignature = '';
@@ -804,43 +881,45 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
   }
 
   function join2PRoom() {
-    const me = deps.getCurrentUser();
+    const mySid = getMySessionId();
+    const myName = getMyDisplayName();
     if (roomState.status !== 'lobby' && roomState.status !== 'finished') return;
-    if (roomState.p1Id === me.id) return deps.showToast('ℹ️ Bạn đang là Chủ phòng (Đội Xanh P1)!');
-    if (roomState.p2Id && roomState.p2Id !== me.id) return deps.showToast('⚠️ Phòng đã đủ 2 người! Bạn có thể làm Khán giả xem trực tiếp.');
+    if (roomState.p1Id === mySid) return deps.showToast('ℹ️ Bạn đang là Chủ phòng (Đội Xanh P1)!');
+    if (roomState.p2Id && roomState.p2Id !== mySid) return deps.showToast('⚠️ Phòng đã đủ 2 người! Bạn có thể làm Khán giả xem trực tiếp.');
     deps.playSuccess();
-    roomState.p2Id = me.id;
-    roomState.p2Name = me.name;
+    roomState.p2Id = mySid;
+    roomState.p2Name = myName;
+    roomState.playerMeta = { ...(roomState.playerMeta || {}), [mySid]: buildMySoccerMeta() };
     roomState.readyMap = {
       ...(roomState.readyMap || {}),
       [roomState.p1Id]: Boolean(roomState.readyMap?.[roomState.p1Id]),
-      [me.id]: false
+      [mySid]: false
     };
     mode = 'online_2p';
     lastLobbySignature = '';
     pushOnlineRoom(true);
     renderUIState();
-    deps.showToast(`🔴 ${me.name} đã vào Đội Đỏ (P2)!`);
+    deps.showToast(`🔴 ${myName} đã vào Đội Đỏ (P2)!`);
   }
 
   function toggle2PReady() {
-    const me = deps.getCurrentUser();
+    const mySid = getMySessionId();
     if (roomState.status !== 'lobby' && roomState.status !== 'finished') return;
-    if (roomState.p1Id !== me.id && roomState.p2Id !== me.id) return;
+    if (roomState.p1Id !== mySid && roomState.p2Id !== mySid) return;
     localWriteSeq += 1;
     deps.playClick();
-    const nextReady = !Boolean(roomState.readyMap?.[me.id]);
+    const nextReady = !Boolean(roomState.readyMap?.[mySid]);
     const nextRev = (roomState.rev || 0) + 1;
     const nextTs = Math.max(Date.now(), (roomState.updatedAt || 0) + 1);
     roomState.readyMap = {
       ...(roomState.readyMap || {}),
-      [me.id]: nextReady
+      [mySid]: nextReady
     };
     roomState.rev = nextRev;
     roomState.updatedAt = nextTs;
 
-    const slug = normalizeFamilySlug(deps.getState().familyName);
-    const fbRoot = getFamilyFirebaseRoot(deps.getState().familyName);
+    const slug = getActiveSlug();
+    const fbRoot = getActiveFbRoot();
     try {
       localStorage.setItem(`${LOCAL_SOCCER_ROOM_KEY}_${slug}`, JSON.stringify(roomState));
     } catch {
@@ -849,7 +928,7 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
     const fb = deps.getFirebaseUrl();
     if (fb) {
       Promise.all([
-        fetch(`${fb}/${fbRoot}/soccer_room/readyMap/${me.id}.json`, {
+        fetch(`${fb}/${fbRoot}/soccer_room/readyMap/${encodeURIComponent(mySid)}.json`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(nextReady)
@@ -867,9 +946,9 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
   }
 
   function start2PMatch() {
-    const me = deps.getCurrentUser();
-    if ((roomState.status !== 'lobby' && roomState.status !== 'finished') || roomState.hostId !== me.id) {
-      if (roomState.hostId !== me.id) {
+    const mySid = getMySessionId();
+    if ((roomState.status !== 'lobby' && roomState.status !== 'finished') || roomState.hostId !== mySid) {
+      if (roomState.hostId !== mySid) {
         deps.playError();
         deps.showToast('⚠️ Chỉ người tạo phòng mới có thể bấm Vào Game!');
       }
@@ -920,7 +999,7 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
         !active ||
         mode !== 'online_2p' ||
         roomState.status !== 'playing' ||
-        roomState.hostId !== deps.getCurrentUser().id
+        roomState.hostId !== getMySessionId()
       ) {
         return;
       }
@@ -941,7 +1020,7 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
   }
 
   function leave2PRoom() {
-    const me = deps.getCurrentUser();
+    const mySid = getMySessionId();
     deps.playClick();
     clearHostAdvanceTimer();
     if (timerId) {
@@ -949,14 +1028,17 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
       timerId = null;
     }
     const prevRev = roomState?.rev || 0;
-    if (roomState.p1Id === me.id || roomState.hostId === me.id) {
+    if (roomState.p1Id === mySid || roomState.hostId === mySid) {
       roomState = createDefaultOnlineRoom();
       roomState.rev = prevRev;
       clearPenaltyPickNodes();
-    } else if (roomState.p2Id === me.id) {
+    } else if (roomState.p2Id === mySid) {
       const nextReady = { ...(roomState.readyMap || {}) };
-      delete nextReady[me.id];
+      delete nextReady[mySid];
+      const nextMeta = { ...(roomState.playerMeta || {}) };
+      delete nextMeta[mySid];
       roomState.readyMap = nextReady;
+      roomState.playerMeta = nextMeta;
       roomState.p2Id = null;
       roomState.p2Name = null;
       if (roomState.status === 'playing' || roomState.status === 'finished') {
@@ -981,11 +1063,11 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
     if (roomState.phase !== 'choosing') {
       return deps.showToast('⏳ Đang thực hiện cú sút, chờ lượt tiếp theo nhé!');
     }
-    const me = deps.getCurrentUser();
+    const mySid = getMySessionId();
     const curKick = roomState.kickIndex || 0;
     const shooterId = getCurrentShooterId();
     const keeperId = getCurrentKeeperId();
-    if (me.id !== shooterId && me.id !== keeperId) return;
+    if (mySid !== shooterId && mySid !== keeperId) return;
 
     if (
       myLocalPick &&
@@ -995,10 +1077,10 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
       return deps.showToast(`✅ Bạn đã khóa hướng ${getZoneDef(myLocalPick.zone).label} cho lượt này rồi!`);
     }
 
-    const role: 'shot' | 'save' = me.id === shooterId ? 'shot' : 'save';
+    const role: 'shot' | 'save' = mySid === shooterId ? 'shot' : 'save';
     const payload: PenaltyPickPayload = {
       kickIndex: curKick,
-      playerId: me.id,
+      playerId: mySid,
       zone,
       ts: Date.now()
     };
@@ -1006,10 +1088,10 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
     deps.playClick();
     pushPenaltyPick(role, payload);
 
-    if (role === 'shot') roomState.shotLockedBy = me.id;
-    else roomState.saveLockedBy = me.id;
+    if (role === 'shot') roomState.shotLockedBy = mySid;
+    else roomState.saveLockedBy = mySid;
 
-    if (roomState.hostId === me.id) {
+    if (roomState.hostId === mySid) {
       pushOnlineRoom(true);
       tryHostResolvePenaltyKick();
     }
@@ -1073,12 +1155,13 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
     const el = document.getElementById('soccer-penalty-controls');
     if (!el || mode !== 'online_2p' || roomState.status !== 'playing') return;
 
-    const me = deps.getCurrentUser();
+    const mySid = getMySessionId();
+    const myDisplayName = getMyDisplayName();
     const curKick = roomState.kickIndex || 0;
     const shooterId = getCurrentShooterId();
     const keeperId = getCurrentKeeperId();
-    const isShooter = me.id === shooterId;
-    const isKeeper = me.id === keeperId;
+    const isShooter = mySid === shooterId;
+    const isKeeper = mySid === keeperId;
     const shooterName = shooterId === roomState.p1Id ? roomState.p1Name : (roomState.p2Name || 'P2');
     const keeperName = keeperId === roomState.p1Id ? roomState.p1Name : (roomState.p2Name || 'P2');
 
@@ -1092,7 +1175,7 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
     const oppLocked = isShooter
       ? roomState.saveLockedBy === keeperId
       : roomState.shotLockedBy === shooterId;
-    const sig = `${roomState.matchId}|${curKick}|${roomState.phase}|${pickedZone}|${oppLocked ? 1 : 0}|${me.id}`;
+    const sig = `${roomState.matchId}|${curKick}|${roomState.phase}|${pickedZone}|${oppLocked ? 1 : 0}|${mySid}`;
     if (sig === lastPenaltyUiSignature) return;
     lastPenaltyUiSignature = sig;
 
@@ -1103,8 +1186,8 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
           ? '⚽ VÀOOOOO! Đang chờ lượt sút tiếp theo...'
           : '🧤 THỦ MÔN CẢN PHÁ THÀNH CÔNG!'
         : isShooter
-        ? `⚽ LƯỢT SÚT CỦA BẠN (${me.name}) — Chọn 1 góc để dứt điểm vào lưới ${keeperName}!`
-        : `🧤 BẠN LÀM THỦ MÔN (${me.name}) — Đoán góc bay người cản cú sút của ${shooterName}!`;
+        ? `⚽ LƯỢT SÚT CỦA BẠN (${myDisplayName}) — Chọn 1 góc để dứt điểm vào lưới ${keeperName}!`
+        : `🧤 BẠN LÀM THỦ MÔN (${myDisplayName}) — Đoán góc bay người cản cú sút của ${shooterName}!`;
 
     const lockHint =
       roomState.phase === 'animating'
@@ -1161,16 +1244,16 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
   function renderLobbyPanel() {
     const lobbyPanel = document.getElementById('soccer-2p-lobby');
     if (!lobbyPanel) return;
-    const me = deps.getCurrentUser();
+    const mySid = getMySessionId();
     const nearby = getNearbyMembersAtPitch();
     const p1Ready = Boolean(roomState.p1Id && roomState.readyMap?.[roomState.p1Id]);
     const p2Ready = Boolean(roomState.p2Id && roomState.readyMap?.[roomState.p2Id]);
-    const sig = `${roomState.status}|${roomState.rev || 0}|${roomState.p1Id}|${roomState.p2Id}|${p1Ready ? 1 : 0}|${p2Ready ? 1 : 0}|${roomState.p1Goals}|${roomState.p2Goals}|${me.id}|${nearby.map((m) => m.id).join(',')}`;
+    const sig = `${roomState.status}|${roomState.rev || 0}|${roomState.p1Id}|${roomState.p2Id}|${p1Ready ? 1 : 0}|${p2Ready ? 1 : 0}|${roomState.p1Goals}|${roomState.p2Goals}|${mySid}|${nearby.map((m) => m.id).join(',')}`;
     if (sig === lastLobbySignature) return;
     lastLobbySignature = sig;
 
     const nearbyHtml = nearby.length > 0
-      ? nearby.map((m) => `<span class="tag" style="background:#D1FAE5; color:#065F46; border-color:#10B981;">${m.name}</span>`).join(' ')
+      ? nearby.map((m) => `<span class="tag" style="background:${m.kind === 'visitor' ? '#EDE9FE' : '#D1FAE5'}; color:${m.kind === 'visitor' ? '#5B21B6' : '#065F46'}; border-color:${m.kind === 'visitor' ? '#8B5CF6' : '#10B981'};">${m.name}</span>`).join(' ')
       : '<span style="font-size:11.5px; color:#64748B;">Chưa có thêm thành viên nào đứng cạnh sân</span>';
 
     if (roomState.status === 'idle') {
@@ -1178,19 +1261,19 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
         <div style="text-align:center; padding:10px;">
           <div style="font-size:30px;">⚽🧤</div>
           <div style="font-weight:700; font-size:15px; color:#0F172A; margin-top:4px;">Đá Luân Lưu Penalty 2 Người Online (Miễn Phí 0⭐)</div>
-          <div style="font-size:12px; color:#475569; margin:4px 0 8px;">1 người Sút phạt đền — 1 người làm Thủ môn bay người cản phá, luân phiên đổi vai qua từng lượt (5 lượt/người)!</div>
-          <div style="font-size:12px; color:#475569; margin-bottom:10px;">Thành viên đang có mặt tại Sân Bóng: ${nearbyHtml}</div>
+          <div style="font-size:12px; color:#475569; margin:4px 0 8px;">1 người Sút phạt đền — 1 người làm Thủ môn bay người cản phá, luân phiên đổi vai qua từng lượt (5 lượt/người)! Chủ nhà & khách đều cùng chơi được!</div>
+          <div style="font-size:12px; color:#475569; margin-bottom:10px;">Đang có mặt tại Sân Bóng: ${nearbyHtml}</div>
           <button type="button" class="btn btn-primary" style="padding:10px 18px; font-size:14px;" onclick="createSoccer2PRoom()">🏟️ Tạo Phòng Đá Luân Lưu 1v1</button>
         </div>
       `;
       return;
     }
 
-    const isP1 = roomState.p1Id === me.id;
-    const isP2 = roomState.p2Id === me.id;
-    const isHost = roomState.hostId === me.id;
+    const isP1 = roomState.p1Id === mySid;
+    const isP2 = roomState.p2Id === mySid;
+    const isHost = roomState.hostId === mySid;
     const isFinished = roomState.status === 'finished';
-    const myReady = Boolean(roomState.readyMap?.[me.id]);
+    const myReady = Boolean(roomState.readyMap?.[mySid]);
     const bothReady = Boolean(roomState.p1Id && roomState.p2Id && p1Ready && p2Ready);
 
     lobbyPanel.innerHTML = `
@@ -1240,7 +1323,7 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
     const timeEl = document.getElementById('soccer-timer');
     const statusEl = document.getElementById('soccer-status-text');
     const me = deps.getCurrentUser();
-    const brand = (deps.getState().familyName || 'B2KS').trim() || 'B2KS';
+    const brand = (getLocationsState().familyName || 'B2KS').trim() || 'B2KS';
 
     if (mode === 'solo') {
       if (scoreEl) {
@@ -1592,7 +1675,7 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
   }
 
   function drawSoloEntities(ctx: CanvasRenderingContext2D, now: number) {
-    const brand = (deps.getState().familyName || 'B2KS').trim() || 'B2KS';
+    const brand = (getLocationsState().familyName || 'B2KS').trim() || 'B2KS';
     drawDetailedChibiOnContext(ctx, {
       x: solo.gkX, y: GOAL_Y + 26, dir: 'down', name: `Thủ môn ${brand}`,
       hairStyle: 'short', hairColor: '#1E293B', shirtColor: '#F59E0B', shirtPattern: 'collar',
@@ -1682,12 +1765,55 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
 
     const st = deps.getState();
     const me = deps.getCurrentUser();
+    const mySid = getMySessionId();
+    const homeSlug = normalizeFamilySlug(st.familyName);
     const curKick = roomState.kickIndex || 0;
     const isAnim = roomState.phase === 'animating';
     const shooterId = isAnim ? (roomState.lastShooterId || getCurrentShooterId()) : getCurrentShooterId();
     const keeperId = shooterId === roomState.p1Id ? (roomState.p2Id || '') : roomState.p1Id;
-    const shooterMember = st.members.find((m) => m.id === shooterId);
-    const keeperMember = st.members.find((m) => m.id === keeperId);
+
+    const resolvePlayerChibi = (sessionId: string): Member | null => {
+      if (!sessionId) return null;
+      const meta = roomState.playerMeta?.[sessionId];
+      if (meta) {
+        return {
+          ...me,
+          id: sessionId,
+          name: meta.name,
+          role: meta.role,
+          hairStyle: meta.hairStyle,
+          hairColor: meta.hairColor,
+          shirtColor: meta.shirtColor,
+          shirtPattern: meta.shirtPattern,
+          pantsColor: meta.pantsColor,
+          pantsStyle: meta.pantsStyle,
+          outfit: meta.outfit
+        };
+      }
+      if (sessionId === mySid) return { ...me, id: mySid, name: getMyDisplayName() };
+      const remote = deps.getZoneActors?.().find((a) => a.sessionId === sessionId);
+      if (remote) {
+        return {
+          ...me,
+          id: sessionId,
+          name: remote.displayName || remote.name,
+          role: remote.role,
+          hairStyle: remote.hairStyle,
+          hairColor: remote.hairColor,
+          shirtColor: remote.shirtColor,
+          shirtPattern: remote.shirtPattern,
+          pantsColor: remote.pantsColor,
+          pantsStyle: remote.pantsStyle,
+          outfit: remote.outfit
+        };
+      }
+      const stripped = sessionId.startsWith(`${homeSlug}__`) ? sessionId.slice(homeSlug.length + 2) : sessionId;
+      const found = st.members.find((m) => m.id === stripped || m.id === sessionId);
+      return found ? { ...found, id: sessionId } : { ...me, id: sessionId, name: sessionId === roomState.p1Id ? roomState.p1Name : (roomState.p2Name || 'P2') };
+    };
+
+    const shooterMember = resolvePlayerChibi(shooterId);
+    const keeperMember = resolvePlayerChibi(keeperId);
 
     // Draw 5 clickable penalty target rings while choosing
     const pickedZone =
@@ -1697,7 +1823,7 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
         ? myLocalPick.zone
         : null;
 
-    if (roomState.phase === 'choosing' && mode === 'online_2p' && (me.id === shooterId || me.id === keeperId)) {
+    if (roomState.phase === 'choosing' && mode === 'online_2p' && (mySid === shooterId || mySid === keeperId)) {
       const pulse = 1 + Math.sin(now / 180) * 0.08;
       PENALTY_ZONES.forEach((z) => {
         const isMine = pickedZone === z.id;
@@ -1742,15 +1868,11 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
       const sz = getZoneDef(roomState.lastShotZone);
       const kz = getZoneDef(roomState.lastSaveZone);
 
-      // Shooter run-up
       shooterY = PEN_BALL_START_Y + 34 - Math.min(1, elapsed / 220) * 18;
-
-      // Keeper dive
       keeperX = 260 + (kz.kx - 260) * easeOut;
       keeperY = 122 + (kz.ky - 122) * easeOut;
       keeperTilt = kz.diveTilt * easeOut;
 
-      // Ball curve + save rebound
       if (roomState.lastResult === 'saved' && t > 0.72) {
         const reboundT = (t - 0.72) / 0.28;
         ballX = sz.gx + (sz.gx < 260 ? -36 : 36) * reboundT;
@@ -1783,7 +1905,7 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
           outfit: '🧤',
           speech: null
         },
-        keeperMember.id === me.id,
+        keeperMember.id === mySid,
         0.84,
         true,
         isAnim
@@ -1806,7 +1928,7 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
           shirtColor: shooterMember.id === roomState.p1Id ? '#2563EB' : '#DC2626',
           speech: null
         },
-        shooterMember.id === me.id,
+        shooterMember.id === mySid,
         0.9,
         true,
         isAnim
@@ -1821,11 +1943,9 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
   function checkZoneAutoExit() {
     if (roomState.status !== 'lobby' && roomState.status !== 'playing' && roomState.status !== 'finished') return;
     const me = deps.getCurrentUser();
-    if (roomState.p1Id !== me.id && roomState.p2Id !== me.id) return;
-    const st = deps.getState();
-    const pitchLoc = resolveNeighborhoodLocations(st).find((l) => l.id === 'soccer');
-    const px = pitchLoc ? pitchLoc.x : 2060;
-    const py = pitchLoc ? pitchLoc.y : 1400;
+    const mySid = getMySessionId();
+    if (roomState.p1Id !== mySid && roomState.p2Id !== mySid) return;
+    const { px, py } = getPitchCoords();
     const dist = Math.hypot(me.x - px, me.y - py);
     if (me.scene !== 'neighborhood' || dist > 220) {
       leave2PRoom();
@@ -1838,6 +1958,24 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
       }
       deps.showToast('🚶 Bạn đã rời Sân Bóng Đá nên tự động thoát phòng!');
     }
+  }
+
+  function forceLeaveIfActive() {
+    const mySid = getMySessionId();
+    if ((roomState.status === 'lobby' || roomState.status === 'playing') && (roomState.p1Id === mySid || roomState.p2Id === mySid)) {
+      leave2PRoom();
+    }
+    stopMatch();
+    if (deps.closeModal) {
+      deps.closeModal('soccer-modal');
+    } else {
+      const modalEl = document.getElementById('soccer-modal');
+      if (modalEl) modalEl.style.display = 'none';
+    }
+    roomState = createDefaultOnlineRoom();
+    mode = 'menu';
+    lastLobbySignature = '';
+    lastPenaltyUiSignature = '';
   }
 
   return {
@@ -1861,6 +1999,7 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
     onRemoteSoccerRoomUpdate,
     onRemoteP2InputUpdate,
     checkZoneAutoExit,
+    forceLeaveIfActive,
     getRoomState: () => roomState,
     isActive: () => active
   };

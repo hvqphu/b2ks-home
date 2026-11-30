@@ -133,6 +133,15 @@ export interface BuildingLayoutOverride {
   y: number;
   shape?: BuildingShape;
   hidden?: boolean;
+  rotY?: number;
+}
+
+export interface BuildingFootprintSpec {
+  widthPx: number;
+  depthPx: number;
+  baseOffsetY: number;
+  localCenterY: number;
+  isRound?: boolean;
 }
 
 export type DecorativeBuildingVariant =
@@ -195,6 +204,7 @@ export interface NavDestination {
   color: string;
   shape?: BuildingShape;
   hidden?: boolean;
+  rotY?: number;
 }
 
 export type BgmThemeId =
@@ -258,6 +268,110 @@ export interface PenaltyPickPayload {
   ts: number;
 }
 
+export interface ArcadePlayerMeta {
+  sessionId: string;
+  memberId: string;
+  name: string;
+  familyName: string;
+  familySlug: string;
+  role: string;
+  outfit?: string;
+}
+
+export interface SoccerPlayerMeta {
+  sessionId: string;
+  memberId: string;
+  name: string;
+  familyName: string;
+  familySlug: string;
+  role: string;
+  hairStyle: string;
+  hairColor: string;
+  shirtColor: string;
+  shirtPattern: string;
+  pantsColor: string;
+  pantsStyle: string;
+  outfit: string;
+}
+
+export interface VisitorPresence {
+  sessionId: string;
+  homeSlug: string;
+  homeFamilyName: string;
+  memberId: string;
+  name: string;
+  role: string;
+  x: number;
+  y: number;
+  dir: string;
+  hairStyle: string;
+  hairColor: string;
+  shirtColor: string;
+  shirtPattern: string;
+  pantsColor: string;
+  pantsStyle: string;
+  outfit: string;
+  speech?: { text: string; isEng: boolean; expiresAt: number } | null;
+  activePet?: OwnedPet | null;
+  ts: number;
+}
+
+export interface VisitorMessage {
+  id: string;
+  channelId: string;
+  worldSlug: string;
+  fromSessionId: string;
+  fromName: string;
+  fromFamilyName: string;
+  fromHomeSlug: string;
+  fromRole?: string;
+  toSessionId?: string | null;
+  toName?: string;
+  toFamilyName?: string;
+  text: string;
+  ts: number;
+}
+
+export interface RemoteNeighborhoodActor {
+  sessionId: string;
+  memberId: string;
+  kind: 'visitor' | 'host';
+  isHost: boolean;
+  name: string;
+  displayName: string;
+  familyName: string;
+  homeSlug: string;
+  role: string;
+  x: number;
+  y: number;
+  dir: string;
+  hairStyle: string;
+  hairColor: string;
+  shirtColor: string;
+  shirtPattern: string;
+  pantsColor: string;
+  pantsStyle: string;
+  outfit: string;
+  speech?: { text: string; isEng: boolean; expiresAt: number } | null;
+  activePet?: OwnedPet | null;
+  ts: number;
+}
+
+export interface VisitingWorldState {
+  visitSlug: string;
+  visitFamilyName: string;
+  visitFbRoot: string;
+  enteredAt: number;
+  hostHouse: { plotIndex: number; style: string };
+  hostBuildingLayouts: Record<string, BuildingLayoutOverride>;
+  hostDecorativeBuildings: DecorativeBuildingItem[];
+  hostDecorativeBuildingsUpdatedAt: number;
+  hostBillboards: BillboardSettings;
+  hostMembers: Member[];
+  hostPosMap?: Record<string, { x: number; y: number; dir?: string; scene?: string; speech?: { text: string; isEng: boolean; expiresAt: number } | null; ts?: number }>;
+  hostPosTimestamps: Record<string, number>;
+}
+
 export interface SoccerOnlineRoom {
   status: 'idle' | 'lobby' | 'playing' | 'finished';
   rev?: number;
@@ -268,6 +382,7 @@ export interface SoccerOnlineRoom {
   p1Name: string;
   p2Id: string | null;
   p2Name: string | null;
+  playerMeta?: Record<string, SoccerPlayerMeta>;
   p1Goals: number;
   p2Goals: number;
   timeLeft: number;
@@ -664,6 +779,9 @@ export interface B2KSState {
   billboardUpdatedAt?: number;
   billboards?: BillboardSettings;
   billboardsUpdatedAt?: number;
+  allowVisitors?: boolean;
+  visitorPasscode?: string;
+  visitorSettingsUpdatedAt?: number;
   bgmTheme?: BgmThemeId;
   members: Member[];
   tasks: TaskItem[];
@@ -688,6 +806,8 @@ export interface OtherFamilySummary {
   updatedAt: number;
   dailyParentAllowance?: number;
   maxParentPoints?: number;
+  allowVisitors?: boolean;
+  hasVisitorPasscode?: boolean;
   deleted?: boolean;
   members: Array<{
     id: string;
@@ -726,7 +846,8 @@ export type ActiveReactModal =
   | 'achievements'
   | 'speaking_practice'
   | 'church_bible'
-  | 'admin_announcement';
+  | 'admin_announcement'
+  | 'magic_portal';
 
 export interface B2KSBridge {
   getState: () => B2KSState;
@@ -870,6 +991,14 @@ export interface B2KSBridge {
   setAdminAnnouncement?: (cfg: { enabled: boolean; title: string; content: string }) => Promise<{ ok: boolean; msg: string }>;
   markAdminAnnouncementSeen?: () => void;
   hasUnreadAdminAnnouncement?: () => boolean;
+  isVisitingWorld?: () => boolean;
+  getVisitingWorld?: () => VisitingWorldState | null;
+  enterNeighborhoodPortal?: (targetSlug: string, passcode?: string) => Promise<{ ok: boolean; msg: string }>;
+  returnHomeNeighborhood?: (silent?: boolean) => void;
+  getVisitorSettings?: () => { allowVisitors: boolean; visitorPasscode: string; visitorSettingsUpdatedAt: number };
+  setVisitorSettings?: (settings: { allowVisitors: boolean; visitorPasscode?: string }) => { ok: boolean; msg: string };
+  getRemoteNeighborhoodActors?: () => RemoteNeighborhoodActor[];
+  getSessionPlayerId?: () => string;
   subscribe: (fn: () => void) => () => void;
 }
 

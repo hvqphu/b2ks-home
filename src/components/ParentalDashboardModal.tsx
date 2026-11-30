@@ -64,9 +64,18 @@ import {
   DEFAULT_BILLBOARD_SETTINGS,
   DEFAULT_DECORATIVE_BUILDINGS,
   DEFAULT_MEMBER_AGES,
+  MAP_FENCE_Y,
+  MAP_H_ROADS,
+  MAP_STATIC_LANDMARKS,
+  MAP_V_ROADS,
   NEIGHBORHOOD_LOCATIONS,
   STREET_WORLD,
+  doWorldShapesOverlap,
+  doesWorldShapeHitRoadOrFence,
   formatFamilyBrand,
+  getBuildingFootprint,
+  getBuildingWorldBox,
+  getLocationVisualCenter,
   normalizeBillboardSettings,
   normalizeDecorativeBuildings,
 } from '../game/constants';
@@ -111,6 +120,13 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
   const [gamePwDraft, setGamePwDraft] = useState(() => bridge.getState().gamePassword || '1111');
   const [parentPinDraft, setParentPinDraft] = useState(() => bridge.getState().parentPin || '1234');
   const [pwFeedback, setPwFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [allowVisitorsDraft, setAllowVisitorsDraft] = useState<boolean>(() =>
+    bridge.getVisitorSettings?.().allowVisitors ?? true
+  );
+  const [visitorPasscodeDraft, setVisitorPasscodeDraft] = useState<string>(() =>
+    bridge.getVisitorSettings?.().visitorPasscode || ''
+  );
+  const [visitorFeedback, setVisitorFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   const [memberDrafts, setMemberDrafts] = useState<Record<string, { name: string; age: string; role: string }>>(() => {
     const out: Record<string, { name: string; age: string; role: string }> = {};
     bridge.getState().members.forEach((m) => {
@@ -214,6 +230,14 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
         normalizeBillboardSettings(bridge.getState().billboards, bridge.getState().billboardText)
     );
   }, [state.billboardsUpdatedAt]);
+
+  useEffect(() => {
+    const vs = bridge.getVisitorSettings?.();
+    if (vs) {
+      setAllowVisitorsDraft(vs.allowVisitors !== false);
+      setVisitorPasscodeDraft(vs.visitorPasscode || '');
+    }
+  }, [state.visitorSettingsUpdatedAt]);
 
   useEffect(() => {
     if (!isB2KSFamily && tab === 'activities') {
@@ -711,12 +735,14 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
     const base = bridge.getResolvedLocations?.(true) || NEIGHBORHOOD_LOCATIONS;
     return base.map((loc) => {
       const ov = draftLayouts[loc.id];
+      const rotY = typeof ov?.rotY === 'number' && Number.isFinite(ov.rotY) ? ov.rotY : (loc.rotY || 0);
       return {
         ...loc,
         x: typeof ov?.x === 'number' ? ov.x : loc.x,
         y: typeof ov?.y === 'number' ? ov.y : loc.y,
         shape: (ov?.shape || loc.shape || 'classic') as BuildingShape,
         hidden: ov?.hidden !== undefined ? Boolean(ov.hidden) : Boolean(loc.hidden),
+        rotY,
       };
     });
   }, [bridge, draftLayouts, tab]);
@@ -728,27 +754,108 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
   const selectedDecor =
     draftDecor.find((d) => d.id === selectedDecorId) || null;
 
+  const mapOverlapInfo = useMemo(() => {
+    const items = [
+      ...previewLocations
+        .filter((loc) => !loc.hidden)
+        .map((loc) => {
+          const fp = getBuildingFootprint(loc.id, 'functional');
+          const vc = getLocationVisualCenter(loc);
+          return {
+            key: `func:${loc.id}`,
+            name: loc.name.replace(/B2KS/gi, familyBrand),
+            box: getBuildingWorldBox(vc.x, vc.y, fp, loc.rotY || 0),
+          };
+        }),
+      ...draftDecor.map((dec) => {
+        const fp = getBuildingFootprint(dec.variant, 'decor');
+        return {
+          key: `decor:${dec.id}`,
+          name: dec.name,
+          box: getBuildingWorldBox(dec.x, dec.y, fp, dec.rotY || 0),
+        };
+      }),
+    ];
+    const staticBoxes = MAP_STATIC_LANDMARKS.map((st) => ({
+      key: `static:${st.id}`,
+      name: st.name,
+      box: { cx: st.x, cy: st.y, widthPx: st.widthPx, depthPx: st.depthPx, rotY: 0 },
+    }));
+
+    const overlappingKeys = new Set<string>();
+    const warnings: Array<{ key: string; name: string; reasons: string[] }> = [];
+
+    items.forEach((item, idx) => {
+      const reasons: string[] = [];
+      const env = doesWorldShapeHitRoadOrFence(item.box);
+      if (env.hitRoad) reasons.push('vỉa hè / đường phố');
+      if (env.hitFence) reasons.push('hàng rào / mép bản đồ');
+
+      for (let j = 0; j < items.length; j++) {
+        if (j === idx) continue;
+        if (doWorldShapesOverlap(item.box, items[j].box, 2)) {
+          reasons.push(items[j].name);
+        }
+      }
+      for (const st of staticBoxes) {
+        if (doWorldShapesOverlap(item.box, st.box, 2)) {
+          reasons.push(st.name);
+        }
+      }
+
+      if (reasons.length > 0) {
+        overlappingKeys.add(item.key);
+        warnings.push({ key: item.key, name: item.name, reasons: Array.from(new Set(reasons)) });
+      }
+    });
+
+    return { overlappingKeys, warnings };
+  }, [previewLocations, draftDecor, familyBrand]);
+
+  const updateFunctionalDraft = (
+    loc: (typeof previewLocations)[number],
+    patch: Partial<BuildingLayoutOverride>
+  ) => {
+    setDraftLayouts((prev) => ({
+      ...prev,
+      [loc.id]: {
+        ...(prev[loc.id] || {}),
+        x: loc.x,
+        y: loc.y,
+        shape: loc.shape,
+        hidden: loc.hidden,
+        rotY: loc.rotY || 0,
+        ...patch,
+      },
+    }));
+  };
+
   const handleMapPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const drag = draggingItemRef.current;
     if (!drag || !mapBoardRef.current) return;
     const rect = mapBoardRef.current.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
-    const relX = Math.max(0.04, Math.min(0.96, (e.clientX - rect.left) / rect.width));
-    const relY = Math.max(0.14, Math.min(0.93, (e.clientY - rect.top) / rect.height));
+    const relX = Math.max(0.03, Math.min(0.97, (e.clientX - rect.left) / rect.width));
+    const relY = Math.max(0.12, Math.min(0.95, (e.clientY - rect.top) / rect.height));
     const worldX = Math.round(relX * STREET_WORLD.width);
     const worldY = Math.round(relY * STREET_WORLD.height);
     if (drag.kind === 'functional') {
+      const fp = getBuildingFootprint(drag.id, 'functional');
+      const nextX = Math.max(120, Math.min(STREET_WORLD.width - 120, worldX));
+      const nextY = Math.max(300, Math.min(STREET_WORLD.height - 90, worldY + fp.baseOffsetY));
       setDraftLayouts((prev) => ({
         ...prev,
         [drag.id]: {
           ...(prev[drag.id] || {}),
-          x: worldX,
-          y: worldY,
+          x: nextX,
+          y: nextY,
         },
       }));
     } else {
+      const nextX = Math.max(110, Math.min(STREET_WORLD.width - 110, worldX));
+      const nextY = Math.max(290, Math.min(STREET_WORLD.height - 90, worldY));
       setDraftDecor((prev) =>
-        prev.map((item) => (item.id === drag.id ? { ...item, x: worldX, y: worldY } : item))
+        prev.map((item) => (item.id === drag.id ? { ...item, x: nextX, y: nextY } : item))
       );
     }
   };
@@ -757,7 +864,7 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
     bridge.setBuildingLayouts?.(draftLayouts);
     bridge.setDecorativeBuildings?.(draftDecor);
     bridge.playSuccess();
-    bridge.showToast('🗺️ Đã lưu toàn bộ bản đồ, tòa nhà trang trí & trạng thái ẩn/hiện công trình!');
+    bridge.showToast('🗺️ Đã lưu toàn bộ bản đồ, hướng xoay & trạng thái ẩn/hiện công trình!');
     forceRefresh();
   };
 
@@ -772,17 +879,9 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
   };
 
   const handleToggleFunctionalHidden = (loc: (typeof previewLocations)[number]) => {
+    if (loc.id === 'magic_portal') return;
     const nextHidden = !loc.hidden;
-    setDraftLayouts((prev) => ({
-      ...prev,
-      [loc.id]: {
-        ...(prev[loc.id] || {}),
-        x: loc.x,
-        y: loc.y,
-        shape: loc.shape,
-        hidden: nextHidden,
-      },
-    }));
+    updateFunctionalDraft(loc, { hidden: nextHidden });
     bridge.playClick();
     bridge.showToast(
       nextHidden
@@ -2528,6 +2627,81 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                 </div>
               </div>
 
+              {/* 1a-bis. Magic Portal Visitor Privacy Settings */}
+              <div className="rounded-xl border-2 border-[#2C3E50] bg-purple-50 p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-bold text-sm text-purple-950 flex items-center gap-1.5">
+                    <span>🌀</span>
+                    <span>Cánh Cửa Thần Kỳ &amp; Quyền Ghé Thăm Khu Phố</span>
+                  </h3>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10.5px] font-extrabold ${
+                      allowVisitorsDraft ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+                    }`}
+                  >
+                    {allowVisitorsDraft ? '🟢 Đang mở cửa đón khách' : '🔒 Đang đóng cửa'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-purple-900 leading-snug">
+                  Khi bật, thành viên từ khu phố gia đình khác có thể bước qua <b>Cánh Cửa Thần Kỳ</b> để dạo phố, trò chuyện ngoài trời, nhắn tin điện thoại, chơi Arcade &amp; đá bóng cùng nhà bạn (tuyệt đối không vào nhà riêng hay ảnh hưởng dữ liệu gia đình).
+                </p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="inline-flex items-center gap-2 text-xs font-bold text-purple-950 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={allowVisitorsDraft}
+                      onChange={(e) => {
+                        setAllowVisitorsDraft(e.target.checked);
+                        setVisitorFeedback(null);
+                      }}
+                      className="w-4 h-4 accent-purple-700"
+                    />
+                    <span>Cho phép khu phố khác ghé thăm khu phố nhà mình</span>
+                  </label>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-1.5 flex-1 min-w-[210px]">
+                    <KeyRound className="w-4 h-4 text-purple-700 shrink-0" />
+                    <input
+                      type="text"
+                      maxLength={16}
+                      disabled={!allowVisitorsDraft}
+                      value={visitorPasscodeDraft}
+                      onChange={(e) => {
+                        setVisitorPasscodeDraft(e.target.value);
+                        setVisitorFeedback(null);
+                      }}
+                      placeholder="Mật khẩu khách (để trống = mở tự do)"
+                      className="flex-1 px-2.5 py-1.5 rounded-lg border-2 border-[#2C3E50] bg-white text-xs font-mono font-bold disabled:opacity-50"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const res = bridge.setVisitorSettings?.({
+                        allowVisitors: allowVisitorsDraft,
+                        visitorPasscode: visitorPasscodeDraft,
+                      });
+                      if (res) {
+                        bridge.playSuccess();
+                        bridge.showToast(res.msg);
+                        setVisitorFeedback(res);
+                        forceRefresh();
+                      }
+                    }}
+                    className="btn btn-sm btn-purple shrink-0"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>Lưu quyền ghé thăm</span>
+                  </button>
+                </div>
+                {visitorFeedback && (
+                  <div className="text-[11px] font-bold px-2.5 py-1 rounded bg-emerald-100 text-emerald-900">
+                    {visitorFeedback.msg}
+                  </div>
+                )}
+              </div>
+
               {/* 1b. Quick Shortcut to Dedicated 2-Board LED Billboard Tab */}
               <div className="rounded-xl border-2 border-[#2C3E50] bg-indigo-50 p-3.5 flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-0.5">
@@ -3054,8 +3228,37 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                 )}
               </div>
 
-              {/* Interactive 2D Map Editor Canvas */}
+              {/* Interactive 1:1 Scaled 2D Map Editor Canvas */}
               <div className="rounded-xl border-2 border-[#2C3E50] bg-white p-3 space-y-3">
+                {/* Scale & Live Overlap Diagnostic Strip */}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-300 font-bold text-slate-700">
+                    📐 Tỉ lệ 1:1 chuẩn bản đồ 3D ({STREET_WORLD.width}×{STREET_WORLD.height}px) • Mũi tên <span className="text-sky-700 font-black">▼</span> là mặt cửa chính
+                  </span>
+                  {mapOverlapInfo.warnings.length === 0 ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-100 border border-emerald-400 font-extrabold text-emerald-900">
+                      ✅ Không có công trình nào bị đè lên nhau hay vỉa hè
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-100 border border-rose-500 font-extrabold text-rose-900">
+                      ⚠️ Có {mapOverlapInfo.warnings.length} công trình bị chạm / đè (viền đỏ)
+                    </span>
+                  )}
+                </div>
+
+                {mapOverlapInfo.warnings.length > 0 && (
+                  <div className="rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-[11px] text-rose-900 flex flex-wrap gap-x-3 gap-y-1">
+                    {mapOverlapInfo.warnings.slice(0, 4).map((w) => (
+                      <span key={w.key}>
+                        <b>• {w.name}</b> đè lên: {w.reasons.slice(0, 2).join(', ')}
+                      </span>
+                    ))}
+                    {mapOverlapInfo.warnings.length > 4 && (
+                      <span className="font-bold">+{mapOverlapInfo.warnings.length - 4} mục khác...</span>
+                    )}
+                  </div>
+                )}
+
                 <div
                   ref={mapBoardRef}
                   onPointerMove={handleMapPointerMove}
@@ -3068,36 +3271,94 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                   className="relative w-full aspect-[3200/2200] rounded-xl border-2 border-[#2C3E50] overflow-hidden select-none touch-none"
                   style={{
                     background:
-                      'linear-gradient(180deg, #BAE6FD 0%, #BAE6FD 11%, #A7F3D0 11%, #86EFAC 100%)',
+                      'linear-gradient(180deg, #BAE6FD 0%, #BAE6FD 10.23%, #A7F3D0 10.23%, #86EFAC 100%)',
                   }}
                 >
-                  {/* Decorative Streets matching expanded World Coordinates (3200x2200) */}
+                  {/* Northern Fence Line (y = MAP_FENCE_Y = 225) */}
                   <div
-                    className="absolute left-0 right-0 bg-slate-500/80 border-y-2 border-dashed border-amber-200"
-                    style={{ top: '21.1%', height: '5.9%' }}
-                  />
-                  <div
-                    className="absolute left-0 right-0 bg-slate-500/80 border-y-2 border-dashed border-amber-200"
-                    style={{ top: '46.6%', height: '5.9%' }}
-                  />
-                  <div
-                    className="absolute left-0 right-0 bg-slate-500/80 border-y-2 border-dashed border-amber-200"
-                    style={{ top: '74.5%', height: '5.9%' }}
-                  />
-                  <div
-                    className="absolute bottom-0 bg-slate-500/80 border-x-2 border-dashed border-amber-200"
-                    style={{ top: '10.2%', left: '36.9%', width: '4.1%' }}
-                  />
-                  <div
-                    className="absolute bottom-0 bg-slate-500/80 border-x-2 border-dashed border-amber-200"
-                    style={{ top: '10.2%', left: '79.4%', width: '4.1%' }}
+                    className="absolute left-0 right-0 border-b-[2px] border-dashed border-white/95 pointer-events-none"
+                    style={{ top: 0, height: `${(MAP_FENCE_Y / STREET_WORLD.height) * 100}%` }}
                   />
 
-                  {/* Decorative Buildings */}
+                  {/* Brick Sidewalks Layer (1:1 exact world pixel bounds) */}
+                  {MAP_H_ROADS.map((hr) => (
+                    <div
+                      key={`sw_${hr.id}`}
+                      className="absolute left-0 right-0 bg-[#E6C29F] pointer-events-none"
+                      style={{
+                        top: `${(hr.swTop / STREET_WORLD.height) * 100}%`,
+                        height: `${((hr.swBot - hr.swTop) / STREET_WORLD.height) * 100}%`,
+                      }}
+                    />
+                  ))}
+                  {MAP_V_ROADS.map((vr) => (
+                    <div
+                      key={`sw_${vr.id}`}
+                      className="absolute bg-[#E6C29F] pointer-events-none"
+                      style={{
+                        top: `${(MAP_FENCE_Y / STREET_WORLD.height) * 100}%`,
+                        bottom: 0,
+                        left: `${(vr.swLeft / STREET_WORLD.width) * 100}%`,
+                        width: `${((vr.swRight - vr.swLeft) / STREET_WORLD.width) * 100}%`,
+                      }}
+                    />
+                  ))}
+
+                  {/* Asphalt Roads Layer (1:1 exact world pixel bounds) */}
+                  {MAP_H_ROADS.map((hr) => (
+                    <div
+                      key={`rd_${hr.id}`}
+                      className="absolute left-0 right-0 bg-slate-600/90 border-y border-amber-300/80 pointer-events-none flex items-center"
+                      style={{
+                        top: `${(hr.roadTop / STREET_WORLD.height) * 100}%`,
+                        height: `${(hr.roadH / STREET_WORLD.height) * 100}%`,
+                      }}
+                    >
+                      <div className="w-full border-t border-dashed border-amber-200/85" />
+                    </div>
+                  ))}
+                  {MAP_V_ROADS.map((vr) => (
+                    <div
+                      key={`rd_${vr.id}`}
+                      className="absolute bg-slate-600/90 border-x border-amber-300/80 pointer-events-none flex justify-center"
+                      style={{
+                        top: `${(MAP_FENCE_Y / STREET_WORLD.height) * 100}%`,
+                        bottom: 0,
+                        left: `${(vr.roadLeft / STREET_WORLD.width) * 100}%`,
+                        width: `${(vr.roadW / STREET_WORLD.width) * 100}%`,
+                      }}
+                    >
+                      <div className="h-full border-l border-dashed border-amber-200/85" />
+                    </div>
+                  ))}
+
+                  {/* Fixed Reference Landmarks (Leaderboard & 2 LED Billboards at exact scale) */}
+                  {MAP_STATIC_LANDMARKS.map((st) => (
+                    <div
+                      key={st.id}
+                      style={{
+                        left: `${(st.x / STREET_WORLD.width) * 100}%`,
+                        top: `${(st.y / STREET_WORLD.height) * 100}%`,
+                        width: `${(st.widthPx / STREET_WORLD.width) * 100}%`,
+                        height: `${(st.depthPx / STREET_WORLD.height) * 100}%`,
+                        transform: 'translate(-50%, -50%)',
+                      }}
+                      className="absolute rounded border border-amber-700/80 bg-amber-100/85 text-amber-950 flex items-center justify-center gap-0.5 text-[8.5px] font-bold pointer-events-none z-[5]"
+                      title={`${st.name} (Cố định)`}
+                    >
+                      <span>{st.icon}</span>
+                      <span className="hidden md:inline truncate px-0.5">{st.name}</span>
+                    </div>
+                  ))}
+
+                  {/* Decorative Buildings (1:1 scaled rotated footprints) */}
                   {draftDecor.map((dec) => {
-                    const leftPct = (dec.x / STREET_WORLD.width) * 100;
-                    const topPct = (dec.y / STREET_WORLD.height) * 100;
+                    const fp = getBuildingFootprint(dec.variant, 'decor');
+                    const rotY = dec.rotY || 0;
+                    const deg = Math.round((rotY * 180) / Math.PI);
+                    const box = getBuildingWorldBox(dec.x, dec.y, fp, rotY);
                     const isSelected = selectedMapKind === 'decor' && selectedDecorId === dec.id;
+                    const hasOverlap = mapOverlapInfo.overlappingKeys.has(`decor:${dec.id}`);
                     return (
                       <div
                         key={dec.id}
@@ -3109,28 +3370,56 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                           (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
                         }}
                         style={{
-                          left: `${leftPct}%`,
-                          top: `${topPct}%`,
-                          transform: 'translate(-50%, -50%)',
+                          left: `${(box.cx / STREET_WORLD.width) * 100}%`,
+                          top: `${(box.cy / STREET_WORLD.height) * 100}%`,
+                          width: `${(fp.widthPx / STREET_WORLD.width) * 100}%`,
+                          height: `${(fp.depthPx / STREET_WORLD.height) * 100}%`,
+                          transform: `translate(-50%, -50%) rotate(${-deg}deg)`,
                         }}
-                        className={`absolute cursor-grab active:cursor-grabbing px-1.5 py-0.5 rounded-lg border-2 text-[9.5px] font-bold flex items-center gap-1 shadow transition-transform ${
-                          isSelected
-                            ? 'bg-emerald-300 border-slate-950 text-slate-950 scale-110 z-20'
-                            : 'bg-emerald-50/95 border-emerald-700 text-emerald-950 z-10 hover:scale-105'
+                        className={`absolute cursor-grab active:cursor-grabbing border-2 flex items-center justify-center shadow-sm transition-shadow ${
+                          fp.isRound ? 'rounded-full' : 'rounded-md'
+                        } ${
+                          hasOverlap
+                            ? isSelected
+                              ? 'bg-rose-300/95 border-rose-900 ring-2 ring-rose-600 text-rose-950 z-30'
+                              : 'bg-rose-200/90 border-rose-700 ring-2 ring-rose-500 text-rose-950 z-20'
+                            : isSelected
+                              ? 'bg-emerald-300/95 border-slate-950 ring-2 ring-amber-400 text-slate-950 z-30'
+                              : 'bg-emerald-100/90 border-emerald-800 text-emerald-950 z-10 hover:bg-emerald-200/95'
                         }`}
-                        title={`[Trang trí] ${dec.name} (${dec.x}, ${dec.y})`}
+                        title={`[Trang trí] ${dec.name} (${fp.widthPx}×${fp.depthPx}px • X=${dec.x}, Y=${dec.y}, Xoay=${((deg % 360) + 360) % 360}°)`}
                       >
-                        <span>{dec.icon}</span>
-                        <span className="hidden md:inline max-w-[68px] truncate">{dec.name}</span>
+                        <div
+                          style={{ transform: `rotate(${deg}deg)` }}
+                          className="flex flex-col items-center justify-center leading-tight px-0.5 pointer-events-none max-w-full"
+                        >
+                          <span className="text-[11px] sm:text-xs">{hasOverlap ? '⚠️' : dec.icon}</span>
+                          <span className="hidden lg:block text-[7.5px] font-extrabold max-w-[54px] truncate">
+                            {dec.name}
+                          </span>
+                        </div>
+                        {!fp.isRound && (
+                          <span
+                            className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 text-[8px] leading-none font-black text-emerald-950 bg-white/90 rounded-full px-0.5 border border-emerald-700 pointer-events-none"
+                            title="Mặt trước / Cửa chính"
+                          >
+                            ▼
+                          </span>
+                        )}
                       </div>
                     );
                   })}
 
-                  {/* Functional Buildings */}
+                  {/* Functional Buildings (1:1 scaled rotated footprints) */}
                   {previewLocations.map((loc) => {
-                    const leftPct = (loc.x / STREET_WORLD.width) * 100;
-                    const topPct = (loc.y / STREET_WORLD.height) * 100;
+                    const fp = getBuildingFootprint(loc.id, 'functional');
+                    const vc = getLocationVisualCenter(loc);
+                    const rotY = loc.rotY || 0;
+                    const deg = Math.round((rotY * 180) / Math.PI);
+                    const box = getBuildingWorldBox(vc.x, vc.y, fp, rotY);
                     const isSelected = selectedMapKind === 'functional' && loc.id === selectedLocId;
+                    const hasOverlap = !loc.hidden && mapOverlapInfo.overlappingKeys.has(`func:${loc.id}`);
+                    const shortLabel = loc.name.replace(/B2KS/gi, familyBrand);
                     return (
                       <div
                         key={loc.id}
@@ -3142,71 +3431,195 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                           (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
                         }}
                         style={{
-                          left: `${leftPct}%`,
-                          top: `${topPct}%`,
-                          transform: 'translate(-50%, -50%)',
+                          left: `${(box.cx / STREET_WORLD.width) * 100}%`,
+                          top: `${(box.cy / STREET_WORLD.height) * 100}%`,
+                          width: `${(fp.widthPx / STREET_WORLD.width) * 100}%`,
+                          height: `${(fp.depthPx / STREET_WORLD.height) * 100}%`,
+                          transform: `translate(-50%, -50%) rotate(${-deg}deg)`,
                         }}
-                        className={`absolute cursor-grab active:cursor-grabbing px-1.5 py-0.5 rounded-lg border-2 text-[10px] font-bold flex items-center gap-1 shadow transition-transform ${
+                        className={`absolute cursor-grab active:cursor-grabbing border-2 flex items-center justify-center shadow-sm transition-shadow ${
+                          fp.isRound ? 'rounded-full' : 'rounded-md'
+                        } ${
                           loc.hidden
                             ? isSelected
-                              ? 'bg-rose-200 border-dashed border-rose-900 text-rose-950 opacity-85 scale-110 z-20'
-                              : 'bg-slate-200/85 border-dashed border-rose-600 text-slate-600 opacity-75 z-10 hover:scale-105'
-                            : isSelected
-                              ? 'bg-amber-300 border-slate-950 text-slate-950 scale-110 z-20'
-                              : 'bg-white/95 border-[#2C3E50] text-[#2C3E50] z-10 hover:scale-105'
+                              ? 'bg-rose-200/85 border-dashed border-rose-900 text-rose-950 opacity-85 z-30'
+                              : 'bg-slate-200/75 border-dashed border-rose-600 text-slate-600 opacity-70 z-10'
+                            : hasOverlap
+                              ? isSelected
+                                ? 'bg-rose-300/95 border-rose-900 ring-2 ring-rose-600 text-rose-950 z-30'
+                                : 'bg-rose-100/95 border-rose-700 ring-2 ring-rose-500 text-rose-950 z-20'
+                              : isSelected
+                                ? 'bg-amber-300/95 border-slate-950 ring-2 ring-indigo-600 text-slate-950 z-30'
+                                : 'bg-white/90 border-[#2C3E50] text-[#2C3E50] z-10 hover:bg-amber-50'
                         }`}
-                        title={`${loc.name}${loc.hidden ? ' [ĐANG ẨN]' : ''} (${loc.x}, ${loc.y})`}
+                        title={`${shortLabel}${loc.hidden ? ' [ĐANG ẨN]' : ''} (${fp.widthPx}×${fp.depthPx}px • Cửa X=${loc.x}, Y=${loc.y}, Xoay=${((deg % 360) + 360) % 360}°)`}
                       >
-                        <span>{loc.hidden ? '🚫' : loc.icon}</span>
-                        <span className={`hidden sm:inline max-w-[78px] truncate ${loc.hidden ? 'line-through' : ''}`}>
-                          {loc.name.replace(/B2KS/gi, familyBrand)}
-                        </span>
+                        <div
+                          style={{ transform: `rotate(${deg}deg)` }}
+                          className="flex flex-col items-center justify-center leading-tight px-0.5 pointer-events-none max-w-full"
+                        >
+                          <span className="text-[12px] sm:text-sm">
+                            {loc.hidden ? '🚫' : hasOverlap ? '⚠️' : loc.icon}
+                          </span>
+                          <span
+                            className={`hidden md:block text-[7.5px] font-extrabold max-w-[66px] truncate ${
+                              loc.hidden ? 'line-through' : ''
+                            }`}
+                          >
+                            {shortLabel}
+                          </span>
+                        </div>
+                        {!fp.isRound && !loc.hidden && (
+                          <span
+                            className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 text-[8.5px] leading-none font-black text-sky-800 bg-white rounded-full px-0.5 border border-[#2C3E50] pointer-events-none"
+                            title="Hướng cửa chính / lối vào"
+                          >
+                            ▼
+                          </span>
+                        )}
                       </div>
                     );
                   })}
                 </div>
 
                 {/* Inspector Panel: Functional Building */}
-                {selectedMapKind === 'functional' && selectedLocation && (
-                  <div className="rounded-xl border-2 border-indigo-200 bg-indigo-50/70 p-3 space-y-2.5">
+                {selectedMapKind === 'functional' && selectedLocation && (() => {
+                  const selFp = getBuildingFootprint(selectedLocation.id, 'functional');
+                  const selDeg = ((Math.round(((selectedLocation.rotY || 0) * 180) / Math.PI) % 360) + 360) % 360;
+                  const dirHint =
+                    selDeg === 0 ? '⬇️ Nam (0°)' : selDeg === 90 ? '➡️ Đông (90°)' : selDeg === 180 ? '⬆️ Bắc (180°)' : selDeg === 270 ? '⬅️ Tây (270°)' : `🧭 ${selDeg}°`;
+                  const isOverlapping = !selectedLocation.hidden && mapOverlapInfo.overlappingKeys.has(`func:${selectedLocation.id}`);
+                  return (
+                  <div className={`rounded-xl border-2 p-3 space-y-2.5 ${isOverlapping ? 'border-rose-500 bg-rose-50/75' : 'border-indigo-200 bg-indigo-50/70'}`}>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="text-xs">
                         <div className="font-extrabold text-indigo-950 flex items-center gap-1.5 flex-wrap">
                           <span>
                             {selectedLocation.icon} Công trình chức năng: {selectedLocation.name.replace(/B2KS/gi, familyBrand)}
                           </span>
+                          <span className="px-2 py-0.5 rounded-md bg-white border border-slate-300 text-[10px] font-bold text-slate-700 tabular-nums">
+                            {selFp.widthPx}×{selFp.depthPx}px
+                          </span>
                           {selectedLocation.hidden && (
-                            <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px]">
+                            <span className="px-2 py-0.5 rounded-md bg-rose-600 text-white text-[10px]">
                               Đang ẩn khỏi bản đồ
+                            </span>
+                          )}
+                          {isOverlapping && (
+                            <span className="px-2 py-0.5 rounded-md bg-rose-600 text-white text-[10px]">
+                              ⚠️ Đang đè vật thể / vỉa hè
                             </span>
                           )}
                         </div>
                         <div className="text-[11px] text-slate-600 tabular-nums">
-                          Tọa độ hiện tại: X = <b>{selectedLocation.x}</b> · Y = <b>{selectedLocation.y}</b>
+                          Tọa độ gốc: X = <b>{selectedLocation.x}</b> · Y = <b>{selectedLocation.y}</b> · Hướng cửa: <b>{dirHint}</b>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleFunctionalHidden(selectedLocation)}
-                        className={`btn btn-sm ${
-                          selectedLocation.hidden
-                            ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                            : 'bg-rose-600 hover:bg-rose-700 text-white'
-                        }`}
-                      >
-                        {selectedLocation.hidden ? (
-                          <>
-                            <Eye className="w-3.5 h-3.5" />
-                            <span>Thêm lại vào bản đồ</span>
-                          </>
-                        ) : (
-                          <>
-                            <EyeOff className="w-3.5 h-3.5" />
-                            <span>Ẩn khỏi bản đồ</span>
-                          </>
-                        )}
-                      </button>
+                      {selectedLocation.id === 'magic_portal' ? (
+                        <span className="px-2.5 py-1 rounded-md bg-purple-100 border border-purple-300 text-purple-900 text-[11px] font-extrabold">
+                          🌀 Cổng liên khu phố luôn hiển thị
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleFunctionalHidden(selectedLocation)}
+                          className={`btn btn-sm ${
+                            selectedLocation.hidden
+                              ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                              : 'bg-rose-600 hover:bg-rose-700 text-white'
+                          }`}
+                        >
+                          {selectedLocation.hidden ? (
+                            <>
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>Thêm lại vào bản đồ</span>
+                            </>
+                          ) : (
+                            <>
+                              <EyeOff className="w-3.5 h-3.5" />
+                              <span>Ẩn khỏi bản đồ</span>
+                            </>
+                          )}
+                        </button>
+                      )}
                     </div>
+
+                    {/* Precision Position Nudge & Rotation Controls */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 rounded-lg border border-indigo-200 bg-white/90 p-2.5 text-xs">
+                      <div className="space-y-1.5">
+                        <div className="font-bold text-slate-700">📍 Tinh chỉnh tọa độ chính xác (±10px):</div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-bold text-slate-500">X:</span>
+                          <button type="button" onClick={() => updateFunctionalDraft(selectedLocation, { x: Math.max(120, selectedLocation.x - 10) })} className="px-2 py-1 rounded border border-slate-300 bg-slate-50 hover:bg-slate-200 font-bold cursor-pointer">◀ -10</button>
+                          <input
+                            type="number"
+                            value={selectedLocation.x}
+                            onChange={(e) => {
+                              const v = Number(e.target.value);
+                              if (Number.isFinite(v)) updateFunctionalDraft(selectedLocation, { x: Math.max(120, Math.min(STREET_WORLD.width - 120, Math.round(v))) });
+                            }}
+                            className="w-16 px-1.5 py-1 rounded border border-indigo-400 font-bold text-center tabular-nums"
+                          />
+                          <button type="button" onClick={() => updateFunctionalDraft(selectedLocation, { x: Math.min(STREET_WORLD.width - 120, selectedLocation.x + 10) })} className="px-2 py-1 rounded border border-slate-300 bg-slate-50 hover:bg-slate-200 font-bold cursor-pointer">+10 ▶</button>
+                          <span className="font-bold text-slate-500 ml-1">Y:</span>
+                          <button type="button" onClick={() => updateFunctionalDraft(selectedLocation, { y: Math.max(300, selectedLocation.y - 10) })} className="px-2 py-1 rounded border border-slate-300 bg-slate-50 hover:bg-slate-200 font-bold cursor-pointer">▲ -10</button>
+                          <input
+                            type="number"
+                            value={selectedLocation.y}
+                            onChange={(e) => {
+                              const v = Number(e.target.value);
+                              if (Number.isFinite(v)) updateFunctionalDraft(selectedLocation, { y: Math.max(300, Math.min(STREET_WORLD.height - 90, Math.round(v))) });
+                            }}
+                            className="w-16 px-1.5 py-1 rounded border border-indigo-400 font-bold text-center tabular-nums"
+                          />
+                          <button type="button" onClick={() => updateFunctionalDraft(selectedLocation, { y: Math.min(STREET_WORLD.height - 90, selectedLocation.y + 10) })} className="px-2 py-1 rounded border border-slate-300 bg-slate-50 hover:bg-slate-200 font-bold cursor-pointer">+10 ▼</button>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between font-bold text-slate-700">
+                          <span>🔄 Xoay hướng công trình:</span>
+                          <span className="text-indigo-700 tabular-nums">{dirHint}</span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <button type="button" onClick={() => updateFunctionalDraft(selectedLocation, { rotY: (((selDeg - 90 + 360) % 360) * Math.PI) / 180 })} className="px-2 py-1 rounded border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 font-bold cursor-pointer">↺ -90°</button>
+                          {[
+                            { deg: 0, label: '⬇️ Nam' },
+                            { deg: 90, label: '➡️ Đông' },
+                            { deg: 180, label: '⬆️ Bắc' },
+                            { deg: 270, label: '⬅️ Tây' },
+                          ].map((preset) => (
+                            <button
+                              key={preset.deg}
+                              type="button"
+                              onClick={() => updateFunctionalDraft(selectedLocation, { rotY: (preset.deg * Math.PI) / 180 })}
+                              className={`px-2 py-1 rounded border font-bold cursor-pointer ${
+                                selDeg === preset.deg
+                                  ? 'bg-indigo-600 border-indigo-900 text-white'
+                                  : 'bg-white border-slate-300 text-slate-700 hover:border-indigo-400'
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          ))}
+                          <button type="button" onClick={() => updateFunctionalDraft(selectedLocation, { rotY: (((selDeg + 90) % 360) * Math.PI) / 180 })} className="px-2 py-1 rounded border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 font-bold cursor-pointer">↻ +90°</button>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10.5px] text-slate-500 font-semibold shrink-0">Góc tự do:</span>
+                          <input
+                            type="range"
+                            min={0}
+                            max={345}
+                            step={15}
+                            value={selDeg}
+                            onChange={(e) => updateFunctionalDraft(selectedLocation, { rotY: (Number(e.target.value) * Math.PI) / 180 })}
+                            className="flex-1 accent-indigo-600 cursor-pointer"
+                          />
+                          <span className="text-[11px] font-extrabold text-indigo-800 w-9 text-right tabular-nums">{selDeg}°</span>
+                        </div>
+                      </div>
+                    </div>
+
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {BUILDING_SHAPE_OPTIONS.map((opt) => {
                         const activeShape = (selectedLocation.shape || 'classic') === opt.id;
@@ -3223,18 +3636,7 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                           <button
                             key={opt.id}
                             type="button"
-                            onClick={() => {
-                              setDraftLayouts((prev) => ({
-                                ...prev,
-                                [selectedLocation.id]: {
-                                  ...(prev[selectedLocation.id] || {}),
-                                  x: selectedLocation.x,
-                                  y: selectedLocation.y,
-                                  shape: opt.id,
-                                  hidden: selectedLocation.hidden,
-                                },
-                              }));
-                            }}
+                            onClick={() => updateFunctionalDraft(selectedLocation, { shape: opt.id })}
                             className={`text-left px-2.5 py-2 rounded-xl border-2 cursor-pointer transition ${
                               activeShape
                                 ? 'bg-indigo-600 border-indigo-900 text-white shadow-sm'
@@ -3250,18 +3652,38 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                       })}
                     </div>
                   </div>
-                )}
+                  );
+                })()}
 
                 {/* Inspector Panel: Decorative Building */}
-                {selectedMapKind === 'decor' && selectedDecor && (
-                  <div className="rounded-xl border-2 border-emerald-400 bg-emerald-50/75 p-3 space-y-3">
+                {selectedMapKind === 'decor' && selectedDecor && (() => {
+                  const decFp = getBuildingFootprint(selectedDecor.variant, 'decor');
+                  const decDeg = ((Math.round(((selectedDecor.rotY || 0) * 180) / Math.PI) % 360) + 360) % 360;
+                  const dirHint =
+                    decDeg === 0 ? '⬇️ Nam (0°)' : decDeg === 90 ? '➡️ Đông (90°)' : decDeg === 180 ? '⬆️ Bắc (180°)' : decDeg === 270 ? '⬅️ Tây (270°)' : `🧭 ${decDeg}°`;
+                  const isOverlapping = mapOverlapInfo.overlappingKeys.has(`decor:${selectedDecor.id}`);
+                  const updateDecorItem = (patch: Partial<DecorativeBuildingItem>) => {
+                    setDraftDecor((prev) =>
+                      prev.map((d) => (d.id === selectedDecor.id ? { ...d, ...patch } : d))
+                    );
+                  };
+                  return (
+                  <div className={`rounded-xl border-2 p-3 space-y-3 ${isOverlapping ? 'border-rose-500 bg-rose-50/75' : 'border-emerald-400 bg-emerald-50/75'}`}>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="text-xs">
-                        <div className="font-extrabold text-emerald-950">
-                          {selectedDecor.icon} Công trình trang trí: {selectedDecor.name}
+                        <div className="font-extrabold text-emerald-950 flex items-center gap-1.5 flex-wrap">
+                          <span>{selectedDecor.icon} Công trình trang trí: {selectedDecor.name}</span>
+                          <span className="px-2 py-0.5 rounded-md bg-white border border-slate-300 text-[10px] font-bold text-slate-700 tabular-nums">
+                            {decFp.widthPx}×{decFp.depthPx}px
+                          </span>
+                          {isOverlapping && (
+                            <span className="px-2 py-0.5 rounded-md bg-rose-600 text-white text-[10px]">
+                              ⚠️ Đang đè vật thể / vỉa hè
+                            </span>
+                          )}
                         </div>
                         <div className="text-[11px] text-slate-600 tabular-nums">
-                          Tọa độ: X = <b>{selectedDecor.x}</b> · Y = <b>{selectedDecor.y}</b>
+                          Tọa độ: X = <b>{selectedDecor.x}</b> · Y = <b>{selectedDecor.y}</b> · Hướng: <b>{dirHint}</b>
                         </div>
                       </div>
                       <button
@@ -3280,6 +3702,82 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                       </button>
                     </div>
 
+                    {/* Precision Position Nudge & Rotation Controls */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 rounded-lg border border-emerald-200 bg-white/90 p-2.5 text-xs">
+                      <div className="space-y-1.5">
+                        <div className="font-bold text-slate-700">📍 Tinh chỉnh tọa độ chính xác (±10px):</div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-bold text-slate-500">X:</span>
+                          <button type="button" onClick={() => updateDecorItem({ x: Math.max(110, selectedDecor.x - 10) })} className="px-2 py-1 rounded border border-slate-300 bg-slate-50 hover:bg-slate-200 font-bold cursor-pointer">◀ -10</button>
+                          <input
+                            type="number"
+                            value={selectedDecor.x}
+                            onChange={(e) => {
+                              const v = Number(e.target.value);
+                              if (Number.isFinite(v)) updateDecorItem({ x: Math.max(110, Math.min(STREET_WORLD.width - 110, Math.round(v))) });
+                            }}
+                            className="w-16 px-1.5 py-1 rounded border border-emerald-500 font-bold text-center tabular-nums"
+                          />
+                          <button type="button" onClick={() => updateDecorItem({ x: Math.min(STREET_WORLD.width - 110, selectedDecor.x + 10) })} className="px-2 py-1 rounded border border-slate-300 bg-slate-50 hover:bg-slate-200 font-bold cursor-pointer">+10 ▶</button>
+                          <span className="font-bold text-slate-500 ml-1">Y:</span>
+                          <button type="button" onClick={() => updateDecorItem({ y: Math.max(290, selectedDecor.y - 10) })} className="px-2 py-1 rounded border border-slate-300 bg-slate-50 hover:bg-slate-200 font-bold cursor-pointer">▲ -10</button>
+                          <input
+                            type="number"
+                            value={selectedDecor.y}
+                            onChange={(e) => {
+                              const v = Number(e.target.value);
+                              if (Number.isFinite(v)) updateDecorItem({ y: Math.max(290, Math.min(STREET_WORLD.height - 90, Math.round(v))) });
+                            }}
+                            className="w-16 px-1.5 py-1 rounded border border-emerald-500 font-bold text-center tabular-nums"
+                          />
+                          <button type="button" onClick={() => updateDecorItem({ y: Math.min(STREET_WORLD.height - 90, selectedDecor.y + 10) })} className="px-2 py-1 rounded border border-slate-300 bg-slate-50 hover:bg-slate-200 font-bold cursor-pointer">+10 ▼</button>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between font-bold text-slate-700">
+                          <span>🔄 Xoay hướng công trình:</span>
+                          <span className="text-emerald-700 tabular-nums">{dirHint}</span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <button type="button" onClick={() => updateDecorItem({ rotY: (((decDeg - 90 + 360) % 360) * Math.PI) / 180 })} className="px-2 py-1 rounded border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 font-bold cursor-pointer">↺ -90°</button>
+                          {[
+                            { deg: 0, label: '⬇️ Nam' },
+                            { deg: 90, label: '➡️ Đông' },
+                            { deg: 180, label: '⬆️ Bắc' },
+                            { deg: 270, label: '⬅️ Tây' },
+                          ].map((preset) => (
+                            <button
+                              key={preset.deg}
+                              type="button"
+                              onClick={() => updateDecorItem({ rotY: (preset.deg * Math.PI) / 180 })}
+                              className={`px-2 py-1 rounded border font-bold cursor-pointer ${
+                                decDeg === preset.deg
+                                  ? 'bg-emerald-700 border-emerald-950 text-white'
+                                  : 'bg-white border-slate-300 text-slate-700 hover:border-emerald-500'
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          ))}
+                          <button type="button" onClick={() => updateDecorItem({ rotY: (((decDeg + 90) % 360) * Math.PI) / 180 })} className="px-2 py-1 rounded border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 font-bold cursor-pointer">↻ +90°</button>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10.5px] text-slate-500 font-semibold shrink-0">Góc tự do:</span>
+                          <input
+                            type="range"
+                            min={0}
+                            max={345}
+                            step={15}
+                            value={decDeg}
+                            onChange={(e) => updateDecorItem({ rotY: (Number(e.target.value) * Math.PI) / 180 })}
+                            className="flex-1 accent-emerald-700 cursor-pointer"
+                          />
+                          <span className="text-[11px] font-extrabold text-emerald-800 w-9 text-right tabular-nums">{decDeg}°</span>
+                        </div>
+                      </div>
+                    </div>
+
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
                       <div>
                         <label className="block font-bold text-slate-700 mb-1">Tên gọi:</label>
@@ -3287,12 +3785,7 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                           type="text"
                           maxLength={40}
                           value={selectedDecor.name}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setDraftDecor((prev) =>
-                              prev.map((d) => (d.id === selectedDecor.id ? { ...d, name: val } : d))
-                            );
-                          }}
+                          onChange={(e) => updateDecorItem({ name: e.target.value })}
                           className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-600 bg-white font-bold"
                         />
                       </div>
@@ -3304,18 +3797,11 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                           onChange={(e) => {
                             const nextVar = e.target.value as DecorativeBuildingVariant;
                             const tmpl = DECORATIVE_BUILDING_LIBRARY.find((t) => t.id === nextVar);
-                            setDraftDecor((prev) =>
-                              prev.map((d) =>
-                                d.id === selectedDecor.id
-                                  ? {
-                                      ...d,
-                                      variant: nextVar,
-                                      icon: tmpl?.icon || d.icon,
-                                      floors: tmpl?.defaultFloors || d.floors,
-                                    }
-                                  : d
-                              )
-                            );
+                            updateDecorItem({
+                              variant: nextVar,
+                              icon: tmpl?.icon || selectedDecor.icon,
+                              floors: tmpl?.defaultFloors || selectedDecor.floors,
+                            });
                           }}
                           className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-600 bg-white font-bold"
                         >
@@ -3327,44 +3813,19 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                         </select>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2">
-                        <div>
-                          <label className="block font-bold text-slate-700 mb-1">Số tầng:</label>
-                          <select
-                            value={selectedDecor.floors}
-                            onChange={(e) => {
-                              const fl = Number(e.target.value);
-                              setDraftDecor((prev) =>
-                                prev.map((d) => (d.id === selectedDecor.id ? { ...d, floors: fl } : d))
-                              );
-                            }}
-                            className="w-full px-2 py-1.5 rounded-lg border border-emerald-600 bg-white font-bold"
-                          >
-                            {[1, 2, 3, 4, 5, 6].map((f) => (
-                              <option key={f} value={f}>
-                                {f} tầng
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block font-bold text-slate-700 mb-1">Hướng xoay:</label>
-                          <select
-                            value={((Math.round(((selectedDecor.rotY || 0) * 180) / Math.PI) % 360) + 360) % 360}
-                            onChange={(e) => {
-                              const rad = (Number(e.target.value) * Math.PI) / 180;
-                              setDraftDecor((prev) =>
-                                prev.map((d) => (d.id === selectedDecor.id ? { ...d, rotY: rad } : d))
-                              );
-                            }}
-                            className="w-full px-2 py-1.5 rounded-lg border border-emerald-600 bg-white font-bold"
-                          >
-                            <option value={0}>⬇️ Nam (0°)</option>
-                            <option value={90}>➡️ Đông (90°)</option>
-                            <option value={180}>⬆️ Bắc (180°)</option>
-                            <option value={270}>⬅️ Tây (270°)</option>
-                          </select>
-                        </div>
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">Số tầng:</label>
+                        <select
+                          value={selectedDecor.floors}
+                          onChange={(e) => updateDecorItem({ floors: Number(e.target.value) })}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-600 bg-white font-bold"
+                        >
+                          {[1, 2, 3, 4, 5, 6].map((f) => (
+                            <option key={f} value={f}>
+                              {f} tầng
+                            </option>
+                          ))}
+                        </select>
                       </div>
                     </div>
 
@@ -3378,11 +3839,7 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                             <button
                               key={pal.id}
                               type="button"
-                              onClick={() => {
-                                setDraftDecor((prev) =>
-                                  prev.map((d) => (d.id === selectedDecor.id ? { ...d, paletteId: pal.id } : d))
-                                );
-                              }}
+                              onClick={() => updateDecorItem({ paletteId: pal.id })}
                               className={`px-2.5 py-1 rounded-lg border-2 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer ${
                                 activePal
                                   ? 'bg-emerald-700 border-slate-950 text-white shadow'
@@ -3400,7 +3857,8 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                       </div>
                     </div>
                   </div>
-                )}
+                  );
+                })()}
               </div>
 
               {/* Architectural & Park Decorative Library */}

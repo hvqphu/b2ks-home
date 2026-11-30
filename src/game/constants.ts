@@ -5,6 +5,7 @@ import {
   BgmThemeDef,
   BillboardPanelConfig,
   BillboardSettings,
+  BuildingFootprintSpec,
   BuildingShape,
   CrossWorldItem,
   DecorativeBuildingItem,
@@ -18,8 +19,9 @@ import {
 } from '../types/b2ks';
 import { GLOBAL_SUCCESS_ENGLISH_BANK } from './englishCurriculum';
 
-export const APP_VERSION = 'v2.7.0';
-export const APP_UPDATED_AT = '29/11/2026 — 08:00';
+export const APP_VERSION = 'v2.9.0';
+export const APP_UPDATED_AT = '30/11/2026 — 08:30';
+export const MAGIC_PORTAL_POS = { x: 1760, y: 1325 };
 export const MAX_PARENT_POINTS = 500;
 export const DAILY_PARENT_ALLOWANCE = 150;
 export const DEFAULT_BILLBOARD_TEXT = 'Hãy đến Trung Tâm Tiếng Anh để làm bài và đổi điểm ngay nào!';
@@ -520,6 +522,7 @@ export const NEIGHBORHOOD_LOCATIONS: NavDestination[] = [
   { id: 'fountain_plaza', name: 'Quảng Trường Đài Phun Nước', icon: '⛲', category: 'play' as const, x: 280, y: 1420, color: '#38BDF8' },
   { id: 'zoo', name: 'Sở Thú Ảo B2KS Zoo', icon: '🦁', category: 'learn' as const, x: 820, y: 1485, color: '#16A34A' },
   { id: 'reading_corner', name: 'Góc Đọc Sách Ngoài Trời', icon: '📚', category: 'learn' as const, x: 1540, y: 1400, color: '#059669' },
+  { id: 'magic_portal', name: 'Cánh Cửa Thần Kỳ', icon: '🌀', category: 'play' as const, x: MAGIC_PORTAL_POS.x, y: MAGIC_PORTAL_POS.y, color: '#8B5CF6' },
   { id: 'soccer', name: 'Sân Bóng Đá B2KS', icon: '⚽', category: 'play' as const, x: 2060, y: 1400, color: '#15803D' }
 ];
 
@@ -875,17 +878,199 @@ export function resolveNeighborhoodLocations(
     const ov = overrides[loc.id];
     const baseX = loc.id === 'house' ? activePlot.x : loc.x;
     const baseY = loc.id === 'house' ? activePlot.y + 85 : loc.y;
+    const rawRot = ov && typeof ov.rotY === 'number' && Number.isFinite(ov.rotY) ? ov.rotY : 0;
     return {
       ...loc,
       name: formatFamilyBrand(loc.name, brand),
       x: ov && typeof ov.x === 'number' ? Math.max(120, Math.min(STREET_WORLD.width - 120, Math.round(ov.x))) : baseX,
       y: ov && typeof ov.y === 'number' ? Math.max(300, Math.min(STREET_WORLD.height - 90, Math.round(ov.y))) : baseY,
       shape: ov?.shape || 'classic',
-      hidden: Boolean(ov?.hidden)
+      hidden: loc.id === 'magic_portal' ? false : Boolean(ov?.hidden),
+      rotY: rawRot
     };
   });
 
   return includeHidden ? mapped : mapped.filter((loc) => !loc.hidden);
+}
+
+/**
+ * Exact 1:1 world-pixel geometry matching scene3d.js (WORLD_SCALE = 0.05 => 1 unit 3D = 20px).
+ */
+export const MAP_FENCE_Y = 225;
+
+export const MAP_H_ROADS = [
+  { id: 'h_north', label: 'Đại lộ Bắc', swTop: 415, swBot: 645, roadTop: 465, roadH: 130 },
+  { id: 'h_mid', label: 'Đại lộ Giữa', swTop: 975, swBot: 1205, roadTop: 1025, roadH: 130 },
+  { id: 'h_south', label: 'Đại lộ Nam', swTop: 1590, swBot: 1820, roadTop: 1640, roadH: 130 }
+] as const;
+
+export const MAP_V_ROADS = [
+  { id: 'v_center', label: 'Trục Trung Tâm', swLeft: 1130, swRight: 1360, roadLeft: 1180, roadW: 130 },
+  { id: 'v_east', label: 'Trục Đông', swLeft: 2490, swRight: 2720, roadLeft: 2540, roadW: 130 }
+] as const;
+
+export const MAP_STATIC_LANDMARKS = [
+  { id: 'leaderboard', name: 'Bảng Vàng Thi Đua', icon: '🏆', x: 670, y: 695, widthPx: 148, depthPx: 68 },
+  { id: 'billboard_1', name: 'Bảng LED Trái', icon: '📺', x: 470, y: 236, widthPx: 290, depthPx: 64 },
+  { id: 'billboard_2', name: 'Bảng LED Phải', icon: '📺', x: 2165, y: 236, widthPx: 290, depthPx: 64 }
+] as const;
+
+export function getBuildingFootprint(idOrVariant: string, kind: 'functional' | 'decor' = 'functional'): BuildingFootprintSpec {
+  if (kind === 'decor') {
+    if (idOrVariant === 'lotus_pond' || idOrVariant === 'gazebo') {
+      return { widthPx: 196, depthPx: 156, baseOffsetY: 0, localCenterY: 6, isRound: true };
+    }
+    return { widthPx: 196, depthPx: 140, baseOffsetY: 0, localCenterY: 6 };
+  }
+  switch (idOrVariant) {
+    case 'house':
+      return { widthPx: 224, depthPx: 164, baseOffsetY: 85, localCenterY: 16 };
+    case 'zoo':
+      return { widthPx: 276, depthPx: 196, baseOffsetY: 65, localCenterY: 2 };
+    case 'church':
+      return { widthPx: 244, depthPx: 174, baseOffsetY: 65, localCenterY: 6 };
+    case 'flea_market':
+      return { widthPx: 224, depthPx: 160, baseOffsetY: 65, localCenterY: 10 };
+    case 'eng_park':
+      return { widthPx: 214, depthPx: 214, baseOffsetY: 70, localCenterY: 0, isRound: true };
+    case 'fountain_plaza':
+      return { widthPx: 298, depthPx: 298, baseOffsetY: 0, localCenterY: 0, isRound: true };
+    case 'reading_corner':
+      return { widthPx: 244, depthPx: 156, baseOffsetY: 0, localCenterY: 0 };
+    case 'soccer':
+      return { widthPx: 380, depthPx: 244, baseOffsetY: 0, localCenterY: 0 };
+    case 'magic_portal':
+      return { widthPx: 188, depthPx: 188, baseOffsetY: 0, localCenterY: 0, isRound: true };
+    default:
+      // All standard shop buildings (supermarket, cross_world, pet_shop, arcade, lab, english_center, fashion, salon)
+      return { widthPx: 224, depthPx: 160, baseOffsetY: 65, localCenterY: 10 };
+  }
+}
+
+export function getLocationVisualCenter(loc: Pick<NavDestination, 'id' | 'x' | 'y'>): { x: number; y: number } {
+  const fp = getBuildingFootprint(loc.id, 'functional');
+  return { x: loc.x, y: loc.y - fp.baseOffsetY };
+}
+
+export function getLocationEntrancePos(loc: Pick<NavDestination, 'id' | 'x' | 'y' | 'rotY'>): { x: number; y: number } {
+  const fp = getBuildingFootprint(loc.id, 'functional');
+  if (!fp.baseOffsetY) return { x: loc.x, y: loc.y };
+  const rotY = loc.rotY || 0;
+  const cx = loc.x;
+  const cy = loc.y - fp.baseOffsetY;
+  return {
+    x: Math.round(cx + Math.sin(rotY) * fp.baseOffsetY),
+    y: Math.round(cy + Math.cos(rotY) * fp.baseOffsetY)
+  };
+}
+
+export interface WorldBoxShape {
+  cx: number;
+  cy: number;
+  widthPx: number;
+  depthPx: number;
+  rotY: number;
+  isRound?: boolean;
+}
+
+export function getBuildingWorldBox(
+  centerX: number,
+  centerY: number,
+  spec: BuildingFootprintSpec,
+  rotY = 0
+): WorldBoxShape {
+  const shiftCx = centerX + Math.sin(rotY) * spec.localCenterY;
+  const shiftCy = centerY + Math.cos(rotY) * spec.localCenterY;
+  return {
+    cx: shiftCx,
+    cy: shiftCy,
+    widthPx: spec.widthPx,
+    depthPx: spec.depthPx,
+    rotY,
+    isRound: spec.isRound
+  };
+}
+
+export function doWorldShapesOverlap(a: WorldBoxShape, b: WorldBoxShape, padPx = 0): boolean {
+  const hwA = a.widthPx / 2 + padPx;
+  const hdA = a.depthPx / 2 + padPx;
+  const hwB = b.widthPx / 2 + padPx;
+  const hdB = b.depthPx / 2 + padPx;
+
+  // Quick broadphase circle reject
+  const rA = Math.hypot(hwA, hdA);
+  const rB = Math.hypot(hwB, hdB);
+  const dist = Math.hypot(a.cx - b.cx, a.cy - b.cy);
+  if (dist >= rA + rB) return false;
+
+  if (a.isRound && b.isRound) {
+    return dist < hwA + hwB;
+  }
+
+  // Separating Axis Theorem (SAT) on the 4 face normals (2 from a, 2 from b)
+  const getAxes = (rotY: number) => {
+    const c = Math.cos(rotY);
+    const s = Math.sin(rotY);
+    // Right axis = (c, -s), Front axis = (s, c) matching Three.js g.rotation.y
+    return [
+      { ux: c, uy: -s },
+      { ux: s, uy: c }
+    ];
+  };
+
+  const axesA = getAxes(a.rotY);
+  const axesB = getAxes(b.rotY);
+  const allAxes = [...axesA, ...axesB];
+  const dx = b.cx - a.cx;
+  const dy = b.cy - a.cy;
+
+  for (const ax of allAxes) {
+    const centerProj = Math.abs(dx * ax.ux + dy * ax.uy);
+    const projA = a.isRound
+      ? hwA
+      : hwA * Math.abs(axesA[0].ux * ax.ux + axesA[0].uy * ax.uy) +
+        hdA * Math.abs(axesA[1].ux * ax.ux + axesA[1].uy * ax.uy);
+    const projB = b.isRound
+      ? hwB
+      : hwB * Math.abs(axesB[0].ux * ax.ux + axesB[0].uy * ax.uy) +
+        hdB * Math.abs(axesB[1].ux * ax.ux + axesB[1].uy * ax.uy);
+    if (centerProj >= projA + projB) return false;
+  }
+  return true;
+}
+
+export function doesWorldShapeHitRoadOrFence(shape: WorldBoxShape): { hitRoad: boolean; hitFence: boolean } {
+  const hw = shape.isRound
+    ? shape.widthPx / 2
+    : (Math.abs(Math.cos(shape.rotY)) * shape.widthPx + Math.abs(Math.sin(shape.rotY)) * shape.depthPx) / 2;
+  const hd = shape.isRound
+    ? shape.depthPx / 2
+    : (Math.abs(Math.sin(shape.rotY)) * shape.widthPx + Math.abs(Math.cos(shape.rotY)) * shape.depthPx) / 2;
+  const hitFence =
+    shape.cy - hd < MAP_FENCE_Y ||
+    shape.cy + hd > STREET_WORLD.height - 15 ||
+    shape.cx - hw < 15 ||
+    shape.cx + hw > STREET_WORLD.width - 15;
+
+  const hitHRoad = MAP_H_ROADS.some((r) =>
+    doWorldShapesOverlap(shape, {
+      cx: STREET_WORLD.width / 2,
+      cy: (r.swTop + r.swBot) / 2,
+      widthPx: STREET_WORLD.width,
+      depthPx: r.swBot - r.swTop,
+      rotY: 0
+    })
+  );
+  const hitVRoad = MAP_V_ROADS.some((vr) =>
+    doWorldShapesOverlap(shape, {
+      cx: (vr.swLeft + vr.swRight) / 2,
+      cy: (MAP_FENCE_Y + STREET_WORLD.height) / 2,
+      widthPx: vr.swRight - vr.swLeft,
+      depthPx: STREET_WORLD.height - MAP_FENCE_Y,
+      rotY: 0
+    })
+  );
+  return { hitRoad: hitHRoad || hitVRoad, hitFence };
 }
 
 export function getFamilyFirebaseRoot(familyName?: string | null): string {
