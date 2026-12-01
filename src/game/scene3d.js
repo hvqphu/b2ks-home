@@ -21,6 +21,11 @@ import {
   normalizeMapTerrainTheme,
   resolveEditableLandmarks,
 } from './constants.ts';
+import {
+  getActiveMemberVehicle,
+  getGaragePart,
+  getVehicleVisualSignature,
+} from './garageSystem.ts';
 
 export {
   buildCatalogItem3D,
@@ -1285,6 +1290,80 @@ function buildShopBuilding3D(THREE, mats, x, z, type, shape, isNight, rotY = 0, 
     g.add(mirrorRim, mirrorGlass);
 
     addBuildingShapeDecor3D(THREE, mats, g, shape, 8.6, 5.1, 5.0);
+  } else if (type === 'mini_garage') {
+    const plinth = makeBox(THREE, 9.6, 0.72, 5.7, mats.get('#334155', { roughness: 0.72 }));
+    plinth.position.set(0, 0.44, -0.3);
+    const body = makeBox(THREE, 9.1, 4.15, 5.2, mats.get('#F1F5F9', { roughness: 0.62 }));
+    body.position.set(0, 2.25, -0.3);
+    const orangeHeader = makeBox(THREE, 9.5, 0.92, 5.5, mats.get('#EA580C', { roughness: 0.45 }));
+    orangeHeader.position.set(0, 4.68, -0.3);
+    const darkRoof = makeBox(THREE, 9.2, 0.35, 5.25, mats.get('#1E293B', { roughness: 0.55 }));
+    darkRoof.position.set(0, 5.26, -0.3);
+    g.add(plinth, body, orangeHeader, darkRoof);
+
+    // Hazard stripe trim above garage door
+    for (let si = -3.8; si <= 3.8; si += 0.95) {
+      const stripe = makeBox(
+        THREE,
+        0.52,
+        0.22,
+        0.16,
+        mats.get(Math.round((si + 4) * 2) % 2 === 0 ? '#FACC15' : '#0F172A', { roughness: 0.4 })
+      );
+      stripe.position.set(si, 4.02, 2.38);
+      g.add(stripe);
+    }
+
+    // Metallic Roll-Up Garage Door Bay
+    const bayFrame = makeBox(THREE, 4.6, 3.05, 0.34, mats.get('#0F172A', { roughness: 0.5 }));
+    bayFrame.position.set(0, 1.85, 2.26);
+    g.add(bayFrame);
+    for (let r = 0; r < 6; r++) {
+      const slat = makeBox(THREE, 4.1, 0.36, 0.14, mats.get(r % 2 === 0 ? '#64748B' : '#475569', { roughness: 0.42, metalness: 0.35 }));
+      slat.position.set(0, 0.8 + r * 0.42, 2.4);
+      g.add(slat);
+    }
+
+    // Side workshop windows + Beta Experimental rooftop beacon & rotating wheel sign
+    [-3.15, 3.15].forEach((wx) => addFramedWindow3D(THREE, mats, g, wx, 2.05, 2.28, 1.45, 1.45, darkFrameMat, winMat));
+
+    const betaBoard = makeBox(
+      THREE,
+      5.2,
+      0.72,
+      0.34,
+      mats.get('#0F172A', { roughness: 0.35, emissive: '#F59E0B', emissiveIntensity: isNight ? 0.45 : 0.12 })
+    );
+    betaBoard.position.set(0, 5.82, 1.25);
+    const beacon = makeSphere(
+      THREE,
+      0.26,
+      10,
+      8,
+      mats.get('#F97316', { emissive: '#FB923C', emissiveIntensity: isNight ? 2.2 : 0.9 })
+    );
+    beacon.position.set(-2.3, 6.28, 1.25);
+    g.userData.beacon = beacon;
+
+    const wheelSign = new THREE.Group();
+    wheelSign.position.set(2.3, 6.1, 1.2);
+    const tireRing = makeCyl(THREE, 0.68, 0.68, 0.28, 14, mats.get('#0F172A', { roughness: 0.75 }));
+    tireRing.rotation.x = Math.PI / 2;
+    const hubRim = makeCyl(THREE, 0.38, 0.38, 0.32, 10, mats.get('#FACC15', { roughness: 0.3, metalness: 0.6 }));
+    hubRim.rotation.x = Math.PI / 2;
+    wheelSign.add(tireRing, hubRim);
+    g.userData.garageWheel = wheelSign;
+    g.add(betaBoard, beacon, wheelSign);
+
+    // Outdoor tool rack & display wheel beside door
+    const rack = makeBox(THREE, 0.9, 1.25, 0.6, mats.get('#DC2626', { roughness: 0.45 }));
+    rack.position.set(-3.4, 0.9, 2.75);
+    const spareTire = makeCyl(THREE, 0.42, 0.42, 0.24, 12, mats.get('#1E293B', { roughness: 0.85 }));
+    spareTire.rotation.z = Math.PI / 2;
+    spareTire.position.set(3.4, 0.7, 2.75);
+    g.add(rack, spareTire);
+
+    addBuildingShapeDecor3D(THREE, mats, g, shape, 9.1, 5.1, 5.2);
   } else if (type === 'zoo') {
     // Detailed Safari Zoo Compound with stone arch gate, striped awning, giraffe beside acacia tree, elephant, lion & pond
     const grassMat = mats.get('#86EFAC', { roughness: 0.88 });
@@ -2422,6 +2501,320 @@ function buildVehicle3D(THREE, mats, carData, isNight = false) {
   }
 
   return g;
+}
+
+/**
+ * Dựng xe tự lắp ghép từ Mini Garage theo tham số (+Z là mũi xe để khớp hướng nhân vật)
+ */
+function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = false) {
+  const g = new THREE.Group();
+  const ch = getGaragePart(vehicleCfg.chassisId);
+  const bd = getGaragePart(vehicleCfg.bodyId);
+  const wh = getGaragePart(vehicleCfg.wheelsId);
+  const eng = getGaragePart(vehicleCfg.engineId);
+  const ad = getGaragePart(vehicleCfg.addonId);
+
+  const lenScale = (ch?.lengthFactor || 1.0) * (vehicleCfg.lengthScale || 1.0);
+  const htScale = vehicleCfg.heightScale || 1.0;
+  const whScale = vehicleCfg.wheelScale || 1.0;
+  const chTag = ch?.styleTag || 'mini';
+  const bdTag = bd?.styleTag || 'open';
+  const whTag = wh?.styleTag || 'classic';
+  const engTag = eng?.styleTag || 'eco';
+  const adTag = ad?.styleTag || 'none';
+
+  const wheelR = Math.max(0.24, Math.min(0.74, (wh?.wheelRadius || 0.34) * whScale));
+  const wheelW = (whTag === 'monster' ? 0.34 : 0.24) * Math.min(1.3, 0.8 + whScale * 0.25);
+  const rideLift = (chTag === 'offroad' ? 0.30 : chTag === 'super' ? 0.11 : 0.18) * htScale;
+  const hullLen = 2.65 * lenScale;
+  const hullW = chTag === 'super' ? 1.54 : chTag === 'offroad' ? 1.56 : 1.44;
+  const hullH = (chTag === 'super' ? 0.42 : 0.54) * htScale;
+  const hullCenterY = wheelR * 0.86 + rideLift + hullH * 0.5;
+  const deckTopY = hullCenterY + hullH * 0.5;
+
+  const primMat = mats.get(vehicleCfg.primaryColor || '#EF4444', { roughness: 0.34, metalness: 0.18 });
+  const accMat = mats.get(vehicleCfg.accentColor || '#FACC15', { roughness: 0.36, metalness: 0.22 });
+  const darkMetal = mats.get('#1E293B', { roughness: 0.65, metalness: 0.25 });
+  const chromeMat = mats.get('#E2E8F0', { roughness: 0.24, metalness: 0.72 });
+  const tireMat = mats.get('#0F172A', { roughness: 0.86 });
+  const glassMat = mats.get(isNight ? '#FEF3C7' : '#BAE6FD', {
+    roughness: 0.12,
+    metalness: 0.18,
+    transparent: true,
+    opacity: 0.52,
+  });
+  const headMat = mats.get('#FEF9C3', { emissive: '#FDE047', emissiveIntensity: isNight ? 2.8 : 0.8 });
+  const tailMat = mats.get('#EF4444', { emissive: '#DC2626', emissiveIntensity: isNight ? 2.2 : 0.6 });
+
+  // Ground contact shadow scaled with chassis length
+  const shadowPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(hullW * 1.45, hullLen * 1.25),
+    new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0.52 })
+  );
+  shadowPlane.rotation.x = -Math.PI / 2;
+  shadowPlane.position.y = 0.04;
+  g.add(shadowPlane);
+
+  // Under-chassis frame & lower hull
+  const underFrame = makeBox(THREE, hullW * 0.88, 0.14 * htScale, hullLen * 0.94, darkMetal);
+  underFrame.position.y = hullCenterY - hullH * 0.45;
+  const hull = makeBox(THREE, hullW, hullH, hullLen, primMat);
+  hull.position.y = hullCenterY;
+  const stripe = makeBox(THREE, hullW + 0.04, Math.max(0.08, 0.12 * htScale), hullLen * 0.9, accMat);
+  stripe.position.y = hullCenterY;
+  g.add(underFrame, hull, stripe);
+
+  // Headlights (+Z front) & Taillights (-Z rear)
+  const frontZ = hullLen * 0.5;
+  const rearZ = -hullLen * 0.5;
+  [-hullW * 0.34, hullW * 0.34].forEach((lx) => {
+    const hl = makeBox(THREE, 0.26, 0.16 * htScale, 0.08, headMat, false, false);
+    hl.position.set(lx, hullCenterY + 0.04, frontZ + 0.02);
+    const tl = makeBox(THREE, 0.26, 0.15 * htScale, 0.08, tailMat, false, false);
+    tl.position.set(lx, hullCenterY + 0.04, rearZ - 0.02);
+    g.add(hl, tl);
+  });
+
+  if (isNight) {
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.24,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    [-hullW * 0.32, hullW * 0.32].forEach((bx) => {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.65, 3.8, 8, 1, true), beamMat);
+      cone.rotation.x = -Math.PI / 2;
+      cone.scale.set(1, 1, 0.25);
+      cone.position.set(bx, Math.max(0.22, hullCenterY - 0.15), frontZ + 1.85);
+      g.add(cone);
+    });
+  }
+
+  // 4 Rotating Wheels (aligned around X axis, forward is +Z)
+  const wheels = [];
+  const wheelX = hullW * 0.52;
+  const wheelZ = hullLen * 0.33;
+  const rimMat = whTag === 'neon'
+    ? mats.get('#22D3EE', { emissive: '#06B6D4', emissiveIntensity: isNight ? 2.2 : 0.9, roughness: 0.25 })
+    : whTag === 'sport'
+      ? accMat
+      : chromeMat;
+
+  [-wheelZ, wheelZ].forEach((wz) => {
+    [-wheelX, wheelX].forEach((wx) => {
+      const wg = new THREE.Group();
+      wg.position.set(wx, wheelR, wz);
+      const tire = makeCyl(THREE, wheelR, wheelR, wheelW, 14, tireMat);
+      tire.rotation.z = Math.PI / 2;
+      const rim = makeCyl(THREE, wheelR * 0.58, wheelR * 0.58, wheelW + 0.03, 12, rimMat);
+      rim.rotation.z = Math.PI / 2;
+      const spokeBar = makeBox(THREE, wheelW + 0.045, wheelR * 0.85, wheelR * 0.16, darkMetal, false, false);
+      wg.add(tire, rim, spokeBar);
+      g.add(wg);
+      wheels.push(wg);
+    });
+  });
+
+  // Cabin / Body style
+  const cabH = 0.72 * htScale;
+  let roofTopY = deckTopY + 0.4;
+  let seatY = deckTopY - 0.16;
+  let seatZ = -hullLen * 0.05;
+
+  if (bdTag === 'open') {
+    const windshield = makeBox(THREE, hullW * 0.82, 0.44 * htScale, 0.09, glassMat);
+    windshield.position.set(0, deckTopY + 0.2 * htScale, hullLen * 0.2);
+    windshield.rotation.x = -0.35;
+    const rollBar = makeBox(THREE, hullW * 0.78, 0.45 * htScale, 0.12, accMat);
+    rollBar.position.set(0, deckTopY + 0.2 * htScale, -hullLen * 0.26);
+    g.add(windshield, rollBar);
+    roofTopY = deckTopY + 0.55 * htScale;
+  } else if (bdTag === 'pickup') {
+    const cab = makeBox(THREE, hullW * 0.88, cabH, hullLen * 0.42, primMat);
+    cab.position.set(0, deckTopY + cabH * 0.48, hullLen * 0.05);
+    const glass = makeBox(THREE, hullW * 0.9, cabH * 0.56, hullLen * 0.34, glassMat);
+    glass.position.set(0, deckTopY + cabH * 0.52, hullLen * 0.08);
+    const bedWallL = makeBox(THREE, 0.12, 0.34 * htScale, hullLen * 0.42, primMat);
+    bedWallL.position.set(-hullW * 0.42, deckTopY + 0.17 * htScale, -hullLen * 0.27);
+    const bedWallR = bedWallL.clone();
+    bedWallR.position.x = hullW * 0.42;
+    const bedTail = makeBox(THREE, hullW * 0.88, 0.34 * htScale, 0.12, accMat);
+    bedTail.position.set(0, deckTopY + 0.17 * htScale, -hullLen * 0.46);
+    g.add(cab, glass, bedWallL, bedWallR, bedTail);
+    roofTopY = deckTopY + cabH;
+    seatZ = hullLen * 0.05;
+  } else if (bdTag === 'sport' || bdTag === 'cyber') {
+    const cabMat = bdTag === 'cyber' ? mats.get('#334155', { roughness: 0.35, metalness: 0.45 }) : primMat;
+    const cabGlassMat = bdTag === 'cyber'
+      ? mats.get('#22D3EE', { emissive: '#0891B2', emissiveIntensity: isNight ? 1.1 : 0.45, transparent: true, opacity: 0.62 })
+      : glassMat;
+    const roof = makeBox(THREE, hullW * 0.82, cabH * 0.86, hullLen * 0.52, cabMat);
+    roof.position.set(0, deckTopY + cabH * 0.4, -hullLen * 0.04);
+    const canopyGlass = makeBox(THREE, hullW * 0.85, cabH * 0.52, hullLen * 0.58, cabGlassMat);
+    canopyGlass.position.set(0, deckTopY + cabH * 0.42, -hullLen * 0.01);
+    g.add(roof, canopyGlass);
+    roofTopY = deckTopY + cabH * 0.86;
+    seatZ = -hullLen * 0.02;
+  } else {
+    // Hatch / classic enclosed cabin
+    const cab = makeBox(THREE, hullW * 0.88, cabH, hullLen * 0.62, primMat);
+    cab.position.set(0, deckTopY + cabH * 0.48, -hullLen * 0.05);
+    const winWrap = makeBox(THREE, hullW * 0.91, cabH * 0.55, hullLen * 0.54, glassMat);
+    winWrap.position.set(0, deckTopY + cabH * 0.52, -hullLen * 0.03);
+    g.add(cab, winWrap);
+    roofTopY = deckTopY + cabH;
+    seatZ = -hullLen * 0.02;
+  }
+
+  // Steering wheel & seat cushion
+  const seatBase = makeBox(THREE, 0.56, 0.14, 0.48, darkMetal);
+  seatBase.position.set(0, deckTopY + 0.07, seatZ);
+  const steerCol = makeCyl(THREE, 0.18, 0.18, 0.06, 10, darkMetal);
+  steerCol.rotation.x = Math.PI / 3;
+  steerCol.position.set(0, deckTopY + 0.38, seatZ + 0.34);
+  g.add(seatBase, steerCol);
+
+  // Engine visuals
+  if (engTag === 'turbo' || engTag === 'hyper' || adTag === 'rocket') {
+    [-0.24, 0.24].forEach((ex) => {
+      const pipe = makeCyl(THREE, 0.07, 0.08, 0.34, 8, chromeMat);
+      pipe.rotation.x = Math.PI / 2;
+      pipe.position.set(ex, hullCenterY - 0.05, rearZ - 0.12);
+      g.add(pipe);
+    });
+  }
+  if (engTag === 'hyper') {
+    const blower = makeBox(THREE, 0.44, 0.24 * htScale, 0.42, chromeMat);
+    blower.position.set(0, deckTopY + 0.12 * htScale, frontZ - 0.38);
+    const intake = makeBox(THREE, 0.34, 0.1, 0.16, mats.get('#EF4444', { roughness: 0.4 }));
+    intake.position.set(0, deckTopY + 0.24 * htScale, frontZ - 0.34);
+    g.add(blower, intake);
+  }
+
+  // Addon visuals
+  let lightbarL = null;
+  let lightbarR = null;
+  if (adTag === 'bumper') {
+    const bar = makeBox(THREE, hullW * 0.94, 0.22 * htScale, 0.16, chromeMat);
+    bar.position.set(0, hullCenterY - 0.04, frontZ + 0.09);
+    g.add(bar);
+  } else if (adTag === 'spoiler') {
+    [-hullW * 0.32, hullW * 0.32].forEach((sx) => {
+      const strut = makeBox(THREE, 0.08, 0.32 * htScale, 0.12, darkMetal);
+      strut.position.set(sx, deckTopY + 0.16 * htScale, rearZ + 0.18);
+      g.add(strut);
+    });
+    const wing = makeBox(THREE, hullW * 0.98, 0.09, 0.28, accMat);
+    wing.position.set(0, deckTopY + 0.34 * htScale, rearZ + 0.14);
+    g.add(wing);
+  } else if (adTag === 'lightbar') {
+    const barBaseY = bdTag === 'open' ? deckTopY + 0.48 * htScale : roofTopY + 0.08;
+    const barZ = bdTag === 'open' ? -hullLen * 0.26 : 0;
+    lightbarL = makeBox(
+      THREE,
+      0.34,
+      0.16,
+      0.24,
+      mats.get('#EF4444', { emissive: '#EF4444', emissiveIntensity: 1.5 }),
+      false,
+      false
+    );
+    lightbarL.position.set(-0.2, barBaseY, barZ);
+    lightbarR = makeBox(
+      THREE,
+      0.34,
+      0.16,
+      0.24,
+      mats.get('#3B82F6', { emissive: '#3B82F6', emissiveIntensity: 1.5 }),
+      false,
+      false
+    );
+    lightbarR.position.set(0.2, barBaseY, barZ);
+    g.add(lightbarL, lightbarR);
+  } else if (adTag === 'rocket') {
+    const pod = makeCyl(THREE, 0.16, 0.2, 0.56, 10, accMat);
+    pod.rotation.x = Math.PI / 2;
+    pod.position.set(0, deckTopY + 0.12, rearZ - 0.1);
+    const flame = makeCone(
+      THREE,
+      0.14,
+      0.36,
+      8,
+      mats.get('#F97316', { emissive: '#FB923C', emissiveIntensity: 2.0 }),
+      false,
+      false
+    );
+    flame.rotation.x = -Math.PI / 2;
+    flame.position.set(0, deckTopY + 0.12, rearZ - 0.52);
+    g.add(pod, flame);
+  }
+
+  g.userData = {
+    wheels,
+    seatY,
+    seatZ,
+    roofTopY,
+    lightbarL,
+    lightbarR,
+  };
+  return g;
+}
+
+function syncActorVehicle3D(THREE, mats, shadowTex, entry, actorData, inNeighborhood, isNight, isMoving, nowMs, deltaSec) {
+  const ud = entry.mesh.userData;
+  const activeVehicle = inNeighborhood && actorData.isDrivingVehicle
+    ? (actorData.activeVehicle !== undefined ? actorData.activeVehicle : getActiveMemberVehicle(actorData))
+    : null;
+  const vehSig = getVehicleVisualSignature(activeVehicle, Boolean(activeVehicle));
+  const fullSig = activeVehicle ? `${vehSig}|${isNight ? 1 : 0}` : 'none';
+
+  if (entry.vehSig !== fullSig) {
+    if (entry.vehMesh) {
+      entry.mesh.remove(entry.vehMesh);
+      entry.vehMesh = null;
+    }
+    entry.vehSig = fullSig;
+    if (activeVehicle) {
+      const vm = buildCustomVehicle3D(THREE, mats, shadowTex, activeVehicle, isNight);
+      entry.mesh.add(vm);
+      entry.vehMesh = vm;
+    }
+  }
+
+  if (entry.vehMesh && activeVehicle) {
+    const vud = entry.vehMesh.userData;
+    entry.vehMesh.rotation.y = ud.currentYaw;
+    const sZ = vud.seatZ || 0;
+    const sY = vud.seatY ?? 0.35;
+    ud.bodyRoot.position.set(Math.sin(ud.currentYaw) * sZ, sY, Math.cos(ud.currentYaw) * sZ);
+    if (ud.leftLegPivot) ud.leftLegPivot.visible = false;
+    if (ud.rightLegPivot) ud.rightLegPivot.visible = false;
+    if (ud.contactShadow) ud.contactShadow.visible = false;
+    if (ud.leftArmPivot) ud.leftArmPivot.rotation.x = -0.92;
+    if (ud.rightArmPivot) ud.rightArmPivot.rotation.x = -0.92;
+    if (ud.upperGroup) ud.upperGroup.position.y = 0.48 + Math.sin(nowMs * 0.008) * 0.015;
+
+    if (isMoving && Array.isArray(vud.wheels)) {
+      vud.wheels.forEach((wg) => {
+        wg.rotation.x += deltaSec * 12;
+      });
+    }
+    if (vud.lightbarL && vud.lightbarR) {
+      const flash = Math.floor(nowMs / 240) % 2 === 0;
+      vud.lightbarL.visible = flash;
+      vud.lightbarR.visible = !flash;
+    }
+    return Math.max(2.6, (vud.roofTopY || 1.5) + 1.05);
+  }
+
+  ud.bodyRoot.position.set(0, 0, 0);
+  if (ud.leftLegPivot) ud.leftLegPivot.visible = true;
+  if (ud.rightLegPivot) ud.rightLegPivot.visible = true;
+  if (ud.contactShadow) ud.contactShadow.visible = true;
+  return 2.45;
 }
 
 /**
@@ -7407,6 +7800,7 @@ export async function createScene3D(canvasEl) {
       { id: 'salon', fx: 1760, fy: 975, type: 'salon', title: '💇 Salon Tóc Nghệ Thuật', lightCol: '#C084FC' },
       { id: 'church', fx: 2345, fy: 955, type: 'church', title: 'TIN LÀNH', lightCol: '#FDE68A' },
       { id: 'zoo', fx: 820, fy: 1485, type: 'zoo', title: `🦁 Sở Thú Ảo ${brand} Zoo`, lightCol: '#FCD34D' },
+      { id: 'mini_garage', fx: 2300, fy: 1990, type: 'mini_garage', title: '🔧 Mini Garage (Đang thử nghiệm)', lightCol: '#FB923C' },
     ];
     shopDefs.forEach((sd) => {
       if (!byId.has(sd.id)) return;
@@ -8223,6 +8617,9 @@ export async function createScene3D(canvasEl) {
       if (obj.userData.barberPole) {
         obj.userData.barberPole.rotation.y = nowMs * 0.005;
       }
+      if (obj.userData.garageWheel) {
+        obj.userData.garageWheel.rotation.y = nowMs * 0.0022;
+      }
       if (obj.userData.waterSpray) {
         obj.userData.waterSpray.position.y = 5.45 + Math.sin(nowMs * 0.008) * 0.24;
         obj.userData.waterSpray.scale.setScalar(0.92 + Math.sin(nowMs * 0.01) * 0.16);
@@ -8462,34 +8859,50 @@ export async function createScene3D(canvasEl) {
       ud.currentYaw += diff * Math.min(1, deltaSec * 14);
       ud.bodyRoot.rotation.y = ud.currentYaw;
 
-      // Walk cycle or gentle idle breathing
-      if (isMoving) {
-        const phase = nowMs * 0.015;
-        const swing = Math.sin(phase) * 0.65;
-        ud.leftLegPivot.rotation.x = swing;
-        ud.rightLegPivot.rotation.x = -swing;
-        ud.leftArmPivot.rotation.x = -swing * 0.85;
-        ud.rightArmPivot.rotation.x = swing * 0.85;
-        ud.upperGroup.position.y = 0.48 + Math.abs(Math.sin(phase)) * 0.09;
-      } else {
-        ud.leftLegPivot.rotation.x = THREE.MathUtils.damp(ud.leftLegPivot.rotation.x, 0, 12, deltaSec);
-        ud.rightLegPivot.rotation.x = THREE.MathUtils.damp(ud.rightLegPivot.rotation.x, 0, 12, deltaSec);
-        ud.leftArmPivot.rotation.x = THREE.MathUtils.damp(ud.leftArmPivot.rotation.x, 0, 12, deltaSec);
-        ud.rightArmPivot.rotation.x = THREE.MathUtils.damp(ud.rightArmPivot.rotation.x, 0, 12, deltaSec);
-        ud.upperGroup.position.y = 0.48 + Math.sin(nowMs * 0.003 + m.x) * 0.025;
+      const isDrivingNow = me.scene === 'neighborhood' && Boolean(m.isDrivingVehicle && getActiveMemberVehicle(m));
+      const labelExtraY = syncActorVehicle3D(
+        THREE,
+        mats,
+        textures.shadowTex,
+        entry,
+        m,
+        me.scene === 'neighborhood',
+        lighting.isNight,
+        isMoving,
+        nowMs,
+        deltaSec
+      );
+
+      // Walk cycle or gentle idle breathing (only when on foot)
+      if (!isDrivingNow) {
+        if (isMoving) {
+          const phase = nowMs * 0.015;
+          const swing = Math.sin(phase) * 0.65;
+          ud.leftLegPivot.rotation.x = swing;
+          ud.rightLegPivot.rotation.x = -swing;
+          ud.leftArmPivot.rotation.x = -swing * 0.85;
+          ud.rightArmPivot.rotation.x = swing * 0.85;
+          ud.upperGroup.position.y = 0.48 + Math.abs(Math.sin(phase)) * 0.09;
+        } else {
+          ud.leftLegPivot.rotation.x = THREE.MathUtils.damp(ud.leftLegPivot.rotation.x, 0, 12, deltaSec);
+          ud.rightLegPivot.rotation.x = THREE.MathUtils.damp(ud.rightLegPivot.rotation.x, 0, 12, deltaSec);
+          ud.leftArmPivot.rotation.x = THREE.MathUtils.damp(ud.leftArmPivot.rotation.x, 0, 12, deltaSec);
+          ud.rightArmPivot.rotation.x = THREE.MathUtils.damp(ud.rightArmPivot.rotation.x, 0, 12, deltaSec);
+          ud.upperGroup.position.y = 0.48 + Math.sin(nowMs * 0.003 + m.x) * 0.025;
+        }
       }
 
       dynamicLabels.push({
         x: entry.mesh.position.x,
-        y: entry.mesh.position.y + 2.45,
+        y: entry.mesh.position.y + labelExtraY,
         z: entry.mesh.position.z,
-        text: m.name,
+        text: isDrivingNow ? `🚗 ${m.name}` : m.name,
         kind: m.id === me.id ? 'name-me' : 'name',
       });
       if (m.speech && nowMs < m.speech.expiresAt) {
         dynamicLabels.push({
           x: entry.mesh.position.x,
-          y: entry.mesh.position.y + 3.05,
+          y: entry.mesh.position.y + labelExtraY + 0.6,
           z: entry.mesh.position.z,
           text: m.speech.isEng ? `${m.speech.text} (+5⭐)` : m.speech.text,
           kind: m.speech.isEng ? 'speech-eng' : 'speech',
@@ -8734,33 +9147,49 @@ export async function createScene3D(canvasEl) {
       ud.currentYaw += diff * Math.min(1, deltaSec * 14);
       ud.bodyRoot.rotation.y = ud.currentYaw;
 
-      if (isMoving) {
-        const phase = nowMs * 0.015;
-        const swing = Math.sin(phase) * 0.65;
-        ud.leftLegPivot.rotation.x = swing;
-        ud.rightLegPivot.rotation.x = -swing;
-        ud.leftArmPivot.rotation.x = -swing * 0.85;
-        ud.rightArmPivot.rotation.x = swing * 0.85;
-        ud.upperGroup.position.y = 0.48 + Math.abs(Math.sin(phase)) * 0.09;
-      } else {
-        ud.leftLegPivot.rotation.x = THREE.MathUtils.damp(ud.leftLegPivot.rotation.x, 0, 12, deltaSec);
-        ud.rightLegPivot.rotation.x = THREE.MathUtils.damp(ud.rightLegPivot.rotation.x, 0, 12, deltaSec);
-        ud.leftArmPivot.rotation.x = THREE.MathUtils.damp(ud.leftArmPivot.rotation.x, 0, 12, deltaSec);
-        ud.rightArmPivot.rotation.x = THREE.MathUtils.damp(ud.rightArmPivot.rotation.x, 0, 12, deltaSec);
-        ud.upperGroup.position.y = 0.48 + Math.sin(nowMs * 0.003 + actor.x) * 0.025;
+      const isRemoteDriving = Boolean(actor.isDrivingVehicle && actor.activeVehicle);
+      const rLabelExtraY = syncActorVehicle3D(
+        THREE,
+        mats,
+        textures.shadowTex,
+        rEntry,
+        actor,
+        true,
+        lighting.isNight,
+        isMoving,
+        nowMs,
+        deltaSec
+      );
+
+      if (!isRemoteDriving) {
+        if (isMoving) {
+          const phase = nowMs * 0.015;
+          const swing = Math.sin(phase) * 0.65;
+          ud.leftLegPivot.rotation.x = swing;
+          ud.rightLegPivot.rotation.x = -swing;
+          ud.leftArmPivot.rotation.x = -swing * 0.85;
+          ud.rightArmPivot.rotation.x = swing * 0.85;
+          ud.upperGroup.position.y = 0.48 + Math.abs(Math.sin(phase)) * 0.09;
+        } else {
+          ud.leftLegPivot.rotation.x = THREE.MathUtils.damp(ud.leftLegPivot.rotation.x, 0, 12, deltaSec);
+          ud.rightLegPivot.rotation.x = THREE.MathUtils.damp(ud.rightLegPivot.rotation.x, 0, 12, deltaSec);
+          ud.leftArmPivot.rotation.x = THREE.MathUtils.damp(ud.leftArmPivot.rotation.x, 0, 12, deltaSec);
+          ud.rightArmPivot.rotation.x = THREE.MathUtils.damp(ud.rightArmPivot.rotation.x, 0, 12, deltaSec);
+          ud.upperGroup.position.y = 0.48 + Math.sin(nowMs * 0.003 + actor.x) * 0.025;
+        }
       }
 
       dynamicLabels.push({
         x: rEntry.mesh.position.x,
-        y: rEntry.mesh.position.y + 2.48,
+        y: rEntry.mesh.position.y + rLabelExtraY + 0.03,
         z: rEntry.mesh.position.z,
-        text: actor.isHost ? `🏡 ${actor.displayName}` : `🌀 ${actor.displayName}`,
+        text: `${isRemoteDriving ? '🚗 ' : ''}${actor.isHost ? `🏡 ${actor.displayName}` : `🌀 ${actor.displayName}`}`,
         kind: actor.isHost ? 'name-host' : 'name-visitor',
       });
       if (actor.speech && nowMs < actor.speech.expiresAt) {
         dynamicLabels.push({
           x: rEntry.mesh.position.x,
-          y: rEntry.mesh.position.y + 3.08,
+          y: rEntry.mesh.position.y + rLabelExtraY + 0.63,
           z: rEntry.mesh.position.z,
           text: actor.speech.text,
           kind: 'speech',

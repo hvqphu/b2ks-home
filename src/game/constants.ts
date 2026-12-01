@@ -577,7 +577,8 @@ export const NEIGHBORHOOD_LOCATIONS: NavDestination[] = [
   { id: 'zoo', name: 'Sở Thú Ảo B2KS Zoo', icon: '🦁', category: 'learn' as const, x: 820, y: 1485, color: '#16A34A' },
   { id: 'reading_corner', name: 'Góc Đọc Sách Ngoài Trời', icon: '📚', category: 'learn' as const, x: 1540, y: 1400, color: '#059669' },
   { id: 'magic_portal', name: 'Cánh Cửa Thần Kỳ', icon: '🌀', category: 'play' as const, x: MAGIC_PORTAL_POS.x, y: MAGIC_PORTAL_POS.y, color: '#8B5CF6' },
-  { id: 'soccer', name: 'Sân Bóng Đá B2KS', icon: '⚽', category: 'play' as const, x: 2060, y: 1400, color: '#15803D' }
+  { id: 'soccer', name: 'Sân Bóng Đá B2KS', icon: '⚽', category: 'play' as const, x: 2060, y: 1400, color: '#15803D' },
+  { id: 'mini_garage', name: 'Mini Garage (Thử nghiệm)', icon: '🔧', category: 'shop' as const, x: 2300, y: 1990, color: '#EA580C' }
 ];
 
 export const DEFAULT_MEMBER_AGES: Record<string, number> = {
@@ -1063,9 +1064,12 @@ export const TERRAIN_LAYOUT_CONFIGS: Record<MapTerrainTheme, TerrainLayoutConfig
     hRoads: MAP_H_ROADS,
     vRoads: MAP_V_ROADS,
     bridges: [],
-    defaultLocations: Object.fromEntries(
-      NEIGHBORHOOD_LOCATIONS.map((l) => [l.id, { x: l.x, y: l.y, rotY: 0, shape: 'classic' }])
-    ),
+    defaultLocations: {
+      ...Object.fromEntries(
+        NEIGHBORHOOD_LOCATIONS.map((l) => [l.id, { x: l.x, y: l.y, rotY: 0, shape: 'classic' }])
+      ),
+      mini_garage: { x: 2300, y: 1990, rotY: Math.PI, shape: 'modern' }
+    },
     defaultLandmarks: {
       leaderboard: { x: 670, y: 695, rotY: 0 },
       billboard_1: { x: 340, y: 270, rotY: 0 },
@@ -1114,7 +1118,8 @@ export const TERRAIN_LAYOUT_CONFIGS: Record<MapTerrainTheme, TerrainLayoutConfig
       zoo: { x: 2160, y: 1240, rotY: 0, shape: 'pavilion' },
       arcade: { x: 860, y: 1525, rotY: 0, shape: 'modern' },
       salon: { x: 1340, y: 1525, rotY: 0, shape: 'classic' },
-      flea_market: { x: 1860, y: 1525, rotY: 0, shape: 'pavilion' }
+      flea_market: { x: 1860, y: 1525, rotY: 0, shape: 'pavilion' },
+      mini_garage: { x: 2380, y: 1525, rotY: 0, shape: 'modern' }
     },
     defaultLandmarks: {
       billboard_1: { x: 1120, y: 340, rotY: 0 },
@@ -1198,7 +1203,8 @@ export const TERRAIN_LAYOUT_CONFIGS: Record<MapTerrainTheme, TerrainLayoutConfig
       flea_market: { x: 2990, y: 1020, rotY: -Math.PI / 2, shape: 'pavilion' },
       reading_corner: { x: 2990, y: 1360, rotY: -Math.PI / 2, shape: 'pavilion' },
       zoo: { x: 700, y: 2060, rotY: Math.PI, shape: 'pavilion' },
-      soccer: { x: 1660, y: 2025, rotY: 0, shape: 'classic' }
+      soccer: { x: 1660, y: 2025, rotY: 0, shape: 'classic' },
+      mini_garage: { x: 340, y: 2070, rotY: Math.PI, shape: 'modern' }
     },
     defaultLandmarks: {
       billboard_1: { x: 1300, y: 320, rotY: 0 },
@@ -1274,7 +1280,8 @@ export const TERRAIN_LAYOUT_CONFIGS: Record<MapTerrainTheme, TerrainLayoutConfig
       flea_market: { x: 1580, y: 2010, rotY: 0, shape: 'pavilion' },
       cross_world: { x: 1940, y: 2010, rotY: 0, shape: 'castle' },
       pet_shop: { x: 2510, y: 2000, rotY: 0, shape: 'classic' },
-      salon: { x: 2840, y: 2000, rotY: 0, shape: 'modern' }
+      salon: { x: 2840, y: 2000, rotY: 0, shape: 'modern' },
+      mini_garage: { x: 3068, y: 2005, rotY: 0, shape: 'modern' }
     },
     defaultLandmarks: {
       billboard_1: { x: 520, y: 300, rotY: 0 },
@@ -1352,7 +1359,8 @@ export const TERRAIN_LAYOUT_CONFIGS: Record<MapTerrainTheme, TerrainLayoutConfig
       soccer: { x: 560, y: 1860, rotY: 0, shape: 'classic' },
       lab: { x: 2340, y: 1480, rotY: Math.PI, shape: 'modern' },
       magic_portal: { x: 2120, y: 1800, rotY: 0, shape: 'pavilion' },
-      zoo: { x: 2680, y: 1820, rotY: 0, shape: 'pavilion' }
+      zoo: { x: 2680, y: 1820, rotY: 0, shape: 'pavilion' },
+      mini_garage: { x: 925, y: 1880, rotY: Math.PI, shape: 'modern' }
     },
     defaultLandmarks: {
       billboard_1: { x: 1080, y: 310, rotY: 0 },

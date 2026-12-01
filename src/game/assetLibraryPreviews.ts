@@ -130,6 +130,18 @@ const SHOP_PREVIEW_PRESETS: Record<string, ShopBuildingConfig> = {
     npcPantsStyle: 'shorts',
     npcOutfit: '🤠',
   },
+  mini_garage: {
+    buildingType: 'mini_garage',
+    title: '🔧 MINI GARAGE (THỬ NGHIỆM)',
+    npcName: 'Thợ Máy Tí',
+    npcHairStyle: 'spiky',
+    npcHairColor: '#1E293B',
+    npcShirtColor: '#EA580C',
+    npcShirtPattern: 'collar',
+    npcPantsColor: '#334155',
+    npcPantsStyle: 'pants',
+    npcOutfit: '🧢',
+  },
 };
 
 export function renderBuilding2DDataUrl(

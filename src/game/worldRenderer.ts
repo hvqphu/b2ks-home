@@ -1058,7 +1058,8 @@ export interface ShopBuildingConfig {
     | 'flea_market'
     | 'zoo'
     | 'pet_shop'
-    | 'church';
+    | 'church'
+    | 'mini_garage';
   title: string;
   shape?: BuildingShape;
   npcName: string;
@@ -1699,6 +1700,43 @@ export function drawShopBuilding(
     ctx.font = '20px Arial';
     ctx.fillText('🐾', x - 62, y + 4);
     ctx.fillText('🦴', x + 62, y - 8);
+  } else if (type === 'mini_garage') {
+    // Mini Garage Workshop (Experimental) - Orange & Slate Steel Workshop with Roll-up Door
+    ctx.fillStyle = '#E2E8F0';
+    ctx.beginPath(); ctx.roundRect(x - 106, y - 66, 212, 128, [12, 12, 4, 4]); ctx.fill(); ctx.stroke();
+
+    // Industrial Warning Stripe Roofline
+    ctx.fillStyle = '#EA580C';
+    ctx.beginPath(); ctx.roundRect(x - 110, y - 102, 220, 34, 10); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#FEF9C3';
+    ctx.font = 'bold 11.5px Fredoka, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(config.title, x, y - 80);
+
+    // Experimental BETA Badge
+    ctx.fillStyle = '#0F172A';
+    ctx.beginPath(); ctx.roundRect(x - 62, y - 122, 124, 20, 9); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#FACC15';
+    ctx.font = 'bold 10px Fredoka, sans-serif';
+    ctx.fillText('🧪 ĐANG THỬ NGHIỆM', x, y - 108);
+
+    // Roll-up Garage Bay Door
+    ctx.fillStyle = '#334155';
+    ctx.beginPath(); ctx.roundRect(x - 52, y - 48, 104, 104, 8); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#64748B';
+    ctx.lineWidth = 2;
+    for (let sy = y - 34; sy < y + 48; sy += 13) {
+      ctx.beginPath(); ctx.moveTo(x - 48, sy); ctx.lineTo(x + 48, sy); ctx.stroke();
+    }
+    ctx.strokeStyle = '#2C3E50';
+    ctx.lineWidth = 3;
+
+    // Mini car & wrench emblems
+    ctx.font = '24px Arial';
+    ctx.fillText('🚗', x, y + 8);
+    ctx.font = '18px Arial';
+    ctx.fillText('🔧', x - 80, y - 10);
+    ctx.fillText('🛞', x + 80, y - 10);
   }
 
   ctx.restore();
@@ -2596,6 +2634,18 @@ export function drawNeighborhoodWorld(
     npcName: 'Cô My Thú Cưng', npcHairStyle: 'ponytail', npcHairColor: '#D97706',
     npcShirtColor: '#EC4899', npcShirtPattern: 'heart', npcPantsColor: '#7C3AED', npcPantsStyle: 'skirt', npcOutfit: '🎀'
   }, lighting);
+
+  // 11B. MINI GARAGE (ĐANG THỬ NGHIỆM)
+  if (byId.has('mini_garage')) {
+    const garage = getLoc('mini_garage', 2300, 1990);
+    drawShopBuilding(ctx, garage.x, garage.y - 65, {
+      buildingType: 'mini_garage',
+      title: '🔧 MINI GARAGE (THỬ NGHIỆM)',
+      shape: garage.shape,
+      npcName: 'Thợ Máy Tí', npcHairStyle: 'spiky', npcHairColor: '#1E293B',
+      npcShirtColor: '#EA580C', npcShirtPattern: 'collar', npcPantsColor: '#334155', npcPantsStyle: 'pants', npcOutfit: '🧢'
+    }, lighting);
+  }
 
   // 12. NHÀ THỜ TIN LÀNH (Strict Protestant architecture: ONLY "TIN LÀNH" + Cross above, zero images/statues)
   const churchLoc = getLoc('church', 2345, 955);

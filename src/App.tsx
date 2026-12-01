@@ -17,6 +17,7 @@ import { ChurchBibleModal } from './components/ChurchBibleModal';
 import { MagicPortalModal } from './components/MagicPortalModal';
 import { FeedbackModal } from './components/FeedbackModal';
 import { SettingsModal } from './components/SettingsModal';
+import { MiniGarageModal } from './components/MiniGarageModal';
 
 export default function App() {
   const [activeModal, setActiveModal] = useState<ActiveReactModal>(null);
@@ -188,6 +189,9 @@ export default function App() {
       )}
       {bridge && unlocked && activeModal === 'settings' && (
         <SettingsModal bridge={bridge} onClose={close} />
+      )}
+      {bridge && unlocked && activeModal === 'mini_garage' && (
+        <MiniGarageModal bridge={bridge} onClose={close} />
       )}
       {bridge && unlocked && activeModal === 'admin_announcement' && (() => {
         const ann = bridge.getAdminAnnouncement?.();

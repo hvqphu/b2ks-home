@@ -1,0 +1,873 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Car,
+  Check,
+  FlaskConical,
+  Gauge,
+  Lock,
+  Palette,
+  Save,
+  ShoppingCart,
+  Sliders,
+  Sparkles,
+  Trash2,
+  Wrench,
+  X
+} from 'lucide-react';
+import { B2KSBridge, GaragePartSlot, GarageVehicleConfig } from '../types/b2ks';
+import {
+  GARAGE_COLOR_PALETTE,
+  GARAGE_MAX_SAVED_VEHICLES,
+  GARAGE_PARTS_BY_ID,
+  GARAGE_PARTS_CATALOG,
+  GARAGE_SIZE_PRESETS,
+  GARAGE_SLOT_META,
+  createStarterVehicleConfig,
+  drawVehicleSidePreview2D,
+  getVehicleStats,
+  isVehicleCompleteWithInventory
+} from '../game/garageSystem';
+
+interface Props {
+  bridge: B2KSBridge;
+  onClose: () => void;
+}
+
+const SLOT_ORDER: GaragePartSlot[] = ['chassis', 'body', 'wheels', 'engine', 'addon'];
+
+export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
+  const [, setTick] = useState(0);
+  const [tab, setTab] = useState<'shop' | 'workshop'>('shop');
+  const [shopSlotFilter, setShopSlotFilter] = useState<'all' | GaragePartSlot>('all');
+  const [banner, setBanner] = useState<{ ok: boolean; msg: string } | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const user = bridge.getCurrentUser();
+  const canAccess = Boolean(bridge.canAccessMiniGarage?.());
+  const ownedParts = user.ownedGarageParts || [];
+  const savedVehicles = user.garageVehicles || [];
+
+  const [draft, setDraft] = useState<GarageVehicleConfig>(() => {
+    const active = savedVehicles.find((v) => v.id === user.activeVehicleId) || savedVehicles[0];
+    return active ? { ...active } : createStarterVehicleConfig('Xe B2KS Số 1');
+  });
+
+  useEffect(() => {
+    const unsub = bridge.subscribe?.(() => setTick((t) => t + 1));
+    return () => {
+      if (typeof unsub === 'function') unsub();
+    };
+  }, [bridge]);
+
+  useEffect(() => {
+    let rafId = 0;
+    const start = performance.now();
+    const render = (now: number) => {
+      const canvas = canvasRef.current;
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          const phase = (now - start) / 1000;
+          drawVehicleSidePreview2D(ctx, canvas.width, canvas.height, draft, phase);
+        }
+      }
+      rafId = window.requestAnimationFrame(render);
+    };
+    rafId = window.requestAnimationFrame(render);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [draft]);
+
+  const ownedSet = useMemo(() => new Set(ownedParts), [ownedParts]);
+  const stats = useMemo(() => getVehicleStats(draft), [draft]);
+  const isCompleteOwned = useMemo(
+    () => isVehicleCompleteWithInventory(draft, ownedParts),
+    [draft, ownedParts]
+  );
+
+  const missingRequiredParts = useMemo(() => {
+    const reqIds = [draft.chassisId, draft.bodyId, draft.wheelsId, draft.engineId];
+    return reqIds
+      .map((id) => GARAGE_PARTS_BY_ID[id])
+      .filter((p): p is NonNullable<typeof p> => Boolean(p && !ownedSet.has(p.id)));
+  }, [draft.chassisId, draft.bodyId, draft.wheelsId, draft.engineId, ownedSet]);
+
+  const missingAddonPart = useMemo(() => {
+    if (!draft.addonId || draft.addonId === 'ad_none') return null;
+    const part = GARAGE_PARTS_BY_ID[draft.addonId];
+    return part && !ownedSet.has(part.id) ? part : null;
+  }, [draft.addonId, ownedSet]);
+
+  const handleClose = () => {
+    bridge.playClick();
+    onClose();
+  };
+
+  if (!canAccess) {
+    return (
+      <div className="fixed inset-0 z-[260] flex items-center justify-center bg-black/75 p-4">
+        <div className="w-full max-w-md rounded-2xl border-[3px] border-[#0F172A] bg-white text-slate-900 shadow-2xl overflow-hidden">
+          <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-amber-500 to-orange-600 text-white border-b-[3px] border-[#0F172A]">
+            <div className="flex items-center gap-2 font-extrabold text-base">
+              <FlaskConical className="w-5 h-5" />
+              <span>Mini Garage (Đang thử nghiệm)</span>
+            </div>
+            <button
+              type="button"
+              onClick={handleClose}
+              className="p-1.5 rounded-lg bg-white text-slate-900 hover:bg-slate-100 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="p-5 text-center space-y-3 bg-amber-50">
+            <div className="mx-auto w-14 h-14 rounded-2xl bg-amber-200 border-2 border-amber-500 flex items-center justify-center">
+              <Lock className="w-7 h-7 text-amber-800" />
+            </div>
+            <h3 className="font-extrabold text-lg text-slate-900">Khu Vực Đang Thử Nghiệm</h3>
+            <p className="text-sm text-slate-700 leading-relaxed">
+              <b>Mini Garage</b> đang trong giai đoạn thử nghiệm lắp ghép xe và hiện{' '}
+              <b>chỉ mở riêng cho nhân vật Bố tại khu phố B2KS</b>.
+            </p>
+            <button type="button" onClick={handleClose} className="btn btn-primary w-full justify-center">
+              Đã hiểu · Đóng
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const updateDraftSlot = (slot: GaragePartSlot, partId: string) => {
+    bridge.playClick();
+    setDraft((prev) => {
+      if (slot === 'chassis') return { ...prev, chassisId: partId };
+      if (slot === 'body') return { ...prev, bodyId: partId };
+      if (slot === 'wheels') return { ...prev, wheelsId: partId };
+      if (slot === 'engine') return { ...prev, engineId: partId };
+      return { ...prev, addonId: partId };
+    });
+  };
+
+  const handleBuyPart = (partId: string) => {
+    const res = bridge.buyGaragePart?.(partId);
+    if (!res) return;
+    setBanner({ ok: res.ok, msg: res.msg });
+    if (res.ok) {
+      const part = GARAGE_PARTS_BY_ID[partId];
+      if (part) updateDraftSlot(part.slot, part.id);
+    }
+  };
+
+  const handleSaveVehicle = (equipNow: boolean) => {
+    const cleanAddon =
+      draft.addonId && draft.addonId !== 'ad_none' && !ownedSet.has(draft.addonId)
+        ? 'ad_none'
+        : draft.addonId;
+    const payload: GarageVehicleConfig = {
+      ...draft,
+      addonId: cleanAddon,
+      name: draft.name.trim() || 'Xe Tự Chế'
+    };
+    const res = bridge.saveGarageVehicle?.(payload, equipNow);
+    if (!res) return;
+    setBanner({ ok: res.ok, msg: res.msg });
+    if (res.ok && res.vehicle) {
+      setDraft({ ...res.vehicle });
+      if (equipNow && user.scene === 'neighborhood') {
+        bridge.showToast(res.msg);
+        onClose();
+      }
+    }
+  };
+
+  const handleCreateNewDraft = () => {
+    bridge.playClick();
+    setDraft(createStarterVehicleConfig(`Xe Tự Chế #${savedVehicles.length + 1}`));
+    setBanner(null);
+    setTab('workshop');
+  };
+
+  const handleLoadSaved = (veh: GarageVehicleConfig) => {
+    bridge.playClick();
+    setDraft({ ...veh });
+    setTab('workshop');
+  };
+
+  const handleEquipAndDrive = (vehicleId: string) => {
+    const res = bridge.equipGarageVehicle?.(vehicleId, user.scene === 'neighborhood');
+    if (!res) return;
+    setBanner({ ok: res.ok, msg: res.msg });
+    if (res.ok && user.scene === 'neighborhood') {
+      bridge.showToast(res.msg);
+      onClose();
+    }
+  };
+
+  const handleDeleteSaved = (vehicleId: string) => {
+    const res = bridge.deleteGarageVehicle?.(vehicleId);
+    if (!res) return;
+    setBanner({ ok: res.ok, msg: res.msg });
+  };
+
+  const filteredCatalog =
+    shopSlotFilter === 'all'
+      ? GARAGE_PARTS_CATALOG
+      : GARAGE_PARTS_CATALOG.filter((p) => p.slot === shopSlotFilter);
+
+  const selectedForSlot = (slot: GaragePartSlot): string => {
+    if (slot === 'chassis') return draft.chassisId;
+    if (slot === 'body') return draft.bodyId;
+    if (slot === 'wheels') return draft.wheelsId;
+    if (slot === 'engine') return draft.engineId;
+    return draft.addonId;
+  };
+
+  return (
+    <div className="fixed inset-0 z-[260] flex items-center justify-center bg-black/80 p-2 sm:p-4">
+      <div className="w-full max-w-6xl max-h-[94vh] flex flex-col rounded-2xl border-[3px] border-[#0F172A] bg-[#F8FAFC] text-slate-900 shadow-2xl overflow-hidden">
+        {/* Header */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-gradient-to-r from-[#0F172A] via-[#1E293B] to-[#334155] text-white border-b-[3px] border-[#0F172A] shrink-0">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center border-2 border-white shadow">
+              <Wrench className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base sm:text-lg font-extrabold tracking-tight">
+                  🔧 Mini Garage — Xưởng Chế Tạo Xe
+                </h2>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-400 text-slate-950 border border-amber-200">
+                  <FlaskConical className="w-3 h-3" />
+                  Đang thử nghiệm · Riêng cho Bố B2KS
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-300">
+                Mua từng bộ phận, ghép theo kích thước yêu thích và lái trực tiếp ngoài đường khu phố!
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="px-3 py-1 rounded-full bg-amber-400 text-slate-950 font-extrabold text-sm border-2 border-white shadow">
+              {user.points}⭐
+            </div>
+            <button
+              type="button"
+              onClick={handleClose}
+              className="p-1.5 rounded-xl bg-white text-slate-900 hover:bg-slate-200 cursor-pointer"
+              aria-label="Đóng Mini Garage"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Feedback Banner */}
+        {banner && (
+          <div
+            className={`px-4 py-2 text-xs sm:text-sm font-bold border-b flex items-center justify-between gap-2 shrink-0 ${
+              banner.ok
+                ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                : 'bg-rose-50 text-rose-900 border-rose-200'
+            }`}
+          >
+            <span>{banner.msg}</span>
+            <button
+              type="button"
+              onClick={() => setBanner(null)}
+              className="text-xs underline opacity-75 hover:opacity-100 cursor-pointer"
+            >
+              Ẩn
+            </button>
+          </div>
+        )}
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-[370px_1fr] gap-4">
+          {/* LEFT: Live 2D Workbench & Saved Vehicles */}
+          <div className="space-y-3">
+            <div className="rounded-xl border-2 border-slate-300 bg-white p-3 shadow-sm space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-extrabold uppercase tracking-wide text-slate-600 flex items-center gap-1.5">
+                  <Car className="w-4 h-4 text-blue-600" />
+                  Xem Trước Xe Đang Ghép
+                </span>
+                {isCompleteOwned && !missingAddonPart ? (
+                  <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
+                    ✅ Đủ đồ chạy đường
+                  </span>
+                ) : (
+                  <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+                    👀 Đang xem thử
+                  </span>
+                )}
+              </div>
+
+              <div className="rounded-xl overflow-hidden border-2 border-slate-800 bg-slate-900">
+                <canvas
+                  ref={canvasRef}
+                  width={340}
+                  height={196}
+                  className="w-full h-auto block"
+                />
+              </div>
+
+              {/* Stats row */}
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-lg bg-sky-50 border border-sky-200 p-1.5">
+                  <div className="text-[10px] font-bold text-sky-700 flex items-center justify-center gap-1">
+                    <Gauge className="w-3 h-3" /> Tốc độ
+                  </div>
+                  <div className="text-xs font-extrabold text-sky-950">+{stats.speedBonus}</div>
+                </div>
+                <div className="rounded-lg bg-violet-50 border border-violet-200 p-1.5">
+                  <div className="text-[10px] font-bold text-violet-700">📏 Cỡ xe</div>
+                  <div className="text-xs font-extrabold text-violet-950">
+                    {stats.sizeTag} ({stats.lengthLabel})
+                  </div>
+                </div>
+                <div className="rounded-lg bg-amber-50 border border-amber-200 p-1.5">
+                  <div className="text-[10px] font-bold text-amber-700">💰 Tổng giá</div>
+                  <div className="text-xs font-extrabold text-amber-950">{stats.totalPrice}⭐</div>
+                </div>
+              </div>
+
+              {/* Required 4 slots ownership indicator */}
+              <div className="grid grid-cols-4 gap-1.5">
+                {(['chassis', 'body', 'wheels', 'engine'] as GaragePartSlot[]).map((slot) => {
+                  const id = selectedForSlot(slot);
+                  const part = GARAGE_PARTS_BY_ID[id];
+                  const owned = ownedSet.has(id);
+                  return (
+                    <div
+                      key={slot}
+                      className={`rounded-lg border px-1.5 py-1 text-center text-[10px] leading-tight ${
+                        owned
+                          ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                          : 'bg-amber-50 border-amber-300 text-amber-900'
+                      }`}
+                    >
+                      <div className="font-extrabold">{GARAGE_SLOT_META[slot].icon} {GARAGE_SLOT_META[slot].label.split(' ')[0]}</div>
+                      <div className="truncate font-semibold mt-0.5">
+                        {owned ? '✅ Đã có' : `${part?.price || 0}⭐`}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {(missingRequiredParts.length > 0 || missingAddonPart) && (
+                <div className="rounded-lg bg-amber-50 border border-amber-300 p-2 text-[11px] text-amber-950">
+                  <b>Thiếu {missingRequiredParts.length + (missingAddonPart ? 1 : 0)} phụ tùng</b> để lắp mẫu đang xem:{' '}
+                  {[...missingRequiredParts, ...(missingAddonPart ? [missingAddonPart] : [])]
+                    .map((p) => `${p.icon} ${p.name} (${p.price}⭐)`)
+                    .join(', ')}
+                  . Hãy qua tab <b>🛒 Cửa hàng</b> để mua nhé!
+                </div>
+              )}
+
+              {/* Name & Save Actions */}
+              <div className="space-y-2 pt-1">
+                <label className="block text-xs font-bold text-slate-700">
+                  Tên mẫu xe của bạn:
+                  <input
+                    type="text"
+                    maxLength={32}
+                    value={draft.name}
+                    onChange={(e) => setDraft((p) => ({ ...p, name: e.target.value }))}
+                    placeholder="Ví dụ: Siêu Xe B2KS"
+                    className="mt-1 w-full rounded-lg border-2 border-slate-300 px-2.5 py-1.5 text-sm font-bold text-slate-900 focus:border-blue-500 focus:outline-none"
+                  />
+                </label>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={!isCompleteOwned}
+                    onClick={() => handleSaveVehicle(false)}
+                    className={`btn btn-sm justify-center ${
+                      isCompleteOwned
+                        ? 'bg-slate-800 text-white hover:bg-slate-900'
+                        : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                    }`}
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    Lưu mẫu xe
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!isCompleteOwned}
+                    onClick={() => handleSaveVehicle(true)}
+                    className={`btn btn-sm justify-center ${
+                      isCompleteOwned
+                        ? 'btn-primary'
+                        : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                    }`}
+                  >
+                    <Car className="w-3.5 h-3.5" />
+                    Mang Xe Ra Đường
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Saved Vehicles List */}
+            <div className="rounded-xl border-2 border-slate-300 bg-white p-3 shadow-sm space-y-2">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-700">
+                  🚘 Bộ Sưu Tập Xe ({savedVehicles.length}/{GARAGE_MAX_SAVED_VEHICLES})
+                </h3>
+                {savedVehicles.length < GARAGE_MAX_SAVED_VEHICLES && (
+                  <button
+                    type="button"
+                    onClick={handleCreateNewDraft}
+                    className="text-[11px] font-extrabold text-blue-600 hover:underline cursor-pointer"
+                  >
+                    + Thiết kế xe mới
+                  </button>
+                )}
+              </div>
+
+              {savedVehicles.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-3 text-center text-xs text-slate-500">
+                  Chưa có chiếc xe hoàn chỉnh nào. Mua đủ 4 bộ phận cơ bản (tối thiểu <b>100⭐</b>) rồi bấm <b>Lưu mẫu xe</b>!
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {savedVehicles.map((veh) => {
+                    const isEquipped = user.activeVehicleId === veh.id;
+                    const vStats = getVehicleStats(veh);
+                    return (
+                      <div
+                        key={veh.id}
+                        className={`rounded-lg border p-2 flex items-center justify-between gap-2 ${
+                          isEquipped
+                            ? 'bg-blue-50 border-blue-400'
+                            : 'bg-slate-50 border-slate-200'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleLoadSaved(veh)}
+                          className="text-left flex-1 min-w-0 cursor-pointer"
+                          title="Bấm để chỉnh sửa mẫu xe này"
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className="w-3 h-3 rounded-full border border-slate-700 shrink-0"
+                              style={{ backgroundColor: veh.primaryColor }}
+                            />
+                            <span className="font-extrabold text-xs text-slate-900 truncate">
+                              {veh.name}
+                            </span>
+                            {isEquipped && (
+                              <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded bg-blue-600 text-white">
+                                Đang chọn
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-slate-600 mt-0.5">
+                            ⚡ +{vStats.speedBonus} · 📏 {vStats.sizeTag} ({vStats.lengthLabel})
+                          </div>
+                        </button>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleEquipAndDrive(veh.id)}
+                            className="px-2 py-1 rounded-md bg-emerald-600 text-white text-[11px] font-bold hover:bg-emerald-700 cursor-pointer"
+                          >
+                            {user.scene === 'neighborhood' ? '🚗 Lái' : '✅ Chọn'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteSaved(veh.id)}
+                            className="p-1 rounded-md bg-rose-100 text-rose-700 hover:bg-rose-200 cursor-pointer"
+                            title="Xóa mẫu xe"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* RIGHT: Tabs for Parts Store & Preset/Slider Workshop */}
+          <div className="rounded-xl border-2 border-slate-300 bg-white p-3 sm:p-4 shadow-sm flex flex-col gap-3">
+            {/* Tab Switcher */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    bridge.playClick();
+                    setTab('shop');
+                  }}
+                  className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-1.5 border-2 cursor-pointer transition ${
+                    tab === 'shop'
+                      ? 'bg-amber-400 text-slate-950 border-slate-900 shadow-sm'
+                      : 'bg-slate-100 text-slate-700 border-transparent hover:bg-slate-200'
+                  }`}
+                >
+                  <ShoppingCart className="w-4 h-4" />
+                  Cửa Hàng Phụ Tùng ({ownedParts.length}/{GARAGE_PARTS_CATALOG.length - 1})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    bridge.playClick();
+                    setTab('workshop');
+                  }}
+                  className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-1.5 border-2 cursor-pointer transition ${
+                    tab === 'workshop'
+                      ? 'bg-blue-600 text-white border-slate-900 shadow-sm'
+                      : 'bg-slate-100 text-slate-700 border-transparent hover:bg-slate-200'
+                  }`}
+                >
+                  <Sliders className="w-4 h-4" />
+                  Xưởng Lắp Ghép &amp; Kích Thước
+                </button>
+              </div>
+              <div className="text-[11px] font-bold text-slate-500">
+                Gợi ý: Bộ khởi đầu 4 món = <b className="text-amber-700">100⭐</b>
+              </div>
+            </div>
+
+            {tab === 'shop' ? (
+              <div className="space-y-3">
+                {/* Slot Filter Pills */}
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShopSlotFilter('all')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-extrabold border cursor-pointer ${
+                      shopSlotFilter === 'all'
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+                    }`}
+                  >
+                    Tất cả
+                  </button>
+                  {SLOT_ORDER.map((slot) => (
+                    <button
+                      key={slot}
+                      type="button"
+                      onClick={() => setShopSlotFilter(slot)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-extrabold border cursor-pointer ${
+                        shopSlotFilter === slot
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+                      }`}
+                    >
+                      {GARAGE_SLOT_META[slot].icon} {GARAGE_SLOT_META[slot].label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Parts Grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {filteredCatalog
+                    .filter((p) => p.price > 0)
+                    .map((part) => {
+                      const owned = ownedSet.has(part.id);
+                      const isPreviewing = selectedForSlot(part.slot) === part.id;
+                      const canAfford = user.points >= part.price;
+                      return (
+                        <div
+                          key={part.id}
+                          className={`rounded-xl border-2 p-3 flex flex-col justify-between gap-2 transition ${
+                            isPreviewing
+                              ? 'border-blue-500 bg-blue-50/70'
+                              : owned
+                                ? 'border-emerald-300 bg-emerald-50/40'
+                                : 'border-slate-200 bg-white'
+                          }`}
+                        >
+                          <div>
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <span className="text-2xl leading-none">{part.icon}</span>
+                                <div>
+                                  <div className="font-extrabold text-sm text-slate-900">
+                                    {part.name}
+                                  </div>
+                                  <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                                    {GARAGE_SLOT_META[part.slot].label}
+                                    {typeof part.speedBonus === 'number' && part.speedBonus > 0
+                                      ? ` · ⚡ +${part.speedBonus} tốc độ`
+                                      : ''}
+                                  </div>
+                                </div>
+                              </div>
+                              <span className="px-2 py-0.5 rounded-full text-xs font-extrabold bg-amber-100 text-amber-900 border border-amber-300 shrink-0">
+                                {part.price}⭐
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-600 mt-1.5 leading-snug">{part.desc}</p>
+                          </div>
+
+                          <div className="flex items-center gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => updateDraftSlot(part.slot, part.id)}
+                              className={`flex-1 px-2.5 py-1.5 rounded-lg text-xs font-extrabold border cursor-pointer ${
+                                isPreviewing
+                                  ? 'bg-blue-600 text-white border-blue-700'
+                                  : 'bg-slate-100 text-slate-800 border-slate-300 hover:bg-slate-200'
+                              }`}
+                            >
+                              {isPreviewing ? '👀 Đang thử trên xe' : '👀 Thử ghép'}
+                            </button>
+
+                            {owned ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-extrabold bg-emerald-600 text-white">
+                                <Check className="w-3.5 h-3.5" /> Đã sở hữu
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleBuyPart(part.id)}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold border cursor-pointer ${
+                                  canAfford
+                                    ? 'bg-amber-400 text-slate-950 border-slate-900 hover:bg-amber-300'
+                                    : 'bg-slate-200 text-slate-500 border-slate-300'
+                                }`}
+                              >
+                                Mua {part.price}⭐
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {/* 1. Select Parts per Slot */}
+                <div className="space-y-2.5">
+                  <div className="text-xs font-extrabold uppercase tracking-wide text-slate-600 flex items-center gap-1.5">
+                    <Wrench className="w-4 h-4 text-blue-600" />
+                    1. Lắp Các Bộ Phận Đã Mua
+                  </div>
+                  <div className="space-y-2">
+                    {SLOT_ORDER.map((slot) => {
+                      const options = GARAGE_PARTS_CATALOG.filter((p) => p.slot === slot);
+                      const currentId = selectedForSlot(slot);
+                      return (
+                        <div key={slot} className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                          <div className="flex items-center justify-between mb-1.5">
+                            <span className="text-xs font-extrabold text-slate-800">
+                              {GARAGE_SLOT_META[slot].icon} {GARAGE_SLOT_META[slot].label}
+                              {GARAGE_SLOT_META[slot].required ? (
+                                <span className="ml-1 text-[10px] text-rose-600">*Bắt buộc</span>
+                              ) : (
+                                <span className="ml-1 text-[10px] text-slate-500">(Tùy chọn)</span>
+                              )}
+                            </span>
+                            <span className="text-[10px] text-slate-500">{GARAGE_SLOT_META[slot].hint}</span>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {options.map((part) => {
+                              const owned = part.price === 0 || ownedSet.has(part.id);
+                              const active = currentId === part.id;
+                              return (
+                                <button
+                                  key={part.id}
+                                  type="button"
+                                  onClick={() => updateDraftSlot(slot, part.id)}
+                                  className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border flex items-center gap-1.5 cursor-pointer transition ${
+                                    active
+                                      ? 'bg-blue-600 text-white border-blue-800 shadow-sm'
+                                      : owned
+                                        ? 'bg-white text-slate-800 border-slate-300 hover:border-blue-400'
+                                        : 'bg-slate-100 text-slate-400 border-dashed border-slate-300 hover:text-slate-600'
+                                  }`}
+                                >
+                                  <span>{part.icon}</span>
+                                  <span>{part.name}</span>
+                                  {!owned && (
+                                    <span className="text-[10px] px-1 rounded bg-amber-100 text-amber-800">
+                                      🔒 {part.price}⭐
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 2. Size Presets & 3 Sliders */}
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 space-y-3">
+                  <div className="text-xs font-extrabold uppercase tracking-wide text-indigo-900 flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-indigo-600" />
+                    2. Chọn Cỡ Xe Nhanh &amp; Thanh Trượt Tỉ Lệ
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    {GARAGE_SIZE_PRESETS.map((preset) => {
+                      const isPresetMatch =
+                        Math.abs(draft.lengthScale - preset.lengthScale) < 0.03 &&
+                        Math.abs(draft.heightScale - preset.heightScale) < 0.03 &&
+                        Math.abs(draft.wheelScale - preset.wheelScale) < 0.03;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => {
+                            bridge.playClick();
+                            setDraft((p) => ({
+                              ...p,
+                              lengthScale: preset.lengthScale,
+                              heightScale: preset.heightScale,
+                              wheelScale: preset.wheelScale
+                            }));
+                          }}
+                          className={`rounded-xl border-2 p-2 text-center cursor-pointer transition ${
+                            isPresetMatch
+                              ? 'bg-indigo-600 text-white border-indigo-900 shadow'
+                              : 'bg-white text-slate-800 border-indigo-200 hover:border-indigo-400'
+                          }`}
+                        >
+                          <div className="text-xl leading-none">{preset.icon}</div>
+                          <div className="text-xs font-extrabold mt-1">{preset.label}</div>
+                          <div
+                            className={`text-[10px] mt-0.5 ${
+                              isPresetMatch ? 'text-indigo-100' : 'text-slate-500'
+                            }`}
+                          >
+                            {preset.desc}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* 3 Intuitive Sliders */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                    <label className="block rounded-lg bg-white border border-indigo-200 p-2.5">
+                      <div className="flex justify-between text-xs font-extrabold text-slate-800 mb-1">
+                        <span>↔️ Độ dài xe</span>
+                        <span className="text-indigo-700">{Math.round(draft.lengthScale * 100)}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.8}
+                        max={1.45}
+                        step={0.05}
+                        value={draft.lengthScale}
+                        onChange={(e) =>
+                          setDraft((p) => ({ ...p, lengthScale: Number(e.target.value) }))
+                        }
+                        className="w-full accent-indigo-600 cursor-pointer"
+                      />
+                    </label>
+
+                    <label className="block rounded-lg bg-white border border-indigo-200 p-2.5">
+                      <div className="flex justify-between text-xs font-extrabold text-slate-800 mb-1">
+                        <span>↕️ Độ cao thân/gầm</span>
+                        <span className="text-indigo-700">{Math.round(draft.heightScale * 100)}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.8}
+                        max={1.4}
+                        step={0.05}
+                        value={draft.heightScale}
+                        onChange={(e) =>
+                          setDraft((p) => ({ ...p, heightScale: Number(e.target.value) }))
+                        }
+                        className="w-full accent-indigo-600 cursor-pointer"
+                      />
+                    </label>
+
+                    <label className="block rounded-lg bg-white border border-indigo-200 p-2.5">
+                      <div className="flex justify-between text-xs font-extrabold text-slate-800 mb-1">
+                        <span>🛞 Kích cỡ bánh xe</span>
+                        <span className="text-indigo-700">{Math.round(draft.wheelScale * 100)}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.75}
+                        max={1.5}
+                        step={0.05}
+                        value={draft.wheelScale}
+                        onChange={(e) =>
+                          setDraft((p) => ({ ...p, wheelScale: Number(e.target.value) }))
+                        }
+                        className="w-full accent-indigo-600 cursor-pointer"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* 3. Colors */}
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2.5">
+                  <div className="text-xs font-extrabold uppercase tracking-wide text-slate-700 flex items-center gap-1.5">
+                    <Palette className="w-4 h-4 text-pink-600" />
+                    3. Màu Sơn Cá Nhân
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <div className="text-xs font-bold text-slate-700 mb-1.5">Màu sơn chính</div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {GARAGE_COLOR_PALETTE.map((hex) => (
+                          <button
+                            key={`p_${hex}`}
+                            type="button"
+                            onClick={() => {
+                              bridge.playClick();
+                              setDraft((p) => ({ ...p, primaryColor: hex }));
+                            }}
+                            className={`w-7 h-7 rounded-full border-2 cursor-pointer transition ${
+                              draft.primaryColor === hex
+                                ? 'border-slate-900 scale-110 ring-2 ring-blue-400'
+                                : 'border-slate-400 hover:scale-105'
+                            }`}
+                            style={{ backgroundColor: hex }}
+                            aria-label={`Chọn màu chính ${hex}`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="text-xs font-bold text-slate-700 mb-1.5">Màu điểm nhấn &amp; viền</div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {GARAGE_COLOR_PALETTE.map((hex) => (
+                          <button
+                            key={`a_${hex}`}
+                            type="button"
+                            onClick={() => {
+                              bridge.playClick();
+                              setDraft((p) => ({ ...p, accentColor: hex }));
+                            }}
+                            className={`w-7 h-7 rounded-full border-2 cursor-pointer transition ${
+                              draft.accentColor === hex
+                                ? 'border-slate-900 scale-110 ring-2 ring-amber-400'
+                                : 'border-slate-400 hover:scale-105'
+                            }`}
+                            style={{ backgroundColor: hex }}
+                            aria-label={`Chọn màu điểm nhấn ${hex}`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

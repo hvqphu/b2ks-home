@@ -338,6 +338,8 @@ export interface VisitorPresence {
   outfit: string;
   speech?: { text: string; isEng: boolean; expiresAt: number } | null;
   activePet?: OwnedPet | null;
+  activeVehicle?: GarageVehicleConfig | null;
+  isDrivingVehicle?: boolean;
   ts: number;
 }
 
@@ -379,6 +381,8 @@ export interface RemoteNeighborhoodActor {
   outfit: string;
   speech?: { text: string; isEng: boolean; expiresAt: number } | null;
   activePet?: OwnedPet | null;
+  activeVehicle?: GarageVehicleConfig | null;
+  isDrivingVehicle?: boolean;
   ts: number;
 }
 
@@ -395,7 +399,19 @@ export interface VisitingWorldState {
   hostMapTheme?: MapTerrainTheme;
   hostFleaMarketListings?: FleaMarketListing[];
   hostMembers: Member[];
-  hostPosMap?: Record<string, { x: number; y: number; dir?: string; scene?: string; speech?: { text: string; isEng: boolean; expiresAt: number } | null; ts?: number }>;
+  hostPosMap?: Record<
+    string,
+    {
+      x: number;
+      y: number;
+      dir?: string;
+      scene?: string;
+      speech?: { text: string; isEng: boolean; expiresAt: number } | null;
+      activeVehicle?: GarageVehicleConfig | null;
+      isDrivingVehicle?: boolean;
+      ts?: number;
+    }
+  >;
   hostPosTimestamps: Record<string, number>;
 }
 
@@ -546,6 +562,39 @@ export interface HelperRobotRenderItem {
   facingYaw: number;
 }
 
+export type GaragePartSlot = 'chassis' | 'body' | 'wheels' | 'engine' | 'addon';
+
+export interface GaragePartDef {
+  id: string;
+  slot: GaragePartSlot;
+  name: string;
+  icon: string;
+  price: number;
+  desc: string;
+  styleTag: string;
+  speedBonus?: number;
+  wheelRadius?: number;
+  enclosed?: boolean;
+  lengthFactor?: number;
+  seatHeight?: number;
+}
+
+export interface GarageVehicleConfig {
+  id: string;
+  name: string;
+  chassisId: string;
+  bodyId: string;
+  wheelsId: string;
+  engineId: string;
+  addonId: string;
+  primaryColor: string;
+  accentColor: string;
+  lengthScale: number;
+  heightScale: number;
+  wheelScale: number;
+  createdAt: number;
+}
+
 export interface Member {
   id: string;
   name: string;
@@ -584,6 +633,10 @@ export interface Member {
   activePetId?: string | null;
   petFoodInventory?: Record<string, number>;
   petAccessories?: string[];
+  ownedGarageParts?: string[];
+  garageVehicles?: GarageVehicleConfig[];
+  activeVehicleId?: string | null;
+  isDrivingVehicle?: boolean;
   memberUpdatedAt?: number;
   nameUpdatedAt?: number;
   pointsUpdatedAt?: number;
@@ -915,7 +968,8 @@ export type ActiveReactModal =
   | 'admin_announcement'
   | 'magic_portal'
   | 'feedback'
-  | 'settings';
+  | 'settings'
+  | 'mini_garage';
 
 export interface B2KSBridge {
   getState: () => B2KSState;
@@ -1079,6 +1133,13 @@ export interface B2KSBridge {
   adminListFeedback?: () => Promise<PlayerFeedbackItem[]>;
   adminMarkFeedbackRead?: (id: string, read?: boolean) => Promise<boolean>;
   adminDeleteFeedback?: (id: string) => Promise<boolean>;
+  canAccessMiniGarage?: () => boolean;
+  buyGaragePart?: (partId: string) => { ok: boolean; msg: string };
+  saveGarageVehicle?: (vehicle: GarageVehicleConfig, equipNow?: boolean) => { ok: boolean; msg: string; vehicle?: GarageVehicleConfig };
+  deleteGarageVehicle?: (vehicleId: string) => { ok: boolean; msg: string };
+  equipGarageVehicle?: (vehicleId: string | null, startDriving?: boolean) => { ok: boolean; msg: string };
+  toggleDrivingVehicle?: () => { ok: boolean; driving: boolean; msg: string };
+  honkVehicleHorn?: () => void;
   subscribe: (fn: () => void) => () => void;
 }
 

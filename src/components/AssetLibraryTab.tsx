@@ -360,6 +360,13 @@ const BUILDING_CATALOG_DEFS: Array<{
     desc: 'Khu khám phá thế giới động vật hoang dã kèm phát âm tên Tiếng Anh',
   },
   {
+    id: 'mini_garage',
+    subkind: 'shop',
+    name: '🔧 Mini Garage (Đang thử nghiệm)',
+    groupLabel: 'Công trình Khu phố',
+    desc: 'Xưởng mua bộ phận và lắp ghép xe tự chế chạy ngoài khu phố (Đang thử nghiệm riêng cho Bố B2KS)',
+  },
+  {
     id: 'eng_park',
     subkind: 'outdoor',
     name: '💬 Công Viên Tiếng Anh',
