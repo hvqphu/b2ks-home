@@ -1,5 +1,24 @@
 import { ArcadePlayerMeta, B2KSState, Member, RemoteNeighborhoodActor } from '../types/b2ks';
 import { getFamilyFirebaseRoot, normalizeFamilySlug, resolveNeighborhoodLocations } from './constants';
+import {
+  ChessColor,
+  ChessDifficulty,
+  ChessEndResult,
+  ChessGameState,
+  ChessMove,
+  ChessPromoType,
+  applyChessMove,
+  createInitialChessState,
+  evaluateChessResult,
+  getChessPieceSvg,
+  getLegalMovesFrom,
+  getMaterialScore,
+  getPieceColor,
+  getPieceType,
+  getPositionKey,
+  isInCheck,
+  pickBestChessMove
+} from './chessEngine';
 
 export const ARCADE_CENTER = { x: 950, y: 790, radius: 135 };
 
@@ -22,6 +41,15 @@ export const ARCADE_GAME_CATALOG: Record<
     desc: string;
   }
 > = {
+  chess: {
+    id: 'chess',
+    title: '♟️ Cờ Vua (vs Máy & 2P Online)',
+    shortTitle: 'Cờ Vua',
+    minPlayers: 2,
+    maxPlayers: 2,
+    bg: '#FDF2E9',
+    desc: 'Cờ Vua chuẩn quốc tế! Đấu luyện miễn phí với Máy (Dễ / Trung bình / Khó) hoặc mở bàn 2 Người Online (1⭐).'
+  },
   tictactoe: {
     id: 'tictactoe',
     title: '❌⭕ Cờ Caro / Tic-Tac-Toe',
@@ -119,6 +147,44 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
   let pullStartedAt = 0;
   const debitedMatchIds = new Set<string>();
   const settledMatchIds = new Set<string>();
+
+  // Chess state (Solo vs AI + Online local UI state)
+  let soloAiTimer: number | null = null;
+  let onlineChessSelectedSq = -1;
+  let onlineChessFlipped = false;
+  let onlineChessFlippedMatchId = '';
+  let onlineChessLastSyncKey = '';
+  let onlineChessPendingPromo: { from: number; to: number } | null = null;
+
+  let soloChess: {
+    phase: 'off' | 'setup' | 'playing' | 'finished';
+    difficulty: ChessDifficulty;
+    playerColorPref: 'w' | 'b' | 'random';
+    playerColor: ChessColor;
+    flipped: boolean;
+    aiThinking: boolean;
+    selectedSq: number;
+    pendingPromo: { from: number; to: number } | null;
+    game: ChessGameState;
+    undoStack: ChessGameState[];
+    endReason: ChessEndResult['reason'] | 'resign' | null;
+    winner: ChessColor | null;
+    isDraw: boolean;
+  } = {
+    phase: 'off',
+    difficulty: 'medium',
+    playerColorPref: 'w',
+    playerColor: 'w',
+    flipped: false,
+    aiThinking: false,
+    selectedSq: -1,
+    pendingPromo: null,
+    game: createInitialChessState(),
+    undoStack: [],
+    endReason: null,
+    winner: null,
+    isDraw: false
+  };
 
   function getMySessionId(): string {
     return deps.getSessionPlayerId ? deps.getSessionPlayerId() : deps.getCurrentUser().id;
@@ -279,6 +345,27 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
           powerups: Array.isArray(matchData?.powerups) ? matchData.powerups : [],
           particles: Array.isArray(matchData?.particles) ? matchData.particles : []
         };
+      } else if (raw.gameType === 'chess') {
+        const init = createInitialChessState();
+        const rawBoard = typeof matchData?.boardStr === 'string' && matchData.boardStr.length === 64
+          ? matchData.boardStr
+          : init.boardStr;
+        matchData = {
+          boardStr: rawBoard,
+          turn: matchData?.turn === 'b' ? 'b' : 'w',
+          castling: typeof matchData?.castling === 'string' && matchData.castling ? matchData.castling : '-',
+          ep: typeof matchData?.ep === 'number' ? matchData.ep : -1,
+          halfmove: typeof matchData?.halfmove === 'number' ? matchData.halfmove : 0,
+          fullmove: typeof matchData?.fullmove === 'number' ? matchData.fullmove : 1,
+          lastFrom: typeof matchData?.lastFrom === 'number' ? matchData.lastFrom : -1,
+          lastTo: typeof matchData?.lastTo === 'number' ? matchData.lastTo : -1,
+          capturedW: typeof matchData?.capturedW === 'string' ? matchData.capturedW : '',
+          capturedB: typeof matchData?.capturedB === 'string' ? matchData.capturedB : '',
+          movesLog: typeof matchData?.movesLog === 'string' ? matchData.movesLog : '',
+          posHashes: typeof matchData?.posHashes === 'string' ? matchData.posHashes : '',
+          drawOfferBy: typeof matchData?.drawOfferBy === 'string' ? matchData.drawOfferBy : '',
+          endReason: typeof matchData?.endReason === 'string' ? matchData.endReason : ''
+        };
       }
     }
 
@@ -383,11 +470,20 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
     return getMembersInArcadeZone().some((m) => m.sessionId === sessionId);
   }
 
+  function clearSoloAiTimer() {
+    if (soloAiTimer !== null) {
+      clearTimeout(soloAiTimer);
+      soloAiTimer = null;
+    }
+    soloChess.aiThinking = false;
+  }
+
   function stopArcadeLoop() {
     if (arcadeAnimFrameId !== null) {
       cancelAnimationFrame(arcadeAnimFrameId);
       arcadeAnimFrameId = null;
     }
+    clearSoloAiTimer();
   }
 
   function ensureFastLobbyPoll() {
@@ -840,6 +936,30 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
         powerups: [{ x: W * 0.5, y: H * 0.5, type: 'shield', active: true, respawn: 0 }],
         particles: []
       };
+    } else if (r.gameType === 'chess') {
+      const init = createInitialChessState();
+      const firstHash = hashChessPos(init);
+      matchData = {
+        boardStr: init.boardStr,
+        turn: init.turn,
+        castling: init.castling,
+        ep: init.ep,
+        halfmove: init.halfmove,
+        fullmove: init.fullmove,
+        lastFrom: -1,
+        lastTo: -1,
+        capturedW: '',
+        capturedB: '',
+        movesLog: '',
+        posHashes: firstHash,
+        drawOfferBy: '',
+        endReason: ''
+      };
+      onlineChessSelectedSq = -1;
+      onlineChessPendingPromo = null;
+      onlineChessFlipped = false;
+      onlineChessFlippedMatchId = '';
+      onlineChessLastSyncKey = '';
     }
 
     const playingRoom: ArcadeRoomState = {
@@ -920,6 +1040,27 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
       </div>
     `;
 
+    const isParticipantInOnline = Array.isArray(r.playerIds) && r.playerIds.includes(mySid);
+    if (
+      soloChess.phase !== 'off' &&
+      (r.status === 'idle' || (r.status === 'lobby' && !isParticipantInOnline))
+    ) {
+      if (arcadeAnimFrameId !== null) {
+        cancelAnimationFrame(arcadeAnimFrameId);
+        arcadeAnimFrameId = null;
+      }
+      if (
+        soloChess.phase === 'playing' &&
+        soloChess.game.turn !== soloChess.playerColor &&
+        soloAiTimer === null
+      ) {
+        scheduleSoloAiMove();
+        return;
+      }
+      renderSoloChessView(container, meInZone, myDisplayName, r.status === 'lobby' ? r : null);
+      return;
+    }
+
     if (r.status === 'idle') {
       stopArcadeLoop();
       const locBrand = (getLocationsState().familyName || 'Gia Đình').trim() || 'Gia Đình';
@@ -929,32 +1070,49 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
         <div style="background:#FEF9E7; border:2px solid #F39C12; border-radius:10px; padding:10px 12px; margin-bottom:12px; font-size:13px; display:flex; align-items:center; gap:10px;">
           <span style="font-size:26px;">👾</span>
           <div>
-            <b>Quản Trò Bin:</b> "Cả chủ nhà lẫn khách tham quan đều có thể di chuyển vào Khu Vui Chơi để tạo phòng hoặc thi đấu online cùng nhau! Người không thi đấu có thể vào xem trực tiếp (Spectator)."
+            <b>Quản Trò Bin:</b> "Cả chủ nhà lẫn khách tham quan đều có thể di chuyển vào Khu Vui Chơi để luyện Cờ Vua với Máy (0⭐) hoặc tạo phòng thi đấu online cùng nhau (1⭐)! Người không thi đấu có thể vào xem trực tiếp (Spectator)."
           </div>
         </div>
         ${
           !meInZone
             ? `<div style="background:#FDEDEC; border:2px solid #E74C3C; border-radius:10px; padding:10px; margin-bottom:12px; text-align:center; font-size:13px; color:#C0392B; font-weight:700;">
-                🚶 Nhân vật <b>${myDisplayName}</b> chưa đứng tại Khu Vui Chơi! Hãy đóng bảng này và di chuyển lại gần Khu Vui Chơi ${safeBrand} để tạo phòng.
+                🚶 Nhân vật <b>${myDisplayName}</b> chưa đứng tại Khu Vui Chơi! Hãy đóng bảng này và di chuyển lại gần Khu Vui Chơi ${safeBrand} để tham gia.
               </div>`
             : ''
         }
         <div class="form-group">
-          <label>🎮 Mở phòng chơi Online mới (Cược 1⭐/người):</label>
+          <label>🎮 Chọn bộ môn giải trí:</label>
           <div class="grid-2">
             ${Object.values(ARCADE_GAME_CATALOG)
-              .map(
-                (cat) => `
-                <div class="card-item" style="background:${cat.bg};">
-                  <div>
-                    <b>${cat.title}</b>
-                    <div style="font-size:12px; color:#555; margin-top:3px;">${cat.desc}</div>
-                  </div>
-                  <button class="btn btn-primary btn-sm" ${!meInZone ? 'disabled style="opacity:0.5; cursor:not-allowed;"' : ''} onclick="createArcadeLobby('${cat.id}')">
-                    ➕ Tạo Phòng (${cat.minPlayers === cat.maxPlayers ? cat.minPlayers : cat.minPlayers + '–' + cat.maxPlayers} Người)
-                  </button>
-                </div>`
-              )
+              .map((cat) => {
+                if (cat.id === 'chess') {
+                  return `
+                    <div class="card-item" style="background:${cat.bg}; border-color:#D35400;">
+                      <div>
+                        <b>${cat.title}</b>
+                        <div style="font-size:12px; color:#555; margin-top:3px;">${cat.desc}</div>
+                      </div>
+                      <div style="display:flex; flex-direction:column; gap:6px; margin-top:6px;">
+                        <button class="btn btn-sm" style="background:#D35400; color:#FFF;" ${!meInZone ? 'disabled style="opacity:0.5; cursor:not-allowed;"' : ''} onclick="openSoloChessSetup()">
+                          🤖 Đấu Với Máy (Miễn phí 0⭐)
+                        </button>
+                        <button class="btn btn-primary btn-sm" ${!meInZone ? 'disabled style="opacity:0.5; cursor:not-allowed;"' : ''} onclick="createArcadeLobby('chess')">
+                          👥 Tạo Phòng 2 Người Online (1⭐)
+                        </button>
+                      </div>
+                    </div>`;
+                }
+                return `
+                  <div class="card-item" style="background:${cat.bg};">
+                    <div>
+                      <b>${cat.title}</b>
+                      <div style="font-size:12px; color:#555; margin-top:3px;">${cat.desc}</div>
+                    </div>
+                    <button class="btn btn-primary btn-sm" ${!meInZone ? 'disabled style="opacity:0.5; cursor:not-allowed;"' : ''} onclick="createArcadeLobby('${cat.id}')">
+                      ➕ Tạo Phòng (${cat.minPlayers === cat.maxPlayers ? cat.minPlayers : cat.minPlayers + '–' + cat.maxPlayers} Người)
+                    </button>
+                  </div>`;
+              })
               .join('')}
           </div>
         </div>
@@ -964,6 +1122,7 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
 
     if (r.status === 'lobby') {
       stopArcadeLoop();
+      soloChess.phase = 'off';
       const cat = ARCADE_GAME_CATALOG[r.gameType] || ARCADE_GAME_CATALOG.tictactoe;
       const isJoined = r.playerIds.includes(mySid);
       const myReady = !!(r.readyMap && r.readyMap[mySid]);
@@ -993,7 +1152,16 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
               .map((p, idx) => {
                 const ready = !!(r.readyMap && r.readyMap[p.id]);
                 const stillHere = isMemberInArcadeZone(p.id);
-                const roleMark = r.gameType === 'tictactoe' ? (idx === 0 ? ' (❌)' : ' (⭕)') : ` (P${idx + 1})`;
+                const roleMark =
+                  r.gameType === 'tictactoe'
+                    ? idx === 0
+                      ? ' (❌)'
+                      : ' (⭕)'
+                    : r.gameType === 'chess'
+                    ? idx === 0
+                      ? ' (⬜ Trắng)'
+                      : ' (⬛ Đen)'
+                    : ` (P${idx + 1})`;
                 return `
                   <div style="background:#FFF; border:2.5px solid ${ready && stillHere ? '#27AE60' : '#F39C12'}; border-radius:10px; padding:8px; display:flex; align-items:center; justify-content:space-between;">
                     <div>
@@ -1033,6 +1201,7 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
     }
 
     if (r.status === 'playing') {
+      soloChess.phase = 'off';
       const myPlayerIdx = r.playerIds.indexOf(mySid);
       const isSpectator = myPlayerIdx === -1;
       const spectatorBanner = isSpectator
@@ -1045,6 +1214,9 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
       if (r.gameType === 'tictactoe') {
         stopArcadeLoop();
         renderOnlineTicTacToe(container, r, myPlayerIdx, isSpectator, spectatorBanner);
+      } else if (r.gameType === 'chess') {
+        stopArcadeLoop();
+        renderOnlineChess(container, r, myPlayerIdx, isSpectator, spectatorBanner);
       } else if (r.gameType === 'quiz') {
         stopArcadeLoop();
         renderOnlineBuzzerQuiz(container, r, me, myPlayerIdx, isSpectator, spectatorBanner);
@@ -1058,13 +1230,14 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
       stopArcadeLoop();
       const cat = ARCADE_GAME_CATALOG[r.gameType] || ARCADE_GAME_CATALOG.tictactoe;
       const winnerMember = r.winnerId ? getPlayerDisplay(r.winnerId, r) : null;
+      const endReasonText = r.gameType === 'chess' ? formatChessEndReason(r.matchData?.endReason || '') : '';
       container.innerHTML = `
         <div style="text-align:center; background:#FEF9E7; border:3px solid #F39C12; border-radius:14px; padding:20px;">
           <div style="font-size:48px;">${r.isDraw ? '🤝' : '🏆'}</div>
           <h2 style="margin:6px 0; color:#2C3E50;">
             ${r.isDraw ? 'Hòa Nhau! Hoàn Lại 1⭐ Cược' : `Chúc Mừng ${winnerMember ? winnerMember.name : 'Người Thắng'} Chiến Thắng!`}
           </h2>
-          <p style="font-size:14px; color:#7F8C8D; margin:4px 0;">Bộ môn: <b>${cat.title}</b></p>
+          <p style="font-size:14px; color:#7F8C8D; margin:4px 0;">Bộ môn: <b>${cat.title}</b>${endReasonText ? ` • <span style="color:#B45309; font-weight:700;">${endReasonText}</span>` : ''}</p>
           <p style="font-size:15px; color:#D35400; font-weight:700;">
             ${r.isDraw ? 'Mỗi người chơi được hoàn lại 1⭐!' : `${winnerMember ? winnerMember.name : 'Người thắng'} ẵm trọn quỹ thưởng +${r.pot}⭐!`}
           </p>
@@ -1707,15 +1880,927 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
     arcadeAnimFrameId = requestAnimationFrame(step);
   }
 
+  // =========================================================================
+  // CHESS (CỜ VUA): SHARED HELPERS, SOLO VS AI & 2P ONLINE
+  // =========================================================================
+
+  function hashChessPos(st: Pick<ChessGameState, 'boardStr' | 'turn' | 'castling' | 'ep'>): string {
+    const key = getPositionKey(st);
+    let h1 = 2166136261;
+    for (let i = 0; i < key.length; i++) {
+      h1 ^= key.charCodeAt(i);
+      h1 = Math.imul(h1, 16777619);
+    }
+    return (h1 >>> 0).toString(36);
+  }
+
+  function parsePosHashesToMap(posHashes: string): Record<string, number> {
+    const map: Record<string, number> = {};
+    if (!posHashes) return map;
+    posHashes.split(',').forEach((h) => {
+      if (!h) return;
+      map[h] = (map[h] || 0) + 1;
+    });
+    return map;
+  }
+
+  function formatChessEndReason(reason: string): string {
+    switch (reason) {
+      case 'checkmate': return 'Chiếu bí (Checkmate)';
+      case 'stalemate': return 'Hòa thế cờ bí (Stalemate)';
+      case '50_move': return 'Hòa luật 50 nước';
+      case 'insufficient_material': return 'Hòa do không đủ quân chiếu bí';
+      case 'repetition': return 'Hòa do lặp lại thế cờ 3 lần';
+      case 'draw_agreed': return 'Hai bên thỏa thuận hòa';
+      case 'resign': return 'Xin thua';
+      default: return '';
+    }
+  }
+
+  function getDifficultyMeta(diff: ChessDifficulty): { label: string; badgeBg: string; desc: string } {
+    if (diff === 'easy') {
+      return {
+        label: '🟢 Dễ (Tập sự)',
+        badgeBg: '#27AE60',
+        desc: 'Phù hợp cho bé mới làm quen luật cờ và luyện nước đi cơ bản.'
+      };
+    }
+    if (diff === 'hard') {
+      return {
+        label: '🔴 Khó (Cao thủ)',
+        badgeBg: '#C0392B',
+        desc: 'Máy tính toán sâu 3 nước + chiến thuật bắt quân, thử thách trí tuệ!'
+      };
+    }
+    return {
+      label: '🟡 Trung bình (Khá)',
+      badgeBg: '#D97706',
+      desc: 'Cân bằng, biết phòng thủ và chớp cơ hội ăn quân khi sơ hở.'
+    };
+  }
+
+  function renderCapturedStrip(chars: string): string {
+    if (!chars) return '<span style="opacity:0.45; font-size:11px;">Chưa ăn quân</span>';
+    const order: Record<string, number> = { q: 1, r: 2, b: 3, n: 4, p: 5 };
+    const sorted = chars
+      .split('')
+      .sort((a, b) => (order[a.toLowerCase()] || 9) - (order[b.toLowerCase()] || 9));
+    return sorted
+      .map(
+        (c) =>
+          `<span style="display:inline-flex; width:19px; height:19px; align-items:center; justify-content:center; vertical-align:middle;">${getChessPieceSvg(c)}</span>`
+      )
+      .join('');
+  }
+
+  function renderMoveHistoryHtml(movesLog: string): string {
+    const tokens = movesLog ? movesLog.split(',').filter(Boolean) : [];
+    if (tokens.length === 0) {
+      return '<div style="font-size:11.5px; color:#64748B; font-style:italic;">Chưa có nước đi nào. Quân Trắng đi trước!</div>';
+    }
+    const pairs: string[] = [];
+    for (let i = 0; i < tokens.length; i += 2) {
+      const moveNo = Math.floor(i / 2) + 1;
+      const wMove = tokens[i] || '';
+      const bMove = tokens[i + 1] || '';
+      pairs.push(
+        `<span style="display:inline-block; background:#F1F5F9; border:1px solid #CBD5E1; border-radius:6px; padding:2px 6px; font-size:11px; color:#1E293B; margin:2px;"><b>${moveNo}.</b> ${wMove}${bMove ? ` ${bMove}` : ''}</span>`
+      );
+    }
+    return pairs.slice(-14).join('');
+  }
+
+  function renderChessBoardHtml(opts: {
+    game: ChessGameState;
+    flipped: boolean;
+    selectedSq: number;
+    canInteract: boolean;
+    interactColor: ChessColor | null;
+    pendingPromo: { from: number; to: number } | null;
+  }): string {
+    const { game, flipped, selectedSq, canInteract, interactColor, pendingPromo } = opts;
+    const board = game.boardStr.split('');
+    const legalForSelected =
+      canInteract && selectedSq >= 0 && !pendingPromo ? getLegalMovesFrom(game, selectedSq) : [];
+    const legalTargets = new Map<number, ChessMove>();
+    legalForSelected.forEach((m) => {
+      if (!legalTargets.has(m.to)) legalTargets.set(m.to, m);
+    });
+
+    const checkColor: ChessColor | null = isInCheck(board, game.turn) ? game.turn : null;
+    const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    let squaresHtml = '';
+
+    for (let vr = 0; vr < 8; vr++) {
+      for (let vc = 0; vc < 8; vc++) {
+        const r = flipped ? 7 - vr : vr;
+        const c = flipped ? 7 - vc : vc;
+        const sq = r * 8 + c;
+        const isLight = (r + c) % 2 === 0;
+        const piece = board[sq];
+        const pColor = getPieceColor(piece);
+        const pType = getPieceType(piece);
+        const isSelected = sq === selectedSq;
+        const isLast = sq === game.lastFrom || sq === game.lastTo;
+        const targetMove = legalTargets.get(sq);
+        const isKingChecked = checkColor !== null && pType === 'k' && pColor === checkColor;
+
+        let bg = isLight ? '#F0D9B5' : '#B58863';
+        if (isLast) bg = isLight ? '#F6F682' : '#BBCB44';
+        if (isSelected) bg = '#BACA44';
+        if (isKingChecked) {
+          bg = 'radial-gradient(circle, #EF4444 0%, #B91C1C 72%, #7F1D1D 100%)';
+        }
+
+        const isClickable =
+          canInteract &&
+          !pendingPromo &&
+          (Boolean(targetMove) || (piece !== '.' && pColor === interactColor && game.turn === interactColor));
+
+        const coordColor = isLight ? '#7C5A3C' : '#F3E5CF';
+        const rankLabel = vc === 0 ? `<span style="position:absolute; top:2px; left:3px; font-size:9px; font-weight:700; color:${coordColor}; pointer-events:none; line-height:1;">${8 - r}</span>` : '';
+        const fileLabel = vr === 7 ? `<span style="position:absolute; bottom:1px; right:3px; font-size:9px; font-weight:700; color:${coordColor}; pointer-events:none; line-height:1;">${files[c]}</span>` : '';
+
+        let hintOverlay = '';
+        if (targetMove) {
+          if (piece !== '.' || targetMove.isEp) {
+            hintOverlay = `<span style="position:absolute; inset:3px; border:3.5px solid rgba(22,163,74,0.72); border-radius:50%; pointer-events:none;"></span>`;
+          } else {
+            hintOverlay = `<span style="position:absolute; width:28%; height:28%; border-radius:50%; background:rgba(22,163,74,0.58); pointer-events:none;"></span>`;
+          }
+        }
+
+        squaresHtml += `
+          <button type="button" onclick="clickChessSquare(${sq})" ${!isClickable ? 'disabled' : ''}
+            style="position:relative; width:100%; aspect-ratio:1/1; border:none; padding:0; margin:0; background:${bg}; display:flex; align-items:center; justify-content:center; cursor:${isClickable ? 'pointer' : 'default'}; ${isSelected ? 'box-shadow:inset 0 0 0 3px #15803D;' : ''} overflow:hidden;">
+            ${rankLabel}
+            ${fileLabel}
+            ${hintOverlay}
+            ${piece !== '.' ? getChessPieceSvg(piece) : ''}
+          </button>
+        `;
+      }
+    }
+
+    const promoColor = game.turn;
+    const promoPieces: Array<{ type: ChessPromoType; label: string }> = [
+      { type: 'q', label: 'Hậu' },
+      { type: 'r', label: 'Xe' },
+      { type: 'b', label: 'Tượng' },
+      { type: 'n', label: 'Mã' }
+    ];
+    const promoOverlay = pendingPromo
+      ? `
+        <div style="position:absolute; inset:0; background:rgba(15,23,42,0.72); display:flex; align-items:center; justify-content:center; z-index:5; padding:10px;">
+          <div style="background:#FFF; border:3px solid #D97706; border-radius:14px; padding:12px 14px; text-align:center; max-width:300px; width:100%; box-shadow:0 12px 24px rgba(0,0,0,0.4);">
+            <div style="font-weight:800; font-size:14px; color:#1E293B; margin-bottom:8px;">👑 Chọn quân Phong Cấp:</div>
+            <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-bottom:8px;">
+              ${promoPieces
+                .map((p) => {
+                  const ch = promoColor === 'w' ? p.type.toUpperCase() : p.type.toLowerCase();
+                  return `
+                    <button type="button" onclick="confirmChessPromotion('${p.type}')"
+                      style="background:#FEF3C7; border:2px solid #D97706; border-radius:10px; padding:6px 4px; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:2px;">
+                      <span style="width:36px; height:36px; display:flex; align-items:center; justify-content:center;">${getChessPieceSvg(ch)}</span>
+                      <span style="font-size:11px; font-weight:700; color:#92400E;">${p.label}</span>
+                    </button>`;
+                })
+                .join('')}
+            </div>
+            <button type="button" class="btn btn-sm" style="background:#64748B;" onclick="confirmChessPromotion('cancel')">Hủy nước đi</button>
+          </div>
+        </div>
+      `
+      : '';
+
+    return `
+      <div style="position:relative; width:100%; max-width:416px; margin:0 auto; border:4px solid #5D4037; border-radius:8px; overflow:hidden; box-shadow:0 6px 18px rgba(0,0,0,0.22); user-select:none;">
+        <div style="display:grid; grid-template-columns:repeat(8, 1fr); width:100%;">
+          ${squaresHtml}
+        </div>
+        ${promoOverlay}
+      </div>
+    `;
+  }
+
+  function openSoloChessSetup() {
+    const mySid = getMySessionId();
+    const brand = (getLocationsState().familyName || 'B2KS').trim() || 'B2KS';
+    if (!isMemberInArcadeZone(mySid)) {
+      deps.playError();
+      return deps.showToast(`🚶 Bạn cần di chuyển nhân vật đến Khu Vui Chơi ${brand} trước!`);
+    }
+    deps.playClick();
+    clearSoloAiTimer();
+    soloChess.phase = 'setup';
+    soloChess.aiThinking = false;
+    soloChess.pendingPromo = null;
+    soloChess.selectedSq = -1;
+    renderArcadeLobby();
+  }
+
+  function selectSoloChessDifficulty(diff: ChessDifficulty) {
+    deps.playClick();
+    soloChess.difficulty = diff;
+    renderArcadeLobby();
+  }
+
+  function selectSoloChessColor(pref: 'w' | 'b' | 'random') {
+    deps.playClick();
+    soloChess.playerColorPref = pref;
+    renderArcadeLobby();
+  }
+
+  function startSoloChessMatch() {
+    const mySid = getMySessionId();
+    const brand = (getLocationsState().familyName || 'B2KS').trim() || 'B2KS';
+    if (!isMemberInArcadeZone(mySid)) {
+      deps.playError();
+      return deps.showToast(`🚶 Bạn cần đứng tại Khu Vui Chơi ${brand} để chơi!`);
+    }
+    deps.playSuccess();
+    clearSoloAiTimer();
+    const resolvedColor: ChessColor =
+      soloChess.playerColorPref === 'random'
+        ? Math.random() < 0.5
+          ? 'w'
+          : 'b'
+        : soloChess.playerColorPref;
+    soloChess.phase = 'playing';
+    soloChess.playerColor = resolvedColor;
+    soloChess.flipped = resolvedColor === 'b';
+    soloChess.aiThinking = false;
+    soloChess.selectedSq = -1;
+    soloChess.pendingPromo = null;
+    soloChess.game = createInitialChessState();
+    soloChess.undoStack = [];
+    soloChess.endReason = null;
+    soloChess.winner = null;
+    soloChess.isDraw = false;
+    renderArcadeLobby();
+
+    if (resolvedColor === 'b') {
+      scheduleSoloAiMove();
+    }
+  }
+
+  function scheduleSoloAiMove() {
+    clearSoloAiTimer();
+    if (soloChess.phase !== 'playing') return;
+    const aiColor: ChessColor = soloChess.playerColor === 'w' ? 'b' : 'w';
+    if (soloChess.game.turn !== aiColor) return;
+    soloChess.aiThinking = true;
+
+    const delayMs = soloChess.difficulty === 'easy' ? 320 : soloChess.difficulty === 'medium' ? 380 : 420;
+    soloAiTimer = window.setTimeout(() => {
+      soloAiTimer = null;
+      if (soloChess.phase !== 'playing') return;
+      const move = pickBestChessMove(soloChess.game, soloChess.difficulty);
+      soloChess.aiThinking = false;
+      if (!move) {
+        finalizeSoloChessIfEnded();
+        renderArcadeLobby();
+        return;
+      }
+      soloChess.game = applyChessMove(soloChess.game, move);
+      if (move.capturedChar || move.isEp) deps.playCoin();
+      else deps.playClick();
+      finalizeSoloChessIfEnded();
+      renderArcadeLobby();
+    }, delayMs);
+    renderArcadeLobby();
+  }
+
+  function finalizeSoloChessIfEnded(): boolean {
+    const res = evaluateChessResult(soloChess.game);
+    if (!res.over) return false;
+    clearSoloAiTimer();
+    soloChess.phase = 'finished';
+    soloChess.endReason = res.reason;
+    soloChess.winner = res.winner;
+    soloChess.isDraw = res.isDraw;
+    const me = deps.getCurrentUser();
+    const diffLabel = getDifficultyMeta(soloChess.difficulty).label;
+    if (res.isDraw) {
+      deps.playClick();
+      deps.showToast('🤝 Ván Cờ Vua với Máy kết thúc Hòa!');
+    } else if (res.winner === soloChess.playerColor) {
+      deps.playSuccess();
+      deps.triggerSpeechBubble(me, `Checkmate! Beat Chess AI (${diffLabel})! ♟️🏆`, true);
+      deps.showToast(`🏆 Xuất sắc! Bạn đã thắng Máy (${diffLabel})!`);
+    } else {
+      deps.playError();
+      deps.showToast(`😅 Máy (${diffLabel}) đã chiếu bí! Thử ván mới nhé!`);
+    }
+    return true;
+  }
+
+  function executeSoloPlayerMove(move: ChessMove) {
+    soloChess.undoStack.push(soloChess.game);
+    if (soloChess.undoStack.length > 40) soloChess.undoStack.shift();
+    soloChess.selectedSq = -1;
+    soloChess.pendingPromo = null;
+    soloChess.game = applyChessMove(soloChess.game, move);
+    if (move.capturedChar || move.isEp) deps.playCoin();
+    else deps.playClick();
+
+    const ended = finalizeSoloChessIfEnded();
+    renderArcadeLobby();
+    if (!ended) {
+      scheduleSoloAiMove();
+    }
+  }
+
+  function undoSoloChessMove() {
+    if (soloChess.phase !== 'playing' || soloChess.aiThinking) return;
+    if (soloChess.undoStack.length === 0) return;
+    deps.playClick();
+    clearSoloAiTimer();
+    const prev = soloChess.undoStack.pop()!;
+    soloChess.game = prev;
+    soloChess.selectedSq = -1;
+    soloChess.pendingPromo = null;
+    soloChess.aiThinking = false;
+    renderArcadeLobby();
+  }
+
+  function resignSoloChessMatch() {
+    if (soloChess.phase !== 'playing') return;
+    clearSoloAiTimer();
+    deps.playError();
+    soloChess.phase = 'finished';
+    soloChess.aiThinking = false;
+    soloChess.pendingPromo = null;
+    soloChess.selectedSq = -1;
+    soloChess.endReason = 'resign';
+    soloChess.winner = soloChess.playerColor === 'w' ? 'b' : 'w';
+    soloChess.isDraw = false;
+    renderArcadeLobby();
+  }
+
+  function exitSoloChessToLobby() {
+    clearSoloAiTimer();
+    deps.playClick();
+    soloChess.phase = 'off';
+    soloChess.aiThinking = false;
+    soloChess.pendingPromo = null;
+    soloChess.selectedSq = -1;
+    renderArcadeLobby();
+  }
+
+  function renderSoloChessView(
+    container: HTMLElement,
+    meInZone: boolean,
+    myDisplayName: string,
+    waitingOnlineRoom: ArcadeRoomState | null
+  ) {
+    const onlineNotice = waitingOnlineRoom
+      ? `<div style="background:#EBF5FB; border:2px solid #2980B9; border-radius:10px; padding:8px 10px; margin-bottom:10px; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; font-size:12px;">
+           <span>🎮 Có người đang mở phòng <b>${(ARCADE_GAME_CATALOG[waitingOnlineRoom.gameType] || ARCADE_GAME_CATALOG.chess).shortTitle}</b> Online!</span>
+           <button type="button" class="btn btn-sm btn-primary" onclick="exitSoloChessToLobby()">👀 Xem phòng Online</button>
+         </div>`
+      : '';
+
+    if (soloChess.phase === 'setup') {
+      const diffs: ChessDifficulty[] = ['easy', 'medium', 'hard'];
+      const diffMeta = getDifficultyMeta(soloChess.difficulty);
+      container.innerHTML = `
+        ${onlineNotice}
+        <div style="background:#FFF8F0; border:2.5px solid #D35400; border-radius:14px; padding:14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <div>
+              <span class="tag" style="background:#D35400; color:#FFF;">1P VS MÁY (0⭐)</span>
+              <b style="font-size:16px; color:#7E2F0B; margin-left:6px;">♟️ Cờ Vua Đấu Trí Với Máy</b>
+            </div>
+            <button type="button" class="btn btn-sm" style="background:#64748B;" onclick="exitSoloChessToLobby()">⬅️ Quay lại</button>
+          </div>
+
+          <div style="margin-bottom:12px;">
+            <div style="font-weight:700; font-size:13px; color:#2C3E50; margin-bottom:6px;">1️⃣ Chọn độ khó của Máy:</div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px;">
+              ${diffs
+                .map((d) => {
+                  const meta = getDifficultyMeta(d);
+                  const active = soloChess.difficulty === d;
+                  return `
+                    <button type="button" onclick="selectSoloChessDifficulty('${d}')"
+                      style="text-align:left; padding:10px; border-radius:10px; cursor:pointer; border:2.5px solid ${active ? meta.badgeBg : '#CBD5E1'}; background:${active ? '#FEF9E7' : '#FFF'}; box-shadow:${active ? '0 3px 0 ' + meta.badgeBg : 'none'};">
+                      <div style="font-weight:800; font-size:13.5px; color:#1E293B;">${meta.label}</div>
+                      <div style="font-size:11.5px; color:#475569; margin-top:3px; line-height:1.35;">${meta.desc}</div>
+                    </button>`;
+                })
+                .join('')}
+            </div>
+          </div>
+
+          <div style="margin-bottom:14px;">
+            <div style="font-weight:700; font-size:13px; color:#2C3E50; margin-bottom:6px;">2️⃣ Chọn màu quân của bạn (${myDisplayName}):</div>
+            <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px;">
+              ${[
+                { id: 'w', label: '⬜ Quân Trắng', sub: 'Đi trước' },
+                { id: 'b', label: '⬛ Quân Đen', sub: 'Đi sau' },
+                { id: 'random', label: '🎲 Ngẫu nhiên', sub: 'Tự chọn' }
+              ]
+                .map((c) => {
+                  const active = soloChess.playerColorPref === c.id;
+                  return `
+                    <button type="button" onclick="selectSoloChessColor('${c.id}')"
+                      style="padding:9px 6px; border-radius:10px; cursor:pointer; border:2.5px solid ${active ? '#2980B9' : '#CBD5E1'}; background:${active ? '#EBF5FB' : '#FFF'};">
+                      <div style="font-weight:800; font-size:13px; color:#1E293B;">${c.label}</div>
+                      <div style="font-size:11px; color:#64748B;">${c.sub}</div>
+                    </button>`;
+                })
+                .join('')}
+            </div>
+          </div>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; background:#FEF3C7; border:1.5px solid #F59E0B; border-radius:10px; padding:8px 12px; margin-bottom:12px; font-size:12px; color:#92400E;">
+            <span>✨ Mức đang chọn: <b>${diffMeta.label}</b> • Chế độ luyện tập miễn phí <b>0⭐</b></span>
+          </div>
+
+          <button type="button" class="btn btn-primary" style="width:100%; justify-content:center; font-size:15px; padding:11px;" ${!meInZone ? 'disabled' : ''} onclick="startSoloChessMatch()">
+            ♟️ Bắt Đầu Ván Cờ Ngay!
+          </button>
+        </div>
+      `;
+      return;
+    }
+
+    const g = soloChess.game;
+    const isPlaying = soloChess.phase === 'playing';
+    const isPlayerTurn = isPlaying && g.turn === soloChess.playerColor && !soloChess.aiThinking;
+    const diffMeta = getDifficultyMeta(soloChess.difficulty);
+    const mat = getMaterialScore(g.capturedW, g.capturedB);
+    const aiColor: ChessColor = soloChess.playerColor === 'w' ? 'b' : 'w';
+    const playerAdvantage =
+      soloChess.playerColor === 'w' ? mat.wScore - mat.bScore : mat.bScore - mat.wScore;
+    const aiAdvantage = -playerAdvantage;
+    const playerInCheck = isInCheck(g.boardStr.split(''), soloChess.playerColor);
+    const aiInCheck = isInCheck(g.boardStr.split(''), aiColor);
+
+    const topBarColor = soloChess.flipped ? 'w' : 'b';
+    const bottomBarColor = soloChess.flipped ? 'b' : 'w';
+
+    const buildSeatBar = (color: ChessColor) => {
+      const isPlayer = color === soloChess.playerColor;
+      const adv = isPlayer ? playerAdvantage : aiAdvantage;
+      const capStr = color === 'w' ? g.capturedW : g.capturedB;
+      const inChk = isPlayer ? playerInCheck : aiInCheck;
+      const isTurn = isPlaying && g.turn === color;
+      return `
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 10px; border-radius:10px; border:2px solid ${isTurn ? '#16A34A' : '#CBD5E1'}; background:${isTurn ? '#F0FDF4' : '#F8FAFC'}; margin:6px auto; max-width:416px;">
+          <div style="display:flex; align-items:center; gap:6px; font-size:12.5px; font-weight:700; color:#1E293B;">
+            <span>${color === 'w' ? '⬜' : '⬛'}</span>
+            <span>${isPlayer ? `${myDisplayName} (Bạn)` : `🤖 Máy ${diffMeta.label}`}</span>
+            ${inChk ? '<span class="tag" style="background:#DC2626; color:#FFF; font-size:10px;">CHIẾU!</span>' : ''}
+            ${!isPlayer && soloChess.aiThinking ? '<span class="tag" style="background:#F59E0B; color:#FFF; font-size:10px;">💭 Đang nghĩ...</span>' : ''}
+          </div>
+          <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
+            ${renderCapturedStrip(capStr)}
+            ${adv > 0 ? `<span style="font-size:11px; font-weight:800; color:#15803D; background:#DCFCE7; padding:1px 6px; border-radius:999px;">+${adv}</span>` : ''}
+          </div>
+        </div>
+      `;
+    };
+
+    const resultBanner =
+      soloChess.phase === 'finished'
+        ? `<div style="max-width:416px; margin:0 auto 8px auto; background:${soloChess.isDraw ? '#FEF9C3' : soloChess.winner === soloChess.playerColor ? '#DCFCE7' : '#FEE2E2'}; border:2.5px solid ${soloChess.isDraw ? '#CA8A04' : soloChess.winner === soloChess.playerColor ? '#16A34A' : '#DC2626'}; border-radius:12px; padding:10px 12px; text-align:center;">
+             <div style="font-size:15px; font-weight:800; color:#1E293B;">
+               ${soloChess.isDraw ? '🤝 Ván Cờ Kết Thúc Hòa!' : soloChess.winner === soloChess.playerColor ? '🏆 Chúc Mừng Bạn Đã Chiến Thắng!' : '😅 Máy Đã Giành Chiến Thắng!'}
+             </div>
+             <div style="font-size:12px; color:#475569; margin-top:2px;">${formatChessEndReason(soloChess.endReason || '')} • ${g.fullmove} nước đi</div>
+             <div style="display:flex; gap:8px; justify-content:center; margin-top:8px; flex-wrap:wrap;">
+               <button type="button" class="btn btn-primary btn-sm" onclick="startSoloChessMatch()">🔄 Đấu Lại</button>
+               <button type="button" class="btn btn-accent btn-sm" onclick="openSoloChessSetup()">⚙️ Đổi Độ Khó</button>
+               <button type="button" class="btn btn-sm" style="background:#64748B;" onclick="exitSoloChessToLobby()">⬅️ Sảnh Arcade</button>
+             </div>
+           </div>`
+        : '';
+
+    container.innerHTML = `
+      ${onlineNotice}
+      <div style="text-align:center;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; background:#FFF8F0; border:2px solid #D35400; border-radius:10px; padding:6px 10px; margin-bottom:8px;">
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            <span class="tag" style="background:${diffMeta.badgeBg}; color:#FFF;">${diffMeta.label}</span>
+            <span style="font-size:12px; font-weight:700; color:#7E2F0B;">Luyện tập miễn phí (0⭐)</span>
+          </div>
+          <div style="font-size:12px; font-weight:700; color:${isPlayerTurn ? '#15803D' : '#B45309'};">
+            ${
+              soloChess.phase === 'finished'
+                ? '🏁 Ván đấu đã kết thúc'
+                : isPlayerTurn
+                ? `👉 Tới lượt bạn (${soloChess.playerColor === 'w' ? 'Quân Trắng' : 'Quân Đen'})`
+                : '⏳ Máy đang tính nước đi...'
+            }
+          </div>
+        </div>
+
+        ${resultBanner}
+        ${buildSeatBar(topBarColor)}
+        ${renderChessBoardHtml({
+          game: g,
+          flipped: soloChess.flipped,
+          selectedSq: soloChess.selectedSq,
+          canInteract: isPlayerTurn,
+          interactColor: soloChess.playerColor,
+          pendingPromo: soloChess.pendingPromo
+        })}
+        ${buildSeatBar(bottomBarColor)}
+
+        ${
+          isPlaying
+            ? `<div style="display:flex; gap:6px; justify-content:center; flex-wrap:wrap; margin-top:8px;">
+                 <button type="button" class="btn btn-sm btn-accent" ${soloChess.undoStack.length === 0 || soloChess.aiThinking ? 'disabled style="opacity:0.45;"' : ''} onclick="undoSoloChessMove()">↩️ Đi Lại</button>
+                 <button type="button" class="btn btn-sm" style="background:#334155;" onclick="flipChessBoard()">🔄 Xoay Bàn</button>
+                 <button type="button" class="btn btn-sm" style="background:#D97706;" onclick="openSoloChessSetup()">⚙️ Đổi Độ Khó</button>
+                 <button type="button" class="btn btn-sm btn-danger" onclick="resignSoloChessMatch()">🏳️ Đầu Hàng</button>
+                 <button type="button" class="btn btn-sm" style="background:#64748B;" onclick="exitSoloChessToLobby()">⬅️ Về Sảnh</button>
+               </div>`
+            : ''
+        }
+
+        <div style="max-width:416px; margin:8px auto 0 auto; background:#F8FAFC; border:1.5px solid #CBD5E1; border-radius:10px; padding:6px 8px; text-align:left;">
+          <div style="font-size:11px; font-weight:700; color:#475569; margin-bottom:3px;">📜 Lịch sử nước đi gần đây:</div>
+          <div>${renderMoveHistoryHtml(g.movesLog)}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function roomMatchDataToChessState(md: any): ChessGameState {
+    const init = createInitialChessState();
+    return {
+      boardStr: typeof md?.boardStr === 'string' && md.boardStr.length === 64 ? md.boardStr : init.boardStr,
+      turn: md?.turn === 'b' ? 'b' : 'w',
+      castling: typeof md?.castling === 'string' && md.castling ? md.castling : '-',
+      ep: typeof md?.ep === 'number' ? md.ep : -1,
+      halfmove: typeof md?.halfmove === 'number' ? md.halfmove : 0,
+      fullmove: typeof md?.fullmove === 'number' ? md.fullmove : 1,
+      lastFrom: typeof md?.lastFrom === 'number' ? md.lastFrom : -1,
+      lastTo: typeof md?.lastTo === 'number' ? md.lastTo : -1,
+      capturedW: typeof md?.capturedW === 'string' ? md.capturedW : '',
+      capturedB: typeof md?.capturedB === 'string' ? md.capturedB : '',
+      movesLog: typeof md?.movesLog === 'string' ? md.movesLog : '',
+      repCounts: {}
+    };
+  }
+
+  function renderOnlineChess(
+    container: HTMLElement,
+    r: ArcadeRoomState,
+    myPlayerIdx: number,
+    isSpectator: boolean,
+    spectatorBanner: string
+  ) {
+    const md = r.matchData || {};
+    const g = roomMatchDataToChessState(md);
+    const syncKey = `${r.matchId || ''}|${g.movesLog}|${g.turn}`;
+    if (onlineChessLastSyncKey !== syncKey) {
+      onlineChessLastSyncKey = syncKey;
+      onlineChessSelectedSq = -1;
+      onlineChessPendingPromo = null;
+    }
+    if ((r.matchId || '') !== onlineChessFlippedMatchId) {
+      onlineChessFlippedMatchId = r.matchId || '';
+      onlineChessFlipped = myPlayerIdx === 1;
+    }
+
+    const mySid = getMySessionId();
+    const myColor: ChessColor | null = myPlayerIdx === 0 ? 'w' : myPlayerIdx === 1 ? 'b' : null;
+    const isMyTurn = !isSpectator && myColor !== null && g.turn === myColor;
+    const p0 = r.playerIds[0] ? getPlayerDisplay(r.playerIds[0], r) : { id: '', name: 'P1' };
+    const p1 = r.playerIds[1] ? getPlayerDisplay(r.playerIds[1], r) : { id: '', name: 'P2' };
+    const mat = getMaterialScore(g.capturedW, g.capturedB);
+    const boardArr = g.boardStr.split('');
+    const wInCheck = isInCheck(boardArr, 'w');
+    const bInCheck = isInCheck(boardArr, 'b');
+
+    const drawOfferBy = typeof md.drawOfferBy === 'string' ? md.drawOfferBy : '';
+    const incomingDrawOffer = !isSpectator && Boolean(drawOfferBy) && drawOfferBy !== mySid;
+    const outgoingDrawOffer = !isSpectator && Boolean(drawOfferBy) && drawOfferBy === mySid;
+
+    const topColor: ChessColor = onlineChessFlipped ? 'w' : 'b';
+    const bottomColor: ChessColor = onlineChessFlipped ? 'b' : 'w';
+
+    const buildOnlineSeatBar = (color: ChessColor) => {
+      const pInfo = color === 'w' ? p0 : p1;
+      const isMe = (color === 'w' && myPlayerIdx === 0) || (color === 'b' && myPlayerIdx === 1);
+      const adv = color === 'w' ? mat.wScore - mat.bScore : mat.bScore - mat.wScore;
+      const capStr = color === 'w' ? g.capturedW : g.capturedB;
+      const inChk = color === 'w' ? wInCheck : bInCheck;
+      const isTurn = g.turn === color;
+      return `
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 10px; border-radius:10px; border:2px solid ${isTurn ? '#16A34A' : '#CBD5E1'}; background:${isTurn ? '#F0FDF4' : '#F8FAFC'}; margin:6px auto; max-width:416px;">
+          <div style="display:flex; align-items:center; gap:6px; font-size:12.5px; font-weight:700; color:#1E293B;">
+            <span>${color === 'w' ? '⬜' : '⬛'}</span>
+            <span>${pInfo.name}${isMe ? ' (Bạn)' : ''}</span>
+            ${inChk ? '<span class="tag" style="background:#DC2626; color:#FFF; font-size:10px;">CHIẾU!</span>' : ''}
+          </div>
+          <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
+            ${renderCapturedStrip(capStr)}
+            ${adv > 0 ? `<span style="font-size:11px; font-weight:800; color:#15803D; background:#DCFCE7; padding:1px 6px; border-radius:999px;">+${adv}</span>` : ''}
+          </div>
+        </div>
+      `;
+    };
+
+    const drawOfferBanner = incomingDrawOffer
+      ? `<div style="max-width:416px; margin:0 auto 8px auto; background:#FEF9C3; border:2px solid #CA8A04; border-radius:10px; padding:8px 10px; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+           <span style="font-size:12.5px; font-weight:700; color:#854D0E;">🤝 Đối thủ đang đề nghị <b>Hòa cờ</b>!</span>
+           <div style="display:flex; gap:6px;">
+             <button type="button" class="btn btn-sm" style="background:#16A34A; color:#FFF;" onclick="respondOnlineChessDraw(true)">✅ Đồng ý Hòa</button>
+             <button type="button" class="btn btn-sm btn-danger" onclick="respondOnlineChessDraw(false)">❌ Từ chối</button>
+           </div>
+         </div>`
+      : outgoingDrawOffer
+      ? `<div style="max-width:416px; margin:0 auto 8px auto; background:#E0F2FE; border:1.5px solid #0284C7; border-radius:10px; padding:6px 10px; font-size:12px; color:#0369A1; font-weight:700;">
+           🤝 Bạn đã gửi lời mời Hòa cờ — đang chờ đối thủ phản hồi...
+         </div>`
+      : '';
+
+    const curTurnName = g.turn === 'w' ? `${p0.name} (⬜ Trắng)` : `${p1.name} (⬛ Đen)`;
+
+    container.innerHTML = `
+      ${spectatorBanner}
+      <div style="text-align:center;">
+        <div style="display:flex; justify-content:space-between; align-items:center; background:#FDF2E9; padding:8px 12px; border-radius:10px; border:2px solid #D35400; margin-bottom:8px; flex-wrap:wrap; gap:6px;">
+          <span style="font-size:13px;">⬜ <b>${p0.name}</b> vs ⬛ <b>${p1.name}</b></span>
+          <span class="points-pill">🏆 Quỹ thưởng: ${r.pot}⭐</span>
+        </div>
+
+        <div style="font-size:13.5px; font-weight:700; margin-bottom:6px; padding:5px 12px; border-radius:8px; display:inline-block; background:${isMyTurn ? '#EAFAF1' : '#FEF9E7'}; border:2px solid ${isMyTurn ? '#16A34A' : '#D97706'}; color:${isMyTurn ? '#15803D' : '#B45309'};">
+          ${isMyTurn ? `👉 Tới lượt CỦA BẠN (${myColor === 'w' ? '⬜ Trắng' : '⬛ Đen'})!` : `⏳ Đang chờ lượt của ${curTurnName}...`}
+        </div>
+
+        ${drawOfferBanner}
+        ${buildOnlineSeatBar(topColor)}
+        ${renderChessBoardHtml({
+          game: g,
+          flipped: onlineChessFlipped,
+          selectedSq: onlineChessSelectedSq,
+          canInteract: isMyTurn,
+          interactColor: myColor,
+          pendingPromo: onlineChessPendingPromo
+        })}
+        ${buildOnlineSeatBar(bottomColor)}
+
+        <div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap; margin-top:8px;">
+          <button type="button" class="btn btn-sm" style="background:#334155;" onclick="flipChessBoard()">🔄 Xoay Bàn</button>
+          ${
+            !isSpectator
+              ? `<button type="button" class="btn btn-sm btn-accent" ${drawOfferBy ? 'disabled style="opacity:0.5;"' : ''} onclick="offerOnlineChessDraw()">🤝 Cầu Hòa</button>
+                 <button type="button" class="btn btn-sm btn-danger" onclick="forfeitOnlineMatch()">🏳️ Xin Thua</button>`
+              : ''
+          }
+        </div>
+
+        <div style="max-width:416px; margin:8px auto 0 auto; background:#F8FAFC; border:1.5px solid #CBD5E1; border-radius:10px; padding:6px 8px; text-align:left;">
+          <div style="font-size:11px; font-weight:700; color:#475569; margin-bottom:3px;">📜 Lịch sử nước đi gần đây:</div>
+          <div>${renderMoveHistoryHtml(g.movesLog)}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function commitOnlineChessMove(move: ChessMove) {
+    const mySid = getMySessionId();
+    const r = arcadeRoomState;
+    if (!r || r.status !== 'playing' || r.gameType !== 'chess') return;
+    const myPlayerIdx = r.playerIds.indexOf(mySid);
+    const myColor: ChessColor | null = myPlayerIdx === 0 ? 'w' : myPlayerIdx === 1 ? 'b' : null;
+    const md = r.matchData || {};
+    const g = roomMatchDataToChessState(md);
+    if (!myColor || g.turn !== myColor) return;
+
+    const prevPosHashes = typeof md.posHashes === 'string' ? md.posHashes : '';
+    g.repCounts = parsePosHashesToMap(prevPosHashes);
+    const nextGame = applyChessMove(g, move);
+    const nextHash = hashChessPos(nextGame);
+    const nextPosHashes = prevPosHashes ? `${prevPosHashes},${nextHash}` : nextHash;
+    nextGame.repCounts = parsePosHashesToMap(nextPosHashes);
+
+    if (move.capturedChar || move.isEp) deps.playCoin();
+    else deps.playClick();
+
+    onlineChessSelectedSq = -1;
+    onlineChessPendingPromo = null;
+
+    const result = evaluateChessResult(nextGame);
+    const nextMatchData = {
+      boardStr: nextGame.boardStr,
+      turn: nextGame.turn,
+      castling: nextGame.castling,
+      ep: nextGame.ep,
+      halfmove: nextGame.halfmove,
+      fullmove: nextGame.fullmove,
+      lastFrom: nextGame.lastFrom,
+      lastTo: nextGame.lastTo,
+      capturedW: nextGame.capturedW,
+      capturedB: nextGame.capturedB,
+      movesLog: nextGame.movesLog,
+      posHashes: nextPosHashes,
+      drawOfferBy: '',
+      endReason: result.over ? result.reason || '' : ''
+    };
+
+    if (result.over) {
+      r.matchData = nextMatchData;
+      const winSid = result.isDraw
+        ? null
+        : result.winner === 'w'
+        ? r.playerIds[0]
+        : r.playerIds[1];
+      return finishOnlineArcadeMatch(winSid || null, result.isDraw);
+    }
+
+    pushArcadeRoomToFirebase({
+      ...r,
+      matchData: nextMatchData,
+      updatedAt: Date.now()
+    });
+    renderArcadeLobby();
+  }
+
+  function clickChessSquare(sq: number) {
+    // 1. Solo Chess mode
+    const r = arcadeRoomState;
+    const mySid = getMySessionId();
+    const isParticipant = Array.isArray(r?.playerIds) && r.playerIds.includes(mySid);
+    if (soloChess.phase === 'playing' && (r.status === 'idle' || (r.status === 'lobby' && !isParticipant))) {
+      if (soloChess.aiThinking || soloChess.pendingPromo) return;
+      const g = soloChess.game;
+      if (g.turn !== soloChess.playerColor) return;
+
+      const clickedPiece = g.boardStr[sq];
+      const clickedColor = getPieceColor(clickedPiece);
+
+      if (soloChess.selectedSq >= 0) {
+        const legal = getLegalMovesFrom(g, soloChess.selectedSq);
+        const matchingMoves = legal.filter((m) => m.to === sq);
+        if (matchingMoves.length > 0) {
+          if (matchingMoves.some((m) => Boolean(m.promo))) {
+            soloChess.pendingPromo = { from: soloChess.selectedSq, to: sq };
+            deps.playClick();
+            renderArcadeLobby();
+            return;
+          }
+          executeSoloPlayerMove(matchingMoves[0]);
+          return;
+        }
+      }
+
+      if (clickedPiece !== '.' && clickedColor === soloChess.playerColor) {
+        soloChess.selectedSq = soloChess.selectedSq === sq ? -1 : sq;
+        deps.playClick();
+        renderArcadeLobby();
+      } else if (soloChess.selectedSq >= 0) {
+        soloChess.selectedSq = -1;
+        renderArcadeLobby();
+      }
+      return;
+    }
+
+    // 2. Online 2P Chess mode
+    if (!r || r.status !== 'playing' || r.gameType !== 'chess') return;
+    if (onlineChessPendingPromo) return;
+    const myPlayerIdx = r.playerIds.indexOf(mySid);
+    const myColor: ChessColor | null = myPlayerIdx === 0 ? 'w' : myPlayerIdx === 1 ? 'b' : null;
+    if (!myColor) return;
+    const g = roomMatchDataToChessState(r.matchData);
+    if (g.turn !== myColor) return;
+
+    if (onlineChessSelectedSq >= 0) {
+      const legal = getLegalMovesFrom(g, onlineChessSelectedSq);
+      const matchingMoves = legal.filter((m) => m.to === sq);
+      if (matchingMoves.length > 0) {
+        if (matchingMoves.some((m) => Boolean(m.promo))) {
+          onlineChessPendingPromo = { from: onlineChessSelectedSq, to: sq };
+          deps.playClick();
+          renderArcadeLobby();
+          return;
+        }
+        commitOnlineChessMove(matchingMoves[0]);
+        return;
+      }
+    }
+
+    const clickedPiece = g.boardStr[sq];
+    const clickedColor = getPieceColor(clickedPiece);
+    if (clickedPiece !== '.' && clickedColor === myColor) {
+      onlineChessSelectedSq = onlineChessSelectedSq === sq ? -1 : sq;
+      deps.playClick();
+      renderArcadeLobby();
+    } else if (onlineChessSelectedSq >= 0) {
+      onlineChessSelectedSq = -1;
+      renderArcadeLobby();
+    }
+  }
+
+  function confirmChessPromotion(promo: ChessPromoType | 'cancel') {
+    if (soloChess.phase === 'playing' && soloChess.pendingPromo) {
+      if (promo === 'cancel') {
+        soloChess.pendingPromo = null;
+        soloChess.selectedSq = -1;
+        deps.playClick();
+        renderArcadeLobby();
+        return;
+      }
+      const { from, to } = soloChess.pendingPromo;
+      const move = getLegalMovesFrom(soloChess.game, from).find(
+        (m) => m.to === to && m.promo === promo
+      );
+      if (move) executeSoloPlayerMove(move);
+      return;
+    }
+
+    const r = arcadeRoomState;
+    if (r && r.status === 'playing' && r.gameType === 'chess' && onlineChessPendingPromo) {
+      if (promo === 'cancel') {
+        onlineChessPendingPromo = null;
+        onlineChessSelectedSq = -1;
+        deps.playClick();
+        renderArcadeLobby();
+        return;
+      }
+      const g = roomMatchDataToChessState(r.matchData);
+      const { from, to } = onlineChessPendingPromo;
+      const move = getLegalMovesFrom(g, from).find((m) => m.to === to && m.promo === promo);
+      if (move) commitOnlineChessMove(move);
+    }
+  }
+
+  function flipChessBoard() {
+    deps.playClick();
+    if (soloChess.phase === 'playing') {
+      soloChess.flipped = !soloChess.flipped;
+      renderArcadeLobby();
+      return;
+    }
+    const r = arcadeRoomState;
+    if (r && r.status === 'playing' && r.gameType === 'chess') {
+      onlineChessFlipped = !onlineChessFlipped;
+      renderArcadeLobby();
+    }
+  }
+
+  function offerOnlineChessDraw() {
+    const mySid = getMySessionId();
+    const r = arcadeRoomState;
+    if (!r || r.status !== 'playing' || r.gameType !== 'chess') return;
+    if (!r.playerIds.includes(mySid)) return;
+    const md = r.matchData || {};
+    if (md.drawOfferBy) return;
+    deps.playClick();
+    pushArcadeRoomToFirebase({
+      ...r,
+      matchData: { ...md, drawOfferBy: mySid },
+      updatedAt: Date.now()
+    });
+    renderArcadeLobby();
+  }
+
+  function respondOnlineChessDraw(accept: boolean) {
+    const mySid = getMySessionId();
+    const r = arcadeRoomState;
+    if (!r || r.status !== 'playing' || r.gameType !== 'chess') return;
+    if (!r.playerIds.includes(mySid)) return;
+    const md = r.matchData || {};
+    if (!md.drawOfferBy || md.drawOfferBy === mySid) return;
+    if (accept) {
+      r.matchData = { ...md, drawOfferBy: '', endReason: 'draw_agreed' };
+      return finishOnlineArcadeMatch(null, true);
+    }
+    deps.playClick();
+    deps.showToast('❌ Đã từ chối lời mời Hòa cờ.');
+    pushArcadeRoomToFirebase({
+      ...r,
+      matchData: { ...md, drawOfferBy: '' },
+      updatedAt: Date.now()
+    });
+    renderArcadeLobby();
+  }
+
   function checkZoneAutoExit() {
     const r = arcadeRoomState;
-    if (!r || (r.status !== 'lobby' && r.status !== 'playing')) return;
     const me = deps.getCurrentUser();
     const mySid = getMySessionId();
-    if (!Array.isArray(r.playerIds) || !r.playerIds.includes(mySid)) return;
     const { x: ax, y: ay } = getArcadeZoneCoords();
     const dist = Math.hypot(me.x - ax, me.y - ay);
-    if (me.scene !== 'neighborhood' || dist > ARCADE_CENTER.radius + 15) {
+    const outOfZone = me.scene !== 'neighborhood' || dist > ARCADE_CENTER.radius + 15;
+
+    if (outOfZone && soloChess.phase !== 'off') {
+      clearSoloAiTimer();
+      soloChess.phase = 'off';
+      soloChess.aiThinking = false;
+      closeArcadeModal();
+      deps.showToast('🚶 Bạn đã rời Khu Vui Chơi nên tự động thoát bàn Cờ Vua!');
+    }
+
+    if (!r || (r.status !== 'lobby' && r.status !== 'playing')) return;
+    if (!Array.isArray(r.playerIds) || !r.playerIds.includes(mySid)) return;
+    if (outOfZone) {
       if (r.status === 'lobby') {
         leaveArcadeLobby();
       } else {
@@ -1733,6 +2818,8 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
       if (r.status === 'lobby') leaveArcadeLobby();
       else forfeitOnlineMatch();
     }
+    soloChess.phase = 'off';
+    soloChess.aiThinking = false;
     stopArcadeLoop();
     closeArcadeModal();
     arcadeRoomState = {
@@ -1772,6 +2859,18 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
     dashOnlineArcadeShip,
     fireOnlineArcadeShip,
     handleArcadeKeyPress,
+    openSoloChessSetup,
+    selectSoloChessDifficulty,
+    selectSoloChessColor,
+    startSoloChessMatch,
+    clickChessSquare,
+    confirmChessPromotion,
+    flipChessBoard,
+    undoSoloChessMove,
+    resignSoloChessMatch,
+    exitSoloChessToLobby,
+    offerOnlineChessDraw,
+    respondOnlineChessDraw,
     checkZoneAutoExit,
     forceLeaveIfActive
   };

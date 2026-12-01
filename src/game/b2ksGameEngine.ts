@@ -8682,6 +8682,18 @@ export function initB2KSGameEngine() {
   w.answerOnlineBuzzerQuestion = arcadeEngine.answerOnlineBuzzerQuestion;
   w.dashOnlineArcadeShip = arcadeEngine.dashOnlineArcadeShip;
   w.fireOnlineArcadeShip = arcadeEngine.fireOnlineArcadeShip;
+  w.openSoloChessSetup = arcadeEngine.openSoloChessSetup;
+  w.selectSoloChessDifficulty = arcadeEngine.selectSoloChessDifficulty;
+  w.selectSoloChessColor = arcadeEngine.selectSoloChessColor;
+  w.startSoloChessMatch = arcadeEngine.startSoloChessMatch;
+  w.clickChessSquare = arcadeEngine.clickChessSquare;
+  w.confirmChessPromotion = arcadeEngine.confirmChessPromotion;
+  w.flipChessBoard = arcadeEngine.flipChessBoard;
+  w.undoSoloChessMove = arcadeEngine.undoSoloChessMove;
+  w.resignSoloChessMatch = arcadeEngine.resignSoloChessMatch;
+  w.exitSoloChessToLobby = arcadeEngine.exitSoloChessToLobby;
+  w.offerOnlineChessDraw = arcadeEngine.offerOnlineChessDraw;
+  w.respondOnlineChessDraw = arcadeEngine.respondOnlineChessDraw;
 
   w.closeSoccerModal = () => closeModal('soccer-modal');
   w.restartSoccerMatch = () => {
