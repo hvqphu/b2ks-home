@@ -239,6 +239,9 @@
         .hud-dock-surface::-webkit-scrollbar {
             display: none;
         }
+        #hud-pwa-slot:empty {
+            display: none;
+        }
 
         .hud-tile-btn {
             position: relative;
@@ -997,6 +1000,14 @@
                 right: 48px;
                 transform: none;
                 max-width: none;
+                display: flex;
+                justify-content: flex-start;
+                pointer-events: none;
+            }
+            .hud-dock-surface {
+                width: fit-content;
+                max-width: 100%;
+                pointer-events: auto;
             }
             .hud-tile-btn {
                 min-width: 36px;
@@ -1439,7 +1450,7 @@
                     <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:4px; font-size:12px; color:#475569; font-weight:700;">
                         <span>Phiên bản: <b id="guide-app-version" style="color:#0369A1;">v3.0.0</b></span>
                         <span aria-hidden="true">·</span>
-                        <span>Cập nhật mới nhất: <b id="guide-updated-at" style="color:#0F766E;">30/11/2026 — 11:00</b></span>
+                        <span>Cập nhật mới nhất: <b id="guide-updated-at" style="color:#0F766E;">01/12/2026 — 10:00</b></span>
                     </div>
                 </div>
                 <button class="btn btn-primary btn-sm" onclick="closeModal('guide-modal'); startAudioOnce();">Bắt đầu chơi ▶</button>
@@ -1483,7 +1494,7 @@
                         <li><b>Bảng Nhiệm Vụ (📋):</b> Bố mẹ giao <b>Việc nhà</b>, <b>Bài tập học tập</b> (đính kèm ảnh/tệp &amp; chấm điểm), hoặc <b>Nhiệm vụ Đồng đội</b> cho các con cùng hoàn thành.</li>
                         <li><b>Giới hạn điểm Phụ Huynh:</b> Điểm bố mẹ tối đa mặc định <b>500⭐</b> (Admin có thể tùy chỉnh giới hạn này cho từng gia đình).</li>
                         <li><b>🌌 Trung Tâm Xuyên Thế Giới:</b> Các con dùng điểm sao tích lũy gửi yêu cầu đổi quà/tiền thưởng/đặc quyền thật ngoài đời để bố mẹ duyệt.</li>
-                        <li><b>🎪 Chợ Trời &amp; 🏪 Siêu Thị Gia Đình:</b> Mua nội thất, thẻ TV, phụ kiện thú cưng hoặc đăng bán vật phẩm tại Chợ Trời (có <b>Bảng LED thông báo trực tiếp</b> tên người bán, tự động cộng sao về cho người bán và mở cửa cho cả khách từ khu phố khác vào xem &amp; mua).</li>
+                        <li><b>🎪 Chợ Trời Toàn Hệ Thống &amp; 🏪 Siêu Thị Gia Đình:</b> Mua nội thất, thẻ TV, phụ kiện thú cưng hoặc đăng bán vật phẩm tại Chợ Trời. Toàn bộ gian hàng, <b>Bảng LED Chợ Trời</b> và giao dịch mua bán được <b>đồng bộ chung trên tất cả các khu phố</b>; khi có người mua (kể cả từ khu phố khác), người bán sẽ tự động nhận đủ số sao!</li>
                     </ul>
                 </section>
 
@@ -1517,12 +1528,12 @@
                 <section class="guide-section" data-guide-cat="online" style="background:#FFF1F2; border:2px solid #FECDD3; border-radius:10px; padding:10px 12px;">
                     <h3 style="margin:0 0 6px; font-size:14.5px; color:#881337;">👨‍👩‍👧‍👦 6. Cánh Cửa Thần Kỳ, Nhắn Tin Xuyên Khu Phố &amp; Bảng Phụ Huynh</h3>
                     <ul style="margin:0; padding-left:18px;">
-                        <li><b>🌀 Cánh Cửa Thần Kỳ (Tham quan Khu phố khác):</b> Bước qua cổng ở khu phố để sang thăm khu phố gia đình bạn một cách an toàn tuyệt đối (không vào nhà riêng hay ảnh hưởng dữ liệu). Khi tham quan, bố, mẹ và các con có thể cùng tham gia giao lưu ngoài trời: <b>nói chuyện trên bản đồ</b>, <b>nhắn tin Điện thoại</b> (nhóm Cánh Cửa &amp; 1-1), <b>chơi Khu Vui Chơi Online</b>, <b>đá Sân Bóng Đá Online</b> và <b>mua sắm tại Chợ Trời</b> của khu phố chủ nhà.</li>
+                        <li><b>🌀 Cánh Cửa Thần Kỳ (Tham quan Khu phố khác):</b> Bước qua cổng ở khu phố để sang thăm khu phố gia đình bạn một cách an toàn tuyệt đối (không vào nhà riêng hay ảnh hưởng dữ liệu). Khi tham quan, bố, mẹ và các con có thể cùng tham gia giao lưu ngoài trời: <b>nói chuyện trên bản đồ</b>, <b>nhắn tin Điện thoại</b> (nhóm Cánh Cửa &amp; 1-1), <b>chơi Khu Vui Chơi Online</b>, <b>đá Sân Bóng Đá Online</b> và <b>mua sắm tại Chợ Trời dùng chung toàn hệ thống</b>.</li>
                         <li><b>🌍 Nhắn tin xuyên khu phố ngay trên Điện thoại (📱 Messenger):</b> Không cần phải đi qua Cánh Cửa Thần Kỳ, bố, mẹ và các con có thể bấm <b>🌍 Nhắn tin sang khu phố khác</b> ngay trong Messenger để chọn gia đình muốn liên lạc và nhắn nhóm khu phố hoặc nhắn riêng 1-1 cho từng thành viên bên kia.</li>
-                        <li><b>Đồng bộ đa thiết bị (Realtime):</b> Tự động đồng bộ tên nhân vật, diện mạo, túi đồ, đồ trang trí phòng riêng, tiến độ học &amp; phòng chơi giữa các máy mà không làm gián đoạn thao tác đang nhập liệu.</li>
+                        <li><b>🏆 LEADER BOARD Luân Phiên &amp; Đồng bộ Realtime:</b> Bảng Xếp Hạng 3D ngoài công viên tự động luân phiên hiển thị theo từng trang cho tất cả các khu phố gia đình đang tham gia; đồng bộ tên nhân vật, diện mạo, túi đồ, đồ trang trí phòng riêng, tiến độ học &amp; phòng chơi giữa các máy.</li>
                         <li><b>📢 Thông báo Admin, 💬 Góp ý &amp; ⚙️ Setting:</b> Khi Quản trị viên bật thông báo chung, nút <b>📢 THÔNG BÁO !!</b> hiển thị trên thanh trên cùng cho tất cả khu phố; mở thanh công cụ rút gọn <b>⋯ Thêm</b> để truy cập <b>🎨 Tùy chỉnh</b>, <b>💬 Góp ý</b> cho Admin và <b>⚙️ Setting</b> (gộp chung bật/tắt <b>Nhạc</b>, chọn <b>Chủ đề nhạc</b>, bật/tắt <b>Thông báo</b> bài tập mới và cài đặt <b>Gia đình / PIN / Firebase</b>).</li>
-                        <li><b>📊 Bảng Điều Khiển Phụ Huynh (PIN mặc định 1234):</b> Tách riêng menu <b>Gia Đình</b> (gồm cả <b>Nhật Ký Gia Đình</b> &amp; quyền bật/tắt <b>Cánh Cửa Thần Kỳ</b> / mật khẩu khách) và menu <b>Bản Đồ</b> vẽ chuẩn <b>tỉ lệ 1:1</b> với vỉa hè, cảnh báo công trình đè lên nhau, chọn <b>5 dạng địa hình khu phố</b> (Đồng bằng, Đồi thấp, Công viên Hồ nước, Ven sông, Đường dạo uốn lượn), tinh chỉnh tọa độ ±10px &amp; <b>xoay hướng cho cả công trình chức năng, công trình trang trí, 2 Bảng Quảng Cáo LED và Bảng Xếp Hạng</b>, hoặc tạm <b>ẩn / thêm lại</b> công trình chức năng mà vẫn giữ nguyên 100% dữ liệu thành viên.</li>
-                        <li><b>🎓 Quản lý Ngân hàng &amp; Admin:</b> Nhập/xuất CSV ngân hàng <b>Tiếng Anh (Lớp 4–9)</b>, <b>Speaking</b> &amp; <b>Đố Kinh Thánh</b>; Admin có thêm Sổ Tay Thú Cưng, Hộp thư Góp ý, Xuất ZIP mã nguồn và Thông báo toàn hệ thống.</li>
+                        <li><b>📊 Bảng Điều Khiển Phụ Huynh (PIN mặc định 1234):</b> Tách riêng menu <b>Gia Đình</b> (gồm <b>Điều chỉnh điểm thưởng/phạt cho con</b>, <b>Nhật Ký Gia Đình</b> &amp; quyền bật/tắt <b>Cánh Cửa Thần Kỳ</b>) và menu <b>Bản Đồ</b> vẽ chuẩn <b>tỉ lệ 1:1</b> với vỉa hè, chọn <b>5 dạng địa hình khu phố</b> (gồm <b>Phố đôi bờ sông</b> với <b>2 cây cầu dây văng hiện đại có đèn đêm &amp; du thuyền đậu bên bờ sông</b>), đặt công trình trang trí <b>Giáng Sinh</b> cỡ lớn (Cây thông Noel, Người tuyết, Cỗ xe tuần lộc), tùy chỉnh dáng <b>Giáng Sinh</b> cho Nhà phố &amp; Nhà thờ Tin Lành, tinh chỉnh tọa độ/xoay hướng <b>2 Bảng LED &amp; Leader Board</b> hoặc ẩn/thêm lại công trình chức năng.</li>
+                        <li><b>🎓 Quản lý Ngân hàng &amp; Admin:</b> Phụ huynh nhập/xuất CSV ngân hàng <b>Tiếng Anh (Lớp 4–9)</b>, <b>Speaking</b> &amp; <b>Đố Kinh Thánh</b>; riêng mục cấu hình <b>Hoạt Động &amp; Điểm</b> do <b>Admin</b> quản lý đồng bộ &amp; nhất quán cho mọi khu phố bên cạnh Sổ Tay Thú Cưng, Hộp thư Góp ý, Xuất ZIP và Thông báo toàn hệ thống.</li>
                     </ul>
                 </section>
             </div>

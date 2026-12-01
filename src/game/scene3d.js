@@ -649,6 +649,37 @@ function addBuildingShapeDecor3D(THREE, mats, group, shape, width, height, depth
       merlon.position.set(bx, height + 0.22, depth / 2 - 0.2);
       group.add(merlon);
     }
+  } else if (shape === 'christmas') {
+    const snowMat = mats.get('#F8FAFC', { roughness: 0.78 });
+    const pineMat = mats.get('#15803D', { roughness: 0.75 });
+    const redBowMat = mats.get('#DC2626', { roughness: 0.45 });
+    const snowCap = makeBox(THREE, width + 0.65, 0.26, depth + 0.65, snowMat);
+    snowCap.position.set(0, height + 0.22, 0);
+    const garland = makeBox(THREE, width + 0.55, 0.24, 0.24, pineMat);
+    garland.position.set(0, height - 0.08, depth / 2 + 0.22);
+    group.add(snowCap, garland);
+    [-width / 2 + 0.25, 0, width / 2 - 0.25].forEach((rx) => {
+      const bow = makeBox(THREE, 0.42, 0.36, 0.28, redBowMat);
+      bow.position.set(rx, height - 0.08, depth / 2 + 0.34);
+      group.add(bow);
+    });
+    const bulbPalette = ['#FACC15', '#EF4444', '#22C55E', '#38BDF8'];
+    let bi = 0;
+    for (let bx = -width / 2 + 0.35; bx <= width / 2 - 0.35; bx += 0.75) {
+      const col = bulbPalette[bi % bulbPalette.length];
+      bi++;
+      const bulb = makeSphere(
+        THREE,
+        0.13,
+        6,
+        6,
+        mats.get(col, { emissive: col, emissiveIntensity: 1.35 }),
+        false,
+        false
+      );
+      bulb.position.set(bx, height - 0.25, depth / 2 + 0.36);
+      group.add(bulb);
+    }
   }
 }
 
@@ -690,6 +721,11 @@ function buildTownhouse3D(THREE, mats, x, z, style, shape, isNight, rotY = 0) {
     wainscotCol = '#991B1B';
     trimCol = '#F59E0B';
     roofCol = '#DC2626';
+  } else if (shape === 'christmas') {
+    wallCol = '#FFFDF7';
+    wainscotCol = '#14532D';
+    trimCol = '#DC2626';
+    roofCol = '#1E293B';
   }
 
   // Front paved courtyard & stone border curb
@@ -784,7 +820,7 @@ function buildTownhouse3D(THREE, mats, x, z, style, shape, isNight, rotY = 0) {
     const pent = makeBox(THREE, 4.4, 1.15, 3.2, mats.get('#0284C7', { roughness: 0.4 }));
     pent.position.set(-0.6, H + 1.28, -0.6);
     g.add(roof, pent);
-  } else if (shape === 'classic') {
+  } else if (shape === 'classic' || shape === 'christmas') {
     const eaves = makeBox(THREE, W + 0.9, 0.28, D + 0.9, trimMat);
     eaves.position.set(0, H + 0.26, -0.4);
     const roof = new THREE.Mesh(
@@ -797,6 +833,37 @@ function buildTownhouse3D(THREE, mats, x, z, style, shape, isNight, rotY = 0) {
     const dormer = makeBox(THREE, 1.5, 1.1, 1.3, mats.get(wallCol, { roughness: 0.72 }));
     dormer.position.set(0, H + 1.0, 1.4);
     g.add(eaves, roof, dormer);
+    if (shape === 'christmas') {
+      const snowMat = mats.get('#F8FAFC', { roughness: 0.78 });
+      const pineMat = mats.get('#15803D', { roughness: 0.75 });
+      const snowEave = makeBox(THREE, W + 1.05, 0.22, D + 1.05, snowMat);
+      snowEave.position.set(0, H + 0.44, -0.4);
+      const snowRoofCap = new THREE.Mesh(
+        new THREE.ConeGeometry(5.6, 2.15, 4),
+        snowMat
+      );
+      snowRoofCap.rotation.y = Math.PI / 4;
+      snowRoofCap.position.set(0, H + 2.02, -0.4);
+      const dormerSnow = makeBox(THREE, 1.75, 0.2, 1.45, snowMat);
+      dormerSnow.position.set(0, H + 1.62, 1.4);
+      const giftCols = ['#EF4444', '#22C55E', '#3B82F6', '#FACC15'];
+      [
+        { x: -2.1, z: 3.1, s: 0.72, c: giftCols[0] },
+        { x: 2.0, z: 3.1, s: 0.68, c: giftCols[1] },
+        { x: 2.65, z: 2.7, s: 0.55, c: giftCols[2] },
+      ].forEach((gf) => {
+        const box = makeBox(THREE, gf.s, gf.s * 0.85, gf.s, mats.get(gf.c, { roughness: 0.48 }));
+        box.position.set(gf.x, gf.s * 0.42 + 0.14, gf.z);
+        const rib = makeBox(THREE, gf.s + 0.05, gf.s * 0.9, 0.12, mats.get('#FACC15', { roughness: 0.35 }));
+        rib.position.set(gf.x, gf.s * 0.42 + 0.14, gf.z);
+        g.add(box, rib);
+      });
+      const miniTree = makeCone(THREE, 0.8, 2.1, 8, pineMat);
+      miniTree.position.set(-3.2, 1.25, 3.0);
+      const star = makeSphere(THREE, 0.18, 6, 6, mats.get('#FACC15', { emissive: '#FDE047', emissiveIntensity: 1.8 }), false, false);
+      star.position.set(-3.2, 2.38, 3.0);
+      g.add(snowEave, snowRoofCap, dormerSnow, miniTree, star);
+    }
   }
   addBuildingShapeDecor3D(THREE, mats, g, shape, W, H + 0.14, D);
   if (isNight) {
@@ -1400,13 +1467,13 @@ function buildShopBuilding3D(THREE, mats, x, z, type, shape, isNight, rotY = 0, 
     lHead.position.set(3.2, 1.18, -1.12);
     g.add(lBody, lMane, lHead);
   } else if (type === 'church') {
-    // Clean Protestant Church across 4 architectural shapes:
+    // Clean Protestant Church across architectural shapes:
     // ONLY "TIN LÀNH" signboard at peak + empty Golden Cross directly above, ZERO images/icons/statues.
     const whiteMat = mats.get('#FFFFFF', { roughness: 0.62 });
     const creamStoneMat = mats.get('#F1F5F9', { roughness: 0.72 });
     const trimMat = mats.get('#CBD5E1', { roughness: 0.68 });
     const slateRoofMat = mats.get(
-      shape === 'modern' ? '#1E293B' : shape === 'pavilion' ? '#991B1B' : shape === 'castle' ? '#312E81' : '#334155',
+      shape === 'modern' ? '#1E293B' : shape === 'pavilion' || shape === 'christmas' ? '#991B1B' : shape === 'castle' ? '#312E81' : '#334155',
       { roughness: 0.68 }
     );
     const darkSignMat = mats.get('#0F172A', { roughness: 0.4 });
@@ -1547,6 +1614,47 @@ function buildShopBuilding3D(THREE, mats, x, z, type, shape, isNight, rotY = 0, 
       signY = 8.95;
       signZ = 2.05;
       crossY = 10.45;
+    } else if (shape === 'christmas') {
+      // Festive Christmas Protestant Sanctuary — snow-draped crimson nave, pine garlands & warm string lights; ONLY TIN LÀNH + Plain Golden Cross
+      const snowMat = mats.get('#F8FAFC', { roughness: 0.76 });
+      const pineGarlandMat = mats.get('#15803D', { roughness: 0.75 });
+      const warmLightMat = mats.get('#FEF08A', { emissive: '#FACC15', emissiveIntensity: isNight ? 2.2 : 1.1 });
+      [-2.35, -1.3, 1.3, 2.35].forEach((cx) => {
+        const col = makeCyl(THREE, 0.17, 0.21, 4.5, 10, whiteMat);
+        col.position.set(cx, 2.6, 3.15);
+        const cap = makeBox(THREE, 0.48, 0.2, 0.48, trimMat);
+        cap.position.set(cx, 4.9, 3.15);
+        g.add(col, cap);
+      });
+      const porticoLintel = makeBox(THREE, 5.9, 0.38, 1.45, whiteMat);
+      porticoLintel.position.set(0, 5.12, 3.05);
+      const porticoGarland = makeBox(THREE, 6.0, 0.24, 0.26, pineGarlandMat);
+      porticoGarland.position.set(0, 4.9, 3.78);
+      for (let lx = -2.6; lx <= 2.6; lx += 0.65) {
+        const bulb = makeSphere(THREE, 0.1, 6, 6, warmLightMat, false, false);
+        bulb.position.set(lx, 4.78, 3.88);
+        g.add(bulb);
+      }
+      const gableRoof = makeCone(THREE, 5.8, 2.5, 4, slateRoofMat);
+      gableRoof.rotation.y = Math.PI / 4;
+      gableRoof.scale.set(1.45, 1.0, 0.94);
+      gableRoof.position.set(0, 6.4, -0.45);
+      const snowNaveCap = makeCone(THREE, 5.1, 1.95, 4, snowMat);
+      snowNaveCap.rotation.y = Math.PI / 4;
+      snowNaveCap.scale.set(1.42, 1.0, 0.92);
+      snowNaveCap.position.set(0, 6.72, -0.45);
+      const roofEaveSnow = makeBox(THREE, 11.4, 0.2, 6.9, snowMat);
+      roofEaveSnow.position.set(0, 5.38, -0.45);
+      const steepleBase = makeBox(THREE, 3.8, 2.4, 2.2, whiteMat);
+      steepleBase.position.set(0, 6.3, 1.55);
+      const steepleCap = makeBox(THREE, 4.2, 0.26, 2.5, snowMat);
+      steepleCap.position.set(0, 7.56, 1.55);
+      const steepleUpper = makeBox(THREE, 2.6, 1.25, 1.75, creamStoneMat);
+      steepleUpper.position.set(0, 8.2, 1.55);
+      g.add(porticoLintel, porticoGarland, gableRoof, snowNaveCap, roofEaveSnow, steepleBase, steepleCap, steepleUpper);
+      signY = 8.45;
+      signZ = 1.85;
+      crossY = 9.95;
     } else {
       // 'classic' — Columned White Front Portico + Pitched Nave + Stepped Spire Tower
       [-2.35, -1.3, 1.3, 2.35].forEach((cx) => {
@@ -2611,6 +2719,240 @@ function buildDecorativeBuilding3D(THREE, mats, def, isNight) {
         g.add(flower);
       }
     });
+  } else if (variant === 'xmas_tree') {
+    // Giant Landmark Christmas Tree (~12 units tall, rich tiers, snow frost, ornaments & glowing star + gifts)
+    const snowMat = mats.get('#F8FAFC', { roughness: 0.78 });
+    const snowBase = makeCyl(THREE, 4.35, 4.65, 0.36, 20, snowMat);
+    snowBase.position.set(0, 0.22, 0.15);
+    const rimRing = makeCyl(THREE, 4.65, 4.75, 0.24, 20, mats.get('#B91C1C', { roughness: 0.55 }));
+    rimRing.position.set(0, 0.18, 0.15);
+    const trunk = makeCyl(THREE, 0.68, 0.88, 2.3, 10, mats.get('#78350F', { roughness: 0.85 }));
+    trunk.position.set(0, 1.3, 0.15);
+    g.add(rimRing, snowBase, trunk);
+
+    const pineA = mats.get('#166534', { roughness: 0.74, flatShading: true });
+    const pineB = mats.get('#15803D', { roughness: 0.72, flatShading: true });
+    const tiers = [
+      { r: 4.1, h: 3.4, y: 3.35, mat: pineA },
+      { r: 3.3, h: 3.1, y: 5.55, mat: pineB },
+      { r: 2.45, h: 2.75, y: 7.55, mat: pineA },
+      { r: 1.55, h: 2.35, y: 9.3, mat: pineB },
+    ];
+    const orbCols = ['#FACC15', '#EF4444', '#38BDF8', '#EC4899', '#F8FAFC'];
+    tiers.forEach((tr, ti) => {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(tr.r, tr.h, 12), tr.mat);
+      cone.position.set(0, tr.y, 0.15);
+      cone.castShadow = true;
+      cone.receiveShadow = true;
+      const frost = new THREE.Mesh(new THREE.ConeGeometry(tr.r * 1.02, 0.45, 12), snowMat);
+      frost.position.set(0, tr.y - tr.h * 0.44, 0.15);
+      g.add(cone, frost);
+
+      const count = 8 - ti;
+      for (let i = 0; i < count; i++) {
+        const ang = (i / count) * Math.PI * 2 + ti * 0.45;
+        const cHex = orbCols[(i + ti) % orbCols.length];
+        const orbMat = mats.get(cHex, {
+          roughness: 0.25,
+          metalness: 0.35,
+          emissive: cHex,
+          emissiveIntensity: isNight ? 1.85 : 0.7,
+        });
+        const orb = makeSphere(THREE, 0.26, 8, 8, orbMat, false, false);
+        orb.position.set(
+          Math.cos(ang) * (tr.r * 0.84),
+          tr.y - tr.h * 0.25,
+          0.15 + Math.sin(ang) * (tr.r * 0.84)
+        );
+        g.add(orb);
+      }
+    });
+
+    // Radiant golden apex Star
+    const starMat = mats.get('#FEF08A', {
+      roughness: 0.2,
+      metalness: 0.45,
+      emissive: '#FACC15',
+      emissiveIntensity: isNight ? 2.8 : 1.4,
+    });
+    const starA = new THREE.Mesh(new THREE.OctahedronGeometry(0.88, 0), starMat);
+    starA.scale.set(1.0, 1.35, 0.38);
+    starA.position.set(0, 11.2, 0.15);
+    const starB = new THREE.Mesh(new THREE.OctahedronGeometry(0.68, 0), starMat);
+    starB.scale.set(1.35, 0.45, 0.45);
+    starB.position.set(0, 11.2, 0.15);
+    g.add(starA, starB);
+
+    // Big wrapped gift boxes circling tree base
+    const giftColors = ['#EF4444', '#2563EB', '#FACC15', '#10B981', '#EC4899', '#8B5CF6'];
+    for (let gi = 0; gi < 6; gi++) {
+      const ang = (gi / 6) * Math.PI * 2 + 0.35;
+      const gx = Math.cos(ang) * 2.55;
+      const gz = 0.15 + Math.sin(ang) * 2.55;
+      const bw = 0.92 + (gi % 2) * 0.28;
+      const bh = 0.78 + ((gi + 1) % 2) * 0.26;
+      const gBox = makeBox(THREE, bw, bh, bw, mats.get(giftColors[gi], { roughness: 0.48 }));
+      gBox.position.set(gx, 0.38 + bh / 2, gz);
+      gBox.rotation.y = ang;
+      const rib = makeBox(THREE, bw + 0.06, bh + 0.06, 0.18, mats.get('#FACC15', { roughness: 0.35 }));
+      rib.position.copy(gBox.position);
+      rib.rotation.y = ang;
+      g.add(gBox, rib);
+    }
+  } else if (variant === 'xmas_snowman') {
+    // Giant Festive Snowman Monument (~10.5 units tall) with Top Hat, Red Scarf, Gift Boxes & Vintage Lantern
+    const snowMat = mats.get('#FFFFFF', { roughness: 0.78 });
+    const snowPlinth = makeCyl(THREE, 4.0, 4.35, 0.42, 18, mats.get('#F1F5F9', { roughness: 0.8 }));
+    snowPlinth.position.set(0, 0.24, 0.15);
+    const bot = makeSphere(THREE, 2.25, 16, 12, snowMat);
+    bot.scale.set(1.06, 0.92, 1.06);
+    bot.position.set(0, 2.25, 0.1);
+    const mid = makeSphere(THREE, 1.62, 14, 10, snowMat);
+    mid.position.set(0, 4.75, 0.1);
+    const head = makeSphere(THREE, 1.15, 14, 10, snowMat);
+    head.position.set(0, 6.9, 0.1);
+    g.add(snowPlinth, bot, mid, head);
+
+    const redMat = mats.get('#DC2626', { roughness: 0.52 });
+    const scarfRing = makeCyl(THREE, 1.08, 1.12, 0.48, 14, redMat);
+    scarfRing.position.set(0, 5.9, 0.1);
+    const scarfTail = makeBox(THREE, 0.52, 1.9, 0.24, redMat);
+    scarfTail.position.set(0.68, 4.95, 1.38);
+    scarfTail.rotation.z = -0.22;
+    scarfTail.rotation.x = -0.18;
+    const hatMat = mats.get('#0F172A', { roughness: 0.45 });
+    const hatBrim = makeCyl(THREE, 1.48, 1.48, 0.16, 16, hatMat);
+    hatBrim.position.set(0, 7.9, 0.1);
+    hatBrim.rotation.z = -0.06;
+    const hatRibbon = makeCyl(THREE, 0.98, 0.98, 0.28, 16, redMat);
+    hatRibbon.position.set(0, 8.12, 0.1);
+    hatRibbon.rotation.z = -0.06;
+    const hatTop = makeCyl(THREE, 0.92, 0.95, 1.35, 16, hatMat);
+    hatTop.position.set(0.05, 8.85, 0.1);
+    hatTop.rotation.z = -0.06;
+    const nose = new THREE.Mesh(
+      new THREE.ConeGeometry(0.2, 0.95, 8),
+      mats.get('#F97316', { roughness: 0.5 })
+    );
+    nose.rotation.x = Math.PI / 2;
+    nose.position.set(0, 6.88, 1.48);
+    const coalMat = mats.get('#1E293B', { roughness: 0.65 });
+    [-0.38, 0.38].forEach((ex) => {
+      const eye = makeSphere(THREE, 0.13, 8, 8, coalMat);
+      eye.position.set(ex, 7.22, 1.15);
+      g.add(eye);
+    });
+    [5.3, 4.6, 3.9].forEach((by) => {
+      const btn = makeSphere(THREE, 0.16, 8, 8, coalMat);
+      btn.position.set(0, by, 1.65);
+      g.add(btn);
+    });
+    const twigMat = mats.get('#78350F', { roughness: 0.85 });
+    [-1, 1].forEach((sd) => {
+      const arm = makeCyl(THREE, 0.1, 0.12, 2.35, 6, twigMat);
+      arm.position.set(sd * 2.15, 5.15, 0.1);
+      arm.rotation.z = sd * 1.05;
+      const mitten = makeSphere(THREE, 0.32, 8, 8, redMat);
+      mitten.position.set(sd * 3.15, 5.75, 0.1);
+      g.add(arm, mitten);
+    });
+    const lampPost = makeCyl(THREE, 0.12, 0.15, 4.4, 8, hatMat);
+    lampPost.position.set(-3.1, 2.4, 1.7);
+    const lanternGlass = makeBox(
+      THREE,
+      0.58,
+      0.72,
+      0.58,
+      mats.get('#FEF08A', { emissive: '#FACC15', emissiveIntensity: isNight ? 2.5 : 1.0 }),
+      false,
+      false
+    );
+    lanternGlass.position.set(-3.1, 4.7, 1.7);
+    const miniPine = makeCone(THREE, 1.15, 2.9, 8, mats.get('#15803D', { roughness: 0.76 }));
+    miniPine.position.set(3.05, 1.75, -0.8);
+    g.add(scarfRing, scarfTail, hatBrim, hatRibbon, hatTop, nose, lampPost, lanternGlass, miniPine);
+  } else if (variant === 'xmas_sleigh') {
+    // Festive Crimson & Gold Sleigh overflowing with Gifts + Twin Reindeer with Glowing Red Nose
+    const snowBase = makeBox(THREE, 9.8, 0.24, 6.2, mats.get('#F8FAFC', { roughness: 0.78 }), false, true);
+    snowBase.position.set(0, 0.2, 0.2);
+    const redMat = mats.get('#DC2626', { roughness: 0.42 });
+    const goldMat = mats.get('#FACC15', { roughness: 0.28, metalness: 0.6 });
+    const sleighBody = makeBox(THREE, 3.6, 1.65, 2.3, redMat);
+    sleighBody.position.set(-1.75, 1.45, 0.2);
+    const sleighBack = makeBox(THREE, 0.55, 2.25, 2.35, redMat);
+    sleighBack.position.set(-3.45, 2.2, 0.2);
+    sleighBack.rotation.z = 0.22;
+    const sleighTrim = makeBox(THREE, 3.7, 0.2, 2.42, goldMat);
+    sleighTrim.position.set(-1.75, 2.28, 0.2);
+    [-0.95, 1.35].forEach((rz) => {
+      const runner = makeBox(THREE, 4.4, 0.18, 0.16, goldMat);
+      runner.position.set(-1.6, 0.42, rz);
+      const strutA = makeBox(THREE, 0.16, 0.6, 0.16, goldMat);
+      strutA.position.set(-2.9, 0.68, rz);
+      const strutB = makeBox(THREE, 0.16, 0.6, 0.16, goldMat);
+      strutB.position.set(-0.4, 0.68, rz);
+      g.add(runner, strutA, strutB);
+    });
+    // Mound of oversized colorful gift boxes on sleigh
+    const sackGifts = [
+      { x: -2.2, y: 2.65, z: 0.2, s: 1.05, c: '#2563EB' },
+      { x: -1.25, y: 2.55, z: -0.2, s: 0.92, c: '#10B981' },
+      { x: -1.45, y: 2.75, z: 0.65, s: 0.85, c: '#F59E0B' },
+      { x: -2.05, y: 3.45, z: 0.22, s: 0.76, c: '#EC4899' },
+    ];
+    sackGifts.forEach((sg) => {
+      const box = makeBox(THREE, sg.s, sg.s, sg.s, mats.get(sg.c, { roughness: 0.45 }));
+      box.position.set(sg.x, sg.y, sg.z);
+      const rib = makeBox(THREE, sg.s + 0.06, sg.s + 0.06, 0.16, goldMat);
+      rib.position.copy(box.position);
+      g.add(box, rib);
+    });
+    // Twin Standing Reindeer in front of sleigh
+    const deerMat = mats.get('#92400E', { roughness: 0.72 });
+    const antlerMat = mats.get('#FEF3C7', { roughness: 0.6 });
+    [
+      { x: 2.35, z: -0.75, isRudolph: true },
+      { x: 2.15, z: 1.05, isRudolph: false },
+    ].forEach((rd) => {
+      const body = makeBox(THREE, 1.65, 0.85, 0.75, deerMat);
+      body.position.set(rd.x, 1.38, rd.z);
+      const neck = makeBox(THREE, 0.45, 0.95, 0.45, deerMat);
+      neck.position.set(rd.x + 0.68, 2.0, rd.z);
+      neck.rotation.z = -0.35;
+      const dHead = makeBox(THREE, 0.72, 0.52, 0.52, deerMat);
+      dHead.position.set(rd.x + 0.95, 2.48, rd.z);
+      const noseCol = rd.isRudolph ? '#EF4444' : '#1E293B';
+      const dNose = makeSphere(
+        THREE,
+        0.16,
+        8,
+        8,
+        mats.get(noseCol, {
+          emissive: rd.isRudolph ? '#EF4444' : null,
+          emissiveIntensity: rd.isRudolph ? (isNight ? 2.6 : 1.1) : 0,
+        }),
+        false,
+        false
+      );
+      dNose.position.set(rd.x + 1.35, 2.48, rd.z);
+      [-0.22, 0.22].forEach((az) => {
+        const ant = makeBox(THREE, 0.1, 0.68, 0.1, antlerMat);
+        ant.position.set(rd.x + 0.85, 2.95, rd.z + az);
+        ant.rotation.z = 0.28;
+        g.add(ant);
+      });
+      [
+        [-0.55, -0.22], [-0.55, 0.22], [0.55, -0.22], [0.55, 0.22],
+      ].forEach(([lx, lz]) => {
+        const leg = makeCyl(THREE, 0.09, 0.08, 1.0, 6, deerMat);
+        leg.position.set(rd.x + lx, 0.7, rd.z + lz);
+        g.add(leg);
+      });
+      g.add(body, neck, dHead, dNose);
+    });
+    const harness = makeBox(THREE, 3.0, 0.08, 0.08, goldMat);
+    harness.position.set(0.75, 1.4, 0.2);
+    g.add(snowBase, sleighBody, sleighBack, sleighTrim, harness);
   } else {
     // Cozy Residential Cottage
     const W = 7.2;
@@ -2770,7 +3112,7 @@ function buildChibiCharacter3D(THREE, mats, shadowTex, member, isMe) {
   bodyRoot.scale.setScalar(bodyScale);
   root.add(bodyRoot);
 
-  const skinMat = mats.get(isDad ? '#FAD3AC' : '#FFE3C6', { roughness: 0.66 });
+  const skinMat = mats.get(isDad ? '#FAD3AC' : '#FFE3C6', { roughness: 0.90 });
   const shirtMat = mats.get(member.shirtColor || '#38BDF8', { roughness: 0.72 });
   const pantsMat = mats.get(member.pantsColor || '#334155', { roughness: 0.76 });
   const shoeMat = mats.get(isDad ? '#475569' : isMom ? '#EC4899' : '#EF4444', { roughness: 0.48 });
@@ -6062,9 +6404,18 @@ export async function createScene3D(canvasEl) {
   leaderTex.anisotropy = maxAniso;
   let lastLeaderSig = '';
 
-  function updateLeaderBoardTexture(rows, brand) {
-    const list = Array.isArray(rows) ? rows : [];
-    const sig = `${brand}|` + list.map((r) => `${r.name}:${r.points}:${r.unitLabel}:${r.speakingLevel}:${r.achievementCount}/${r.achievementTotal}`).join(';');
+  function updateLeaderBoardTexture(rows, brand, leaderboardPages, nowMs) {
+    const pages =
+      Array.isArray(leaderboardPages) && leaderboardPages.length > 0
+        ? leaderboardPages
+        : [{ slug: 'home', familyName: brand, kids: Array.isArray(rows) ? rows : [] }];
+    const pageIdx = pages.length > 1 ? Math.floor((nowMs || 0) / 5000) % pages.length : 0;
+    const activePage = pages[pageIdx] || pages[0];
+    const activeBrand = String(activePage?.familyName || brand || 'B2KS').trim() || 'B2KS';
+    const list = Array.isArray(activePage?.kids) ? activePage.kids : [];
+    const sig =
+      `${pageIdx}/${pages.length}|${activeBrand}|` +
+      list.map((r) => `${r.name}:${r.points}:${r.unitLabel}:${r.speakingLevel}:${r.achievementCount}/${r.achievementTotal}`).join(';');
     if (sig === lastLeaderSig) return;
     lastLeaderSig = sig;
     const ctx = leaderCtx;
@@ -6085,10 +6436,23 @@ export async function createScene3D(canvasEl) {
     ctx.fillRect(20, 20, 728, 76);
 
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = 'bold 34px sans-serif';
-    ctx.textAlign = 'center';
+    ctx.font = pages.length > 1 ? 'bold 29px sans-serif' : 'bold 34px sans-serif';
+    ctx.textAlign = pages.length > 1 ? 'left' : 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`🏆 LEADER BOARD — GIA ĐÌNH ${brand.toUpperCase()} 🏆`, 384, 58);
+    const hdrLabel = `🏆 LEADER BOARD — GIA ĐÌNH ${activeBrand.toUpperCase()}`;
+    ctx.fillText(pages.length > 1 ? hdrLabel.slice(0, 34) : `${hdrLabel} 🏆`, pages.length > 1 ? 36 : 384, 58);
+
+    if (pages.length > 1) {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+      ctx.fillRect(606, 36, 126, 44);
+      ctx.strokeStyle = '#FEF08A';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(606, 36, 126, 44);
+      ctx.fillStyle = '#FEF08A';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`Trang ${pageIdx + 1}/${pages.length}`, 669, 58);
+    }
 
     // Table headers
     ctx.fillStyle = '#94A3B8';
@@ -6316,20 +6680,22 @@ export async function createScene3D(canvasEl) {
   };
   function updateFleaMarketLedSlot(listings, brand, isNight) {
     const cleanListings = Array.isArray(listings) ? listings.filter((x) => x && x.sellerName) : [];
-    const sellerNames = [];
-    for (let i = cleanListings.length - 1; i >= 0 && sellerNames.length < 4; i--) {
+    const sellerTags = [];
+    for (let i = cleanListings.length - 1; i >= 0 && sellerTags.length < 5; i--) {
       const s = String(cleanListings[i].sellerName || '').trim();
-      if (s && !sellerNames.includes(s)) sellerNames.push(s);
+      const fam = String(cleanListings[i].sellerFamilyName || '').trim();
+      const tag = fam ? `${s} (${fam})` : s;
+      if (s && !sellerTags.includes(tag)) sellerTags.push(tag);
     }
     const text =
-      sellerNames.length > 0
-        ? sellerNames.map((n) => `🎪 ${n} đã đăng bán vật phẩm`).join('   ✦   ') + '   ✦   Ghé Chợ Trời mua ngay!'
-        : `🎪 Chợ Trời ${brand} — Nơi giao lưu & trao đổi vật phẩm cùng bạn bè các khu phố!`;
+      sellerTags.length > 0
+        ? sellerTags.map((t) => `🎪 ${t} đã đăng bán vật phẩm`).join('   ✦   ') + '   ✦   Ghé Chợ Trời Toàn Khu Phố mua ngay!'
+        : '🎪 Chợ Trời Chung Toàn Khu Phố — Nơi giao lưu, đăng bán & mua sắm vật phẩm đồng bộ mọi gia đình!';
     updateLedBoardSlot(
       fleaLedSlot,
       {
         text,
-        headerText: '🎪 CHỢ TRỜI GIA ĐÌNH',
+        headerText: '🎪 CHỢ TRỜI TOÀN KHU PHỐ',
         fontSize: 106,
         textColor: '#FEF08A',
         bgColor: '#451A03',
@@ -6552,62 +6918,226 @@ export async function createScene3D(canvasEl) {
         grp.add(bankMesh, waterMesh);
       }
 
-      // Moored scenic rowboats on the river
+      // Moored Luxury Yacht docked beside the scenic north riverbank + colorful kayaks
+      const yachtWorldX = 1600;
+      const yachtRiverY = getRiverCenterYAtX(yachtWorldX);
+      const riverSlope = Math.atan2(
+        getRiverCenterYAtX(yachtWorldX + 40) - getRiverCenterYAtX(yachtWorldX - 40),
+        80
+      );
+      const yachtX = yachtWorldX * WORLD_SCALE;
+      const yachtZ = (yachtRiverY - 24) * WORLD_SCALE;
+
+      // Wooden mooring jetty / pier reaching out from north riverbank
+      const pierGrp = new THREE.Group();
+      const pierDeck = makeBox(THREE, 2.8, 0.2, 4.6, bridgePlankMat, true, true);
+      pierDeck.position.set(yachtX, 0.24, (yachtRiverY - 78) * WORLD_SCALE);
+      pierGrp.add(pierDeck);
+      [-1.1, 1.1].forEach((px) => {
+        [-1.8, 0.2, 2.0].forEach((pz) => {
+          const post = makeCyl(THREE, 0.14, 0.16, 1.1, 8, bridgeWoodMat);
+          post.position.set(yachtX + px, 0.45, (yachtRiverY - 78) * WORLD_SCALE + pz);
+          pierGrp.add(post);
+        });
+      });
+      grp.add(pierGrp);
+
+      // Sleek Modern Luxury Yacht (Du thuyền)
+      const yachtGrp = new THREE.Group();
+      yachtGrp.position.set(yachtX, 0.28, yachtZ);
+      yachtGrp.rotation.y = -riverSlope;
+      const yachtHullMat = mats.get('#FFFFFF', { roughness: 0.25, metalness: 0.15 });
+      const navyStripeMat = mats.get('#1E3A8A', { roughness: 0.35, metalness: 0.2 });
+      const teakMat = mats.get('#B45309', { roughness: 0.68 });
+      const salonGlassMat = mats.get(lighting.isNight ? '#FEF08A' : '#0284C7', {
+        roughness: 0.12,
+        metalness: 0.28,
+        emissive: lighting.isNight ? '#FBBF24' : null,
+        emissiveIntensity: lighting.isNight ? 1.6 : 0,
+      });
+      const hullMain = makeBox(THREE, 9.6, 1.15, 2.9, yachtHullMat, true, false);
+      hullMain.position.set(-0.4, 0.45, 0);
+      const hullBow = new THREE.Mesh(new THREE.ConeGeometry(1.45, 3.2, 4), yachtHullMat);
+      hullBow.rotation.z = -Math.PI / 2;
+      hullBow.rotation.x = Math.PI / 4;
+      hullBow.scale.set(0.75, 1.0, 1.35);
+      hullBow.position.set(5.95, 0.52, 0);
+      const stripe = makeBox(THREE, 9.9, 0.24, 2.98, navyStripeMat);
+      stripe.position.set(-0.2, 0.36, 0);
+      const mainDeck = makeBox(THREE, 9.2, 0.14, 2.6, teakMat);
+      mainDeck.position.set(-0.3, 1.05, 0);
+      const lowerCabin = makeBox(THREE, 5.4, 1.08, 2.2, yachtHullMat, true, false);
+      lowerCabin.position.set(-0.2, 1.62, 0);
+      const cabinGlass = makeBox(THREE, 5.5, 0.65, 2.26, salonGlassMat);
+      cabinGlass.position.set(-0.2, 1.68, 0);
+      const upperDeck = makeBox(THREE, 3.6, 0.82, 1.85, yachtHullMat, true, false);
+      upperDeck.position.set(-0.6, 2.48, 0);
+      const flyCanopy = makeBox(THREE, 3.9, 0.16, 2.0, navyStripeMat);
+      flyCanopy.position.set(-0.6, 3.12, 0);
+      const radarArch = makeBox(THREE, 0.25, 0.95, 1.9, yachtHullMat);
+      radarArch.position.set(-1.7, 3.5, 0);
+      const yachtBeacon = makeSphere(
+        THREE,
+        0.16,
+        8,
+        8,
+        mats.get('#38BDF8', { emissive: '#38BDF8', emissiveIntensity: lighting.isNight ? 2.4 : 0.9 }),
+        false,
+        false
+      );
+      yachtBeacon.position.set(-1.7, 4.1, 0);
+      yachtGrp.add(hullMain, hullBow, stripe, mainDeck, lowerCabin, cabinGlass, upperDeck, flyCanopy, radarArch, yachtBeacon);
+      yachtGrp.userData.yachtBaseY = 0.28;
+      yachtGrp.userData.yachtFloat = true;
+      grp.add(yachtGrp);
+      animatedProps.push(yachtGrp);
+
+      // Scenic small leisure kayaks near outer river bends
       [
-        { x: 460, rot: 0.18, col: '#EA580C' },
-        { x: 1580, rot: -0.15, col: '#EAB308' },
-        { x: 2740, rot: 0.25, col: '#0284C7' },
+        { x: 420, rot: 0.18, col: '#EA580C' },
+        { x: 2760, rot: -0.22, col: '#0284C7' },
       ].forEach((rb) => {
-        const boat = makeBox(THREE, 3.4, 0.58, 1.35, mats.get(rb.col, { roughness: 0.55 }), true, false);
-        boat.position.set(rb.x * WORLD_SCALE, 0.24, getRiverCenterYAtX(rb.x) * WORLD_SCALE);
+        const boat = makeBox(THREE, 2.9, 0.48, 1.1, mats.get(rb.col, { roughness: 0.52 }), true, false);
+        boat.position.set(rb.x * WORLD_SCALE, 0.22, (getRiverCenterYAtX(rb.x) + 12) * WORLD_SCALE);
         boat.rotation.y = rb.rot;
         grp.add(boat);
       });
     }
 
-    // 4. BRIDGES (rendered for both lake_park & riverside)
-    terrainCfg.bridges.forEach((br) => {
+    // 4. BRIDGES (Modern Cable-Stayed Bridges on riverside with night twinkling LEDs; Wooden bridges on lake_park)
+    const bridgeVectorTmpA = new THREE.Vector3();
+    const bridgeVectorTmpB = new THREE.Vector3();
+    const bridgeAxisUp = new THREE.Vector3(0, 1, 0);
+    terrainCfg.bridges.forEach((br, brIdx) => {
       const bw = (br.x2 - br.x1) * WORLD_SCALE;
       const bd = (br.y2 - br.y1) * WORLD_SCALE;
       const bx = ((br.x1 + br.x2) * 0.5) * WORLD_SCALE;
       const bz = ((br.y1 + br.y2) * 0.5) * WORLD_SCALE;
 
       const isWood = br.style === 'wood';
-      const deckMat = isWood ? bridgePlankMat : stoneArchMat;
-      const railMat = isWood ? bridgeWoodMat : stoneParapetMat;
+      if (isWood) {
+        const deck = makeBox(THREE, bw, 0.34, bd, bridgePlankMat, true, true);
+        deck.position.set(bx, 0.29, bz);
+        grp.add(deck);
 
-      const deck = makeBox(THREE, bw, 0.34, bd, deckMat, true, true);
-      deck.position.set(bx, 0.29, bz);
-      grp.add(deck);
-
-      if (br.orientation === 'v') {
-        const railL = makeBox(THREE, 0.32, 0.85, bd, railMat, true, false);
-        railL.position.set(bx - bw * 0.5 + 0.18, 0.72, bz);
-        const railR = makeBox(THREE, 0.32, 0.85, bd, railMat, true, false);
-        railR.position.set(bx + bw * 0.5 - 0.18, 0.72, bz);
-        grp.add(railL, railR);
-        // Pylons
-        for (let oz = -bd * 0.4; oz <= bd * 0.4 + 0.1; oz += bd * 0.4) {
-          [-bw * 0.5 + 0.18, bw * 0.5 - 0.18].forEach((ox) => {
-            const p = makeCyl(THREE, 0.22, 0.25, 1.35, 8, railMat, true, false);
-            p.position.set(bx + ox, 0.65, bz + oz);
-            grp.add(p);
-          });
+        if (br.orientation === 'v') {
+          const railL = makeBox(THREE, 0.32, 0.85, bd, bridgeWoodMat, true, false);
+          railL.position.set(bx - bw * 0.5 + 0.18, 0.72, bz);
+          const railR = makeBox(THREE, 0.32, 0.85, bd, bridgeWoodMat, true, false);
+          railR.position.set(bx + bw * 0.5 - 0.18, 0.72, bz);
+          grp.add(railL, railR);
+          for (let oz = -bd * 0.4; oz <= bd * 0.4 + 0.1; oz += bd * 0.4) {
+            [-bw * 0.5 + 0.18, bw * 0.5 - 0.18].forEach((ox) => {
+              const p = makeCyl(THREE, 0.22, 0.25, 1.35, 8, bridgeWoodMat, true, false);
+              p.position.set(bx + ox, 0.65, bz + oz);
+              grp.add(p);
+            });
+          }
+        } else {
+          const railT = makeBox(THREE, bw, 0.85, 0.32, bridgeWoodMat, true, false);
+          railT.position.set(bx, 0.72, bz - bd * 0.5 + 0.18);
+          const railB = makeBox(THREE, bw, 0.85, 0.32, bridgeWoodMat, true, false);
+          railB.position.set(bx, 0.72, bz + bd * 0.5 - 0.18);
+          grp.add(railT, railB);
+          for (let ox = -bw * 0.4; ox <= bw * 0.4 + 0.1; ox += bw * 0.4) {
+            [-bd * 0.5 + 0.18, bd * 0.5 - 0.18].forEach((oz) => {
+              const p = makeCyl(THREE, 0.22, 0.25, 1.35, 8, bridgeWoodMat, true, false);
+              p.position.set(bx + ox, 0.65, bz + oz);
+              grp.add(p);
+            });
+          }
         }
-      } else {
-        const railT = makeBox(THREE, bw, 0.85, 0.32, railMat, true, false);
-        railT.position.set(bx, 0.72, bz - bd * 0.5 + 0.18);
-        const railB = makeBox(THREE, bw, 0.85, 0.32, railMat, true, false);
-        railB.position.set(bx, 0.72, bz + bd * 0.5 - 0.18);
-        grp.add(railT, railB);
-        for (let ox = -bw * 0.4; ox <= bw * 0.4 + 0.1; ox += bw * 0.4) {
-          [-bd * 0.5 + 0.18, bd * 0.5 - 0.18].forEach((oz) => {
-            const p = makeCyl(THREE, 0.22, 0.25, 1.35, 8, railMat, true, false);
-            p.position.set(bx + ox, 0.65, bz + oz);
-            grp.add(p);
-          });
-        }
+        return;
       }
+
+      // Modern Cable-Stayed Bridge (Cầu Dây Văng) for Riverside map
+      const bridgeGrp = new THREE.Group();
+      const whiteConcreteMat = mats.get('#F8FAFC', { roughness: 0.42 });
+      const tealDeckTrimMat = mats.get('#0EA5E9', { roughness: 0.35, emissive: lighting.isNight ? '#0284C7' : null, emissiveIntensity: lighting.isNight ? 0.65 : 0 });
+      const bridgeAsphaltMat = mats.get('#1E293B', { roughness: 0.82 });
+      const steelCableMat = mats.get('#E2E8F0', { roughness: 0.22, metalness: 0.75, emissive: lighting.isNight ? '#38BDF8' : null, emissiveIntensity: lighting.isNight ? 0.38 : 0 });
+
+      const baseDeck = makeBox(THREE, bw + 0.7, 0.4, bd, whiteConcreteMat, true, true);
+      baseDeck.position.set(bx, 0.3, bz);
+      const roadStrip = makeBox(THREE, bw - 1.2, 0.43, bd + 0.04, bridgeAsphaltMat, false, true);
+      roadStrip.position.set(bx, 0.31, bz);
+      const curbL = makeBox(THREE, 0.32, 0.68, bd, tealDeckTrimMat, true, false);
+      curbL.position.set(bx - bw * 0.5 - 0.1, 0.68, bz);
+      const curbR = makeBox(THREE, 0.32, 0.68, bd, tealDeckTrimMat, true, false);
+      curbR.position.set(bx + bw * 0.5 + 0.1, 0.68, bz);
+      bridgeGrp.add(baseDeck, roadStrip, curbL, curbR);
+
+      // Twin towering sculpted white A-frame Pylons + crossbeams + stay cables
+      const pylonH = 10.6;
+      const pylonXLeft = bx - bw * 0.5 - 0.28;
+      const pylonXRight = bx + bw * 0.5 + 0.28;
+      const twinkleEntries = [];
+      const ledColors = ['#38BDF8', '#FACC15', '#F472B6', '#34D399'];
+
+      [pylonXLeft, pylonXRight].forEach((px, pSideIdx) => {
+        const legFront = makeBox(THREE, 0.58, pylonH, 0.66, whiteConcreteMat, true, false);
+        legFront.position.set(px, pylonH * 0.5 + 0.2, bz + 1.05);
+        legFront.rotation.x = 0.095;
+        const legBack = makeBox(THREE, 0.58, pylonH, 0.66, whiteConcreteMat, true, false);
+        legBack.position.set(px, pylonH * 0.5 + 0.2, bz - 1.05);
+        legBack.rotation.x = -0.095;
+        const crossUpper = makeBox(THREE, 0.62, 0.52, 1.45, tealDeckTrimMat);
+        crossUpper.position.set(px, pylonH * 0.82, bz);
+        const crossMid = makeBox(THREE, 0.62, 0.42, 1.85, whiteConcreteMat);
+        crossMid.position.set(px, pylonH * 0.52, bz);
+        const beacon = makeSphere(
+          THREE,
+          0.26,
+          8,
+          8,
+          mats.get('#FDE047', { emissive: '#F59E0B', emissiveIntensity: lighting.isNight ? 2.5 : 0.8 }),
+          false,
+          false
+        );
+        beacon.position.set(px, pylonH + 0.42, bz);
+        bridgeGrp.add(legFront, legBack, crossUpper, crossMid, beacon);
+
+        // Stay cables radiating from upper & mid pylon anchors out along deck sides
+        const anchorsZ = [-bd * 0.45, -bd * 0.31, -bd * 0.17, bd * 0.17, bd * 0.31, bd * 0.45];
+        anchorsZ.forEach((az, cIdx) => {
+          const anchorRatio = Math.abs(az) / (bd * 0.5);
+          const topY = pylonH * (0.64 + anchorRatio * 0.31);
+          bridgeVectorTmpA.set(px, topY, bz);
+          bridgeVectorTmpB.set(px, 0.82, bz + az);
+          const cableLen = bridgeVectorTmpA.distanceTo(bridgeVectorTmpB);
+          const cableMesh = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.048, 0.048, cableLen, 6),
+            steelCableMat
+          );
+          cableMesh.position.copy(bridgeVectorTmpA).add(bridgeVectorTmpB).multiplyScalar(0.5);
+          bridgeVectorTmpB.sub(bridgeVectorTmpA).normalize();
+          cableMesh.quaternion.setFromUnitVectors(bridgeAxisUp, bridgeVectorTmpB);
+          bridgeGrp.add(cableMesh);
+
+          // Twinkling night LED node at deck anchor + mid-cable
+          if (lighting.isNight) {
+            const cHex = ledColors[(cIdx + pSideIdx + brIdx) % ledColors.length];
+            const bulbMat = new THREE.MeshStandardMaterial({
+              color: new THREE.Color(cHex),
+              emissive: new THREE.Color(cHex),
+              emissiveIntensity: 1.8,
+              roughness: 0.2,
+            });
+            const deckBulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 6), bulbMat);
+            deckBulb.position.set(px, 1.08, bz + az);
+            const midBulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6), bulbMat);
+            midBulb.position.copy(cableMesh.position);
+            bridgeGrp.add(deckBulb, midBulb);
+            twinkleEntries.push({ mat: bulbMat, phase: (cIdx * 0.85) + (pSideIdx * 1.4) + (brIdx * 2.1) });
+          }
+        });
+      });
+
+      if (twinkleEntries.length > 0) {
+        bridgeGrp.userData.bridgeTwinkle = twinkleEntries;
+        animatedProps.push(bridgeGrp);
+      }
+      grp.add(bridgeGrp);
     });
 
     // Distant rolling pastel hills along horizon
@@ -7592,6 +8122,7 @@ export async function createScene3D(canvasEl) {
       foreignNpcs,
       helperRobots,
       kidsLeaderboard,
+      leaderboardPages = [],
       visitingSlug = null,
       remoteActors = [],
       tapTarget,
@@ -7603,7 +8134,7 @@ export async function createScene3D(canvasEl) {
 
     const brandName = (state.familyName || 'B2KS').trim() || 'B2KS';
     updateAtmosphere(lighting, weather, me.scene, nowMs);
-    updateLeaderBoardTexture(kidsLeaderboard, brandName);
+    updateLeaderBoardTexture(kidsLeaderboard, brandName, leaderboardPages, nowMs);
     const b1Cfg = state.billboards?.board1 || (state.billboardText ? { ...FALLBACK_BOARD_1, text: state.billboardText } : FALLBACK_BOARD_1);
     const b2Cfg = state.billboards?.board2 || FALLBACK_BOARD_2;
     updateLedBoardSlot(ledBoards[0], b1Cfg, FALLBACK_BOARD_1, brandName, Boolean(lighting.isNight));
@@ -7730,6 +8261,15 @@ export async function createScene3D(canvasEl) {
       if (obj.userData.soccerBall) {
         obj.userData.soccerBall.position.x = Math.sin(nowMs * 0.0025) * 1.6;
         obj.userData.soccerBall.position.y = 0.45 + Math.abs(Math.sin(nowMs * 0.005)) * 0.25;
+      }
+      if (obj.userData.yachtFloat) {
+        obj.position.y = (obj.userData.yachtBaseY || 0.28) + Math.sin(nowMs * 0.002) * 0.045;
+        obj.rotation.x = Math.sin(nowMs * 0.0017) * 0.015;
+      }
+      if (Array.isArray(obj.userData.bridgeTwinkle)) {
+        obj.userData.bridgeTwinkle.forEach((tw) => {
+          tw.mat.emissiveIntensity = 1.0 + 1.55 * (0.5 + 0.5 * Math.sin(nowMs * 0.0052 + tw.phase));
+        });
       }
     });
 
@@ -8366,7 +8906,7 @@ export async function createScene3D(canvasEl) {
       });
 
       playerNightLight.position.set(me.x * WORLD_SCALE, 2.4, me.y * WORLD_SCALE);
-      playerNightLight.intensity = 2.4 * nightBoost;
+      playerNightLight.intensity = 0;
       interiorPointLights.forEach((pl) => {
         pl.intensity = 0;
       });

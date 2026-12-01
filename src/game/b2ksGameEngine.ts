@@ -565,8 +565,34 @@ export function initB2KSGameEngine() {
   let lastVisitingSharedFetchAt = 0;
   let lastLocalFleaMarketMutationAt = 0;
   const claimingFleaPayoutIds = new Set<string>();
+  let globalLeaderboardDirectoryCache: OtherFamilySummary[] = [];
+  let lastLeaderboardDirFetchAt = 0;
   let lastVisitorMessagesSig = '';
   let lastTasksModalListSig = '';
+
+  function isDemoNeighborhood(slug?: string | null, familyName?: string | null): boolean {
+    const s = String(slug || '').trim().toLowerCase();
+    const fn = String(familyName || '').trim().toLowerCase();
+    return s === 'demo' || s.startsWith('demo_') || fn === 'demo';
+  }
+
+  function extractMemberLeaderboardStats(m: any) {
+    const ep = m?.englishProgress;
+    const maxU = Math.max(
+      Number(ep?.[4]?.unit) || 1,
+      Number(ep?.[5]?.unit) || 1,
+      Number(ep?.[6]?.unit) || 1,
+      Number(ep?.[7]?.unit) || 1,
+      Number(ep?.[8]?.unit) || 1,
+      Number(ep?.[9]?.unit) || 1
+    );
+    return {
+      unitLabel: `U.${maxU || 1}`,
+      speakingLevel: Number(m?.speakingLevel) || 1,
+      achievementCount: Array.isArray(m?.unlockedAchievements) ? m.unlockedAchievements.length : 0,
+      achievementTotal: ACHIEVEMENT_CATALOG.length
+    };
+  }
 
   let phoneRemotePickerOpen = false;
   let phoneSelectedRemoteSlug: string | null = null;
@@ -637,7 +663,11 @@ export function initB2KSGameEngine() {
               role: String(m.role || 'Con gái'),
               age: typeof m.age === 'number' ? m.age : undefined,
               outfit: String(m.outfit || ''),
-              points: Number(m.points) || 0
+              points: Number(m.points) || 0,
+              unitLabel: typeof m.unitLabel === 'string' ? m.unitLabel : undefined,
+              speakingLevel: typeof m.speakingLevel === 'number' ? m.speakingLevel : undefined,
+              achievementCount: typeof m.achievementCount === 'number' ? m.achievementCount : undefined,
+              achievementTotal: typeof m.achievementTotal === 'number' ? m.achievementTotal : undefined
             }))
           });
         });
@@ -680,7 +710,8 @@ export function initB2KSGameEngine() {
                     role: String(m.role || 'Con gái'),
                     age: typeof m.age === 'number' ? m.age : undefined,
                     outfit: String(m.outfit || ''),
-                    points: Number(m.points) || 0
+                    points: Number(m.points) || 0,
+                    ...extractMemberLeaderboardStats(m)
                   }))
                 });
               }
@@ -794,7 +825,7 @@ export function initB2KSGameEngine() {
         billboards: visitingWorld.hostBillboards,
         billboardText: visitingWorld.hostBillboards.board1.text,
         mapTheme: visitingWorld.hostMapTheme || 'classic',
-        fleaMarketListings: visitingWorld.hostFleaMarketListings || []
+        fleaMarketListings: state.fleaMarketListings || []
       };
     }
     return state;
@@ -1496,6 +1527,8 @@ export function initB2KSGameEngine() {
   const SHARED_BIBLE_STORAGE_KEY = 'b2ks_shared_bible_bank_v1';
   const ADMIN_ANN_STORAGE_KEY = 'b2ks_global_admin_announcement_v1';
   const SEEN_ADMIN_ANN_TS_KEY = 'b2ks_seen_admin_ann_ts';
+  const GLOBAL_ACT_CFG_STORAGE_KEY = 'b2ks_global_activity_configs_v1';
+  const GLOBAL_FLEA_STORAGE_KEY = 'b2ks_global_flea_market_v1';
 
   let globalEnglishBank: EnglishQuestion[] = DEFAULT_ENGLISH_BANK.map((q) => ({ ...q }));
   let sharedEnglishBankUpdatedAt = 0;
@@ -1509,6 +1542,11 @@ export function initB2KSGameEngine() {
   let sharedBibleBankUpdatedAt = 0;
   let lastSharedBibleMetaCheckAt = 0;
 
+  let globalActivityConfigs: Record<ActivityConfigId, ActivityConfigItem> = { ...DEFAULT_ACTIVITY_CONFIGS };
+  let globalActivityConfigsUpdatedAt = 0;
+  let lastGlobalActCfgCheckAt = 0;
+  let lastGlobalFleaFetchAt = 0;
+
   let globalAdminAnnouncement: AdminAnnouncementConfig = {
     enabled: false,
     title: 'Thông báo từ Quản trị viên',
@@ -1517,6 +1555,173 @@ export function initB2KSGameEngine() {
     updatedBy: 'Admin'
   };
   let lastGlobalAdminAnnCheckAt = 0;
+
+  function normalizeActivityConfigsMap(raw: unknown): Record<ActivityConfigId, ActivityConfigItem> {
+    const out = { ...DEFAULT_ACTIVITY_CONFIGS };
+    if (raw && typeof raw === 'object') {
+      const obj = raw as Partial<Record<ActivityConfigId, Partial<ActivityConfigItem>>>;
+      (Object.keys(DEFAULT_ACTIVITY_CONFIGS) as ActivityConfigId[]).forEach((k) => {
+        const base = DEFAULT_ACTIVITY_CONFIGS[k];
+        const d = obj[k];
+        if (!d || typeof d !== 'object') return;
+        out[k] = {
+          ...base,
+          enabled: typeof d.enabled === 'boolean' ? d.enabled : base.enabled,
+          reward: Math.max(0, Math.min(200, Math.round(Number(d.reward ?? base.reward) || 0))),
+          cooldownMs:
+            base.cooldownMs !== undefined || d.cooldownMs !== undefined
+              ? Math.max(0, Math.min(3600000, Math.round(Number(d.cooldownMs ?? base.cooldownMs ?? 0) || 0)))
+              : undefined,
+          maxPerDay:
+            base.maxPerDay !== undefined || d.maxPerDay !== undefined
+              ? Math.max(1, Math.min(200, Math.round(Number(d.maxPerDay ?? base.maxPerDay ?? 1) || 1)))
+              : undefined
+        };
+      });
+    }
+    return out;
+  }
+
+  function loadLocalGlobalActivityConfigs() {
+    try {
+      const raw = localStorage.getItem(GLOBAL_ACT_CFG_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          globalActivityConfigs = normalizeActivityConfigsMap(parsed.configs || parsed);
+          globalActivityConfigsUpdatedAt = Number(parsed.updatedAt) || 0;
+          if (state) {
+            state.activityConfigs = { ...globalActivityConfigs };
+            state.activityConfigsUpdatedAt = globalActivityConfigsUpdatedAt;
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  function saveLocalGlobalActivityConfigs(configs: Record<ActivityConfigId, ActivityConfigItem>, ts: number) {
+    globalActivityConfigs = normalizeActivityConfigsMap(configs);
+    globalActivityConfigsUpdatedAt = ts;
+    try {
+      localStorage.setItem(
+        GLOBAL_ACT_CFG_STORAGE_KEY,
+        JSON.stringify({ configs: globalActivityConfigs, updatedAt: ts })
+      );
+    } catch {
+      // ignore
+    }
+    if (state) {
+      state.activityConfigs = { ...globalActivityConfigs };
+      state.activityConfigsUpdatedAt = ts;
+    }
+  }
+
+  function fetchGlobalActivityConfigs(force = false) {
+    if (!deviceConfig.firebaseUrl) return;
+    const now = Date.now();
+    if (!force && now - lastGlobalActCfgCheckAt < 10000) return;
+    lastGlobalActCfgCheckAt = now;
+    fetch(`${deviceConfig.firebaseUrl}/b2ks_global_activity_configs_v1.json`, { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((remote) => {
+        if (!remote || typeof remote !== 'object') return;
+        const remoteTs = Number(remote.updatedAt) || 0;
+        const rawConfigs = remote.configs || remote;
+        if (!rawConfigs || typeof rawConfigs !== 'object') return;
+        if (remoteTs > globalActivityConfigsUpdatedAt || (globalActivityConfigsUpdatedAt === 0 && remoteTs >= 0)) {
+          saveLocalGlobalActivityConfigs(normalizeActivityConfigsMap(rawConfigs), remoteTs || Date.now());
+          lastHudSignature = '';
+          updateHUD();
+          notifySubscribers();
+        }
+      })
+      .catch(() => {});
+  }
+
+  function loadLocalGlobalFleaMarket() {
+    try {
+      const raw = localStorage.getItem(GLOBAL_FLEA_STORAGE_KEY);
+      if (raw) {
+        const parsed = parseFleaMarketPayload(JSON.parse(raw));
+        if (parsed.hasPayload && state) {
+          state.fleaMarketListings = parsed.items;
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  function saveLocalGlobalFleaMarket(listings: FleaMarketListing[], ts = Date.now()) {
+    try {
+      localStorage.setItem(GLOBAL_FLEA_STORAGE_KEY, JSON.stringify({ items: listings, updatedAt: ts }));
+    } catch {
+      // ignore
+    }
+  }
+
+  function fetchGlobalFleaMarketListings(force = false) {
+    if (!deviceConfig.firebaseUrl) return;
+    const now = Date.now();
+    if (!force && Date.now() - lastLocalFleaMarketMutationAt < 2500) return;
+    if (!force && now - lastGlobalFleaFetchAt < 4500) return;
+    lastGlobalFleaFetchAt = now;
+    fetch(`${deviceConfig.firebaseUrl}/b2ks_global_flea_market_v1/listings.json`, { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((rawFlea) => {
+        if (Date.now() - lastLocalFleaMarketMutationAt < 2500) return;
+        const parsed = parseFleaMarketPayload(rawFlea);
+        if (!parsed.hasPayload) return;
+        const curSig = (state.fleaMarketListings || []).map((x) => `${x.id}:${x.price}`).join(',');
+        const nextSig = parsed.items.map((x) => `${x.id}:${x.price}`).join(',');
+        saveLocalGlobalFleaMarket(parsed.items, parsed.updatedAt || Date.now());
+        if (curSig !== nextSig) {
+          state.fleaMarketListings = parsed.items;
+          notifySubscribers();
+        }
+      })
+      .catch(() => {});
+  }
+
+  function refreshGlobalLeaderboardDirectory(force = false) {
+    if (!deviceConfig.firebaseUrl) return;
+    const now = Date.now();
+    if (!force && now - lastLeaderboardDirFetchAt < 15000) return;
+    lastLeaderboardDirFetchAt = now;
+    fetch(`${deviceConfig.firebaseUrl}/b2ks_family_directory.json`, { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((dirData) => {
+        if (!dirData || typeof dirData !== 'object') return;
+        const nextList: OtherFamilySummary[] = [];
+        Object.entries(dirData).forEach(([slug, val]: [string, any]) => {
+          if (!val || typeof val !== 'object' || val.deleted) return;
+          if (!Array.isArray(val.members) || val.members.length === 0) return;
+          const famName = String(val.familyName || slug).trim() || slug;
+          if (isDemoNeighborhood(slug, famName)) return;
+          nextList.push({
+            slug,
+            familyName: famName,
+            updatedAt: Number(val.updatedAt) || 0,
+            members: val.members.map((m: any) => ({
+              id: String(m.id || ''),
+              name: String(m.name || 'Thành viên'),
+              role: String(m.role || 'Con gái'),
+              age: typeof m.age === 'number' ? m.age : undefined,
+              outfit: String(m.outfit || ''),
+              points: Number(m.points) || 0,
+              unitLabel: typeof m.unitLabel === 'string' ? m.unitLabel : undefined,
+              speakingLevel: typeof m.speakingLevel === 'number' ? m.speakingLevel : undefined,
+              achievementCount: typeof m.achievementCount === 'number' ? m.achievementCount : undefined,
+              achievementTotal: typeof m.achievementTotal === 'number' ? m.achievementTotal : undefined
+            }))
+          });
+        });
+        globalLeaderboardDirectoryCache = nextList;
+      })
+      .catch(() => {});
+  }
 
   function normalizeAdminAnnouncement(raw: unknown): AdminAnnouncementConfig {
     const obj = raw && typeof raw === 'object' ? (raw as Partial<AdminAnnouncementConfig>) : {};
@@ -2023,6 +2228,8 @@ export function initB2KSGameEngine() {
   loadSharedSpeakingBank();
   loadSharedBibleBank();
   loadLocalAdminAnnouncement();
+  loadLocalGlobalActivityConfigs();
+  loadLocalGlobalFleaMarket();
 
   function getCurrentUser(): Member {
     return state.members.find((m) => m.id === state.currentUserId) || state.members[0];
@@ -2267,7 +2474,7 @@ export function initB2KSGameEngine() {
 
   function getActivityConfig(actId: ActivityConfigId): ActivityConfigItem {
     const base = DEFAULT_ACTIVITY_CONFIGS[actId];
-    const custom = state.activityConfigs?.[actId];
+    const custom = globalActivityConfigs?.[actId] || state.activityConfigs?.[actId];
     return custom ? { ...base, ...custom } : { ...base };
   }
 
@@ -2804,7 +3011,8 @@ export function initB2KSGameEngine() {
         role: m.role,
         age: m.age,
         outfit: m.outfit || '',
-        points: m.points
+        points: m.points,
+        ...extractMemberLeaderboardStats(m)
       }))
     };
     fetch(`${deviceConfig.firebaseUrl}/b2ks_family_directory/${slug}.json`, {
@@ -2833,8 +3041,9 @@ export function initB2KSGameEngine() {
     const now = Date.now();
     lastLocalFleaMarketMutationAt = now;
     state.fleaMarketListings = cleanList;
+    saveLocalGlobalFleaMarket(cleanList, now);
     if (!deviceConfig.firebaseUrl) return;
-    fetch(`${deviceConfig.firebaseUrl}/${getFirebaseBasePath()}/flea_market.json`, {
+    fetch(`${deviceConfig.firebaseUrl}/b2ks_global_flea_market_v1/listings.json`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ items: cleanList, updatedAt: now })
@@ -8925,6 +9134,9 @@ export function initB2KSGameEngine() {
         syncSeenTasksBaseline();
         updateNotificationHudUI();
         fetchGlobalAdminAnnouncement(true);
+        fetchGlobalActivityConfigs(true);
+        fetchGlobalFleaMarketListings(true);
+        refreshGlobalLeaderboardDirectory(true);
         lastHudSignature = '';
         updateHUD();
       }
@@ -9831,7 +10043,8 @@ export function initB2KSGameEngine() {
                   role: m.role,
                   age: m.age,
                   outfit: m.outfit || '',
-                  points: m.points
+                  points: m.points,
+                  ...extractMemberLeaderboardStats(m)
                 }))
               })
             })
@@ -9841,6 +10054,34 @@ export function initB2KSGameEngine() {
         }
       }
       return { ok: true, msg: `💰 Đã cập nhật điểm & ngân sách Phụ huynh khu phố "${targetShared.familyName || slug}"!` };
+    },
+    adminSetActivityConfigs: async (configs: Record<ActivityConfigId, ActivityConfigItem>) => {
+      if (getActiveFamilySlug() !== 'b2ks' || getCurrentUser().role !== 'Bố') {
+        return { ok: false, msg: '❌ Chỉ Quản trị viên mới có quyền chỉnh sửa Hoạt động & Điểm toàn hệ thống!' };
+      }
+      const now = Date.now();
+      const sanitized = normalizeActivityConfigsMap(configs);
+      saveLocalGlobalActivityConfigs(sanitized, now);
+      if (deviceConfig.firebaseUrl) {
+        try {
+          const res = await fetch(`${deviceConfig.firebaseUrl}/b2ks_global_activity_configs_v1.json`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              configs: sanitized,
+              updatedAt: now,
+              updatedBy: getCurrentUser().name || 'Admin'
+            })
+          });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+        } catch {
+          return { ok: false, msg: '❌ Lỗi đồng bộ cấu hình Hoạt động & Điểm lên Firebase!' };
+        }
+      }
+      saveGame(true);
+      updateHUD();
+      notifySubscribers();
+      return { ok: true, msg: '⚙️ Đã lưu & đồng bộ Hoạt động & Điểm cho tất cả khu phố!' };
     },
     getAdminAnnouncement: () => ({ ...globalAdminAnnouncement }),
     setAdminAnnouncement: async (cfg: { enabled: boolean; title: string; content: string }) => {
@@ -10038,6 +10279,9 @@ export function initB2KSGameEngine() {
       updateFamilyBrandingDOM();
       updateHUD();
       fetchGlobalAdminAnnouncement(true);
+      fetchGlobalActivityConfigs(true);
+      fetchGlobalFleaMarketListings(true);
+      refreshGlobalLeaderboardDirectory(true);
       pullFromFirebase();
       notifySubscribers();
       return {
@@ -10070,26 +10314,23 @@ export function initB2KSGameEngine() {
       });
       return out;
     },
-    getActiveFleaMarketListings: () =>
-      isVisitingWorld() && visitingWorld
-        ? visitingWorld.hostFleaMarketListings || []
-        : state.fleaMarketListings || [],
+    getActiveFleaMarketListings: () => state.fleaMarketListings || [],
     buyFleaMarketListing: async (listing: FleaMarketListing) => {
       const me = getCurrentUser();
       ensureMemberProps(me);
-      const visiting = isVisitingWorld() && visitingWorld ? visitingWorld : null;
-      if (!visiting && listing.sellerId === me.id) {
+      const myHomeSlug = getActiveFamilySlug();
+      const sellerHomeSlug = normalizeFamilySlug(listing.sellerHomeSlug || myHomeSlug);
+      const isMine = listing.sellerId === me.id && (!listing.sellerHomeSlug || sellerHomeSlug === myHomeSlug);
+      if (isMine) {
         return { ok: false, msg: '⚠️ Bạn không thể tự mua vật phẩm của chính mình!' };
       }
       if (me.points < listing.price) {
         AudioEngine.playError();
         return { ok: false, msg: `❌ Bạn cần ${listing.price}⭐ để mua vật phẩm này!` };
       }
-      const targetFbRoot = visiting ? visiting.visitFbRoot : getFirebaseBasePath();
-      const targetBrand = visiting ? visiting.visitFamilyName : (state.familyName || 'B2KS');
+      const sellerFamLabel = listing.sellerFamilyName || (sellerHomeSlug === myHomeSlug ? (state.familyName || 'B2KS') : sellerHomeSlug.toUpperCase());
 
       if (!deviceConfig.firebaseUrl) {
-        // Pure local offline fallback
         const currentList = state.fleaMarketListings || [];
         if (!currentList.some((x) => x.id === listing.id)) {
           return { ok: false, msg: '⚠️ Vật phẩm này không còn trên kệ!' };
@@ -10103,19 +10344,23 @@ export function initB2KSGameEngine() {
         } else {
           me.inventory.push(listing.itemId);
         }
-        const seller = state.members.find((m) => m.id === listing.sellerId);
-        if (seller) {
-          ensureMemberProps(seller);
-          if (isParent(seller)) {
-            const cap = getMaxParentPoints();
-            if (seller.points < cap) seller.points = Math.min(cap, seller.points + listing.price);
-          } else {
-            seller.points += listing.price;
+        if (sellerHomeSlug === myHomeSlug) {
+          const seller = state.members.find((m) => m.id === listing.sellerId);
+          if (seller) {
+            ensureMemberProps(seller);
+            if (isParent(seller)) {
+              const cap = getMaxParentPoints();
+              if (seller.points < cap) seller.points = Math.min(cap, seller.points + listing.price);
+            } else {
+              seller.points += listing.price;
+            }
+            seller.pointsUpdatedAt = now;
+            touchMemberData(seller, now);
           }
-          seller.pointsUpdatedAt = now;
-          touchMemberData(seller, now);
         }
-        state.fleaMarketListings = currentList.filter((x) => x.id !== listing.id);
+        const nextOffline = currentList.filter((x) => x.id !== listing.id);
+        state.fleaMarketListings = nextOffline;
+        saveLocalGlobalFleaMarket(nextOffline, now);
         logActivity({
           memberId: me.id,
           memberName: me.name,
@@ -10131,19 +10376,15 @@ export function initB2KSGameEngine() {
       }
 
       try {
-        // 1. Check latest authoritative Firebase flea_market state before charging points
-        const checkRes = await fetch(`${deviceConfig.firebaseUrl}/${targetFbRoot}/flea_market.json`, { cache: 'no-store' });
+        // 1. Check authoritative global Flea Market listings before charging buyer
+        const checkRes = await fetch(`${deviceConfig.firebaseUrl}/b2ks_global_flea_market_v1/listings.json`, { cache: 'no-store' });
         const checkData = await checkRes.json().catch(() => null);
         const parsed = parseFleaMarketPayload(checkData);
-        const authoritativeList = parsed.hasPayload
-          ? parsed.items
-          : visiting
-            ? visiting.hostFleaMarketListings || []
-            : state.fleaMarketListings || [];
+        const authoritativeList = parsed.hasPayload ? parsed.items : (state.fleaMarketListings || []);
         const liveItem = authoritativeList.find((x) => x.id === listing.id);
         if (!liveItem) {
-          if (visiting && visitingWorld) visitingWorld.hostFleaMarketListings = authoritativeList;
-          else state.fleaMarketListings = authoritativeList;
+          state.fleaMarketListings = authoritativeList;
+          saveLocalGlobalFleaMarket(authoritativeList, parsed.updatedAt || Date.now());
           notifySubscribers();
           AudioEngine.playError();
           return { ok: false, msg: '⚠️ Rất tiếc, vật phẩm này vừa được người khác mua hoặc thu hồi!' };
@@ -10152,31 +10393,33 @@ export function initB2KSGameEngine() {
         const now = Date.now();
         const nextList = authoritativeList.filter((x) => x.id !== listing.id);
 
-        // 2. Remove item from target neighborhood flea_market.json
-        await fetch(`${deviceConfig.firebaseUrl}/${targetFbRoot}/flea_market.json`, {
+        // 2. Remove sold listing from global Flea Market
+        await fetch(`${deviceConfig.firebaseUrl}/b2ks_global_flea_market_v1/listings.json`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ items: nextList, updatedAt: now })
         });
 
-        // 3. Write atomic deterministic payout claim for the seller in target neighborhood
+        // 3. Write atomic global payout claim targeted at sellerHomeSlug & sellerId
         const payoutId = `pay_${listing.id}`;
         const payoutRecord: FleaMarketPayoutRecord = {
           id: payoutId,
           listingId: listing.id,
           sellerId: listing.sellerId,
           sellerName: listing.sellerName,
+          sellerHomeSlug,
+          sellerFamilyName: sellerFamLabel,
           buyerId: me.id,
           buyerName: me.name,
           buyerFamilyName: state.familyName || 'B2KS',
-          buyerHomeSlug: getActiveFamilySlug(),
+          buyerHomeSlug: myHomeSlug,
           itemName: listing.itemName,
           itemIcon: listing.itemIcon,
           amount: listing.price,
           ts: now
         };
         await fetch(
-          `${deviceConfig.firebaseUrl}/${targetFbRoot}/flea_market_payouts/${encodeURIComponent(payoutId)}.json`,
+          `${deviceConfig.firebaseUrl}/b2ks_global_flea_market_v1/payouts/${encodeURIComponent(payoutId)}.json`,
           {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
@@ -10184,35 +10427,38 @@ export function initB2KSGameEngine() {
           }
         );
 
-        // 4. Credit item & deduct points for buyer locally and persist home member_data
+        // 4. Credit item & deduct stars for buyer
         me.points -= listing.price;
         me.pointsUpdatedAt = Math.max(now, (me.pointsUpdatedAt || 0) + 1);
         touchMemberData(me, now);
+        dirtyMemberIds.add(me.id);
         if (listing.itemKind === 'lab' && listing.labItemData) {
           me.customLabItems = [listing.labItemData, ...(me.customLabItems || [])];
         } else {
           me.inventory.push(listing.itemId);
         }
 
-        if (visiting && visitingWorld) {
-          visitingWorld.hostFleaMarketListings = nextList;
-        } else {
-          lastLocalFleaMarketMutationAt = now;
-          state.fleaMarketListings = nextList;
-        }
+        lastLocalFleaMarketMutationAt = now;
+        state.fleaMarketListings = nextList;
+        saveLocalGlobalFleaMarket(nextList, now);
 
         logActivity({
           memberId: me.id,
           memberName: me.name,
           action: 'flea_market',
-          detail: visiting
-            ? `Mua "${listing.itemName}" tại Chợ Trời ${targetBrand} giá ${listing.price}⭐`
-            : `Mua "${listing.itemName}" từ ${listing.sellerName} giá ${listing.price}⭐`,
+          detail:
+            sellerHomeSlug !== myHomeSlug
+              ? `Mua "${listing.itemName}" từ ${listing.sellerName} (${sellerFamLabel}) giá ${listing.price}⭐`
+              : `Mua "${listing.itemName}" từ ${listing.sellerName} giá ${listing.price}⭐`,
           pointsDelta: -listing.price
         });
         saveGame(true);
         updateHUD();
         notifySubscribers();
+        if (sellerHomeSlug === myHomeSlug) {
+          // Trigger immediate payout claim into seller member record if buyer is in same family
+          setTimeout(() => pullFromFirebase(), 120);
+        }
         AudioEngine.playCoin();
         triggerSpeechBubble(me, `Bought ${listing.itemName} at Flea Market! 🎪`, true);
         return { ok: true, msg: `🛍️ Đã mua "${listing.itemName}" với giá ${listing.price}⭐!` };
@@ -11655,87 +11901,102 @@ export function initB2KSGameEngine() {
         .catch(() => {});
     }
 
-    // Pull home neighborhood live flea market & pending payouts (atomic & cross-device safe)
-    fetch(`${deviceConfig.firebaseUrl}/${fbBase}/flea_market.json`, { cache: 'no-store' })
-      .then((r) => r.json())
-      .then((rawFlea) => {
-        if (Date.now() - lastLocalFleaMarketMutationAt < 2500) return;
-        const parsed = parseFleaMarketPayload(rawFlea);
-        if (!parsed.hasPayload) return;
-        const curSig = (state.fleaMarketListings || []).map((x) => `${x.id}:${x.price}`).join(',');
-        const nextSig = parsed.items.map((x) => `${x.id}:${x.price}`).join(',');
-        if (curSig !== nextSig) {
-          state.fleaMarketListings = parsed.items;
-          notifySubscribers();
+    // Pull global synchronized Flea Market listings & claim pending seller payouts (including cross-neighborhood & any family seller)
+    fetchGlobalFleaMarketListings(false);
+
+    const processPayoutsObject = (payMap: unknown, baseDeletePath: string, filterByHomeSlug: boolean) => {
+      if (!payMap || typeof payMap !== 'object') return;
+      const homeSlug = getActiveFamilySlug();
+      const meNow = getCurrentUser();
+      const payouts = Object.values(payMap).filter((p): p is FleaMarketPayoutRecord => {
+        if (!p || typeof p !== 'object' || !(p as any).id || !(p as any).sellerId) return false;
+        if (!filterByHomeSlug) return true;
+        const pHome = (p as any).sellerHomeSlug ? normalizeFamilySlug((p as any).sellerHomeSlug) : homeSlug;
+        return pHome === homeSlug;
+      });
+      let anyClaimed = false;
+      const now = Date.now();
+      payouts.forEach((p) => {
+        const sellerM = state.members.find((m) => m.id === p.sellerId);
+        if (!sellerM) return;
+        ensureMemberProps(sellerM);
+        if (!Array.isArray(sellerM.appliedPayoutIds)) sellerM.appliedPayoutIds = [];
+        if (sellerM.appliedPayoutIds.includes(p.id) || claimingFleaPayoutIds.has(p.id)) {
+          // Ensure orphaned payout already recorded in appliedPayoutIds is cleaned up on Firebase
+          if (sellerM.appliedPayoutIds.includes(p.id)) {
+            fetch(`${deviceConfig.firebaseUrl}/${baseDeletePath}/${encodeURIComponent(p.id)}.json`, {
+              method: 'DELETE'
+            }).catch(() => {});
+          }
+          return;
         }
-      })
+        claimingFleaPayoutIds.add(p.id);
+        sellerM.appliedPayoutIds.push(p.id);
+        if (sellerM.appliedPayoutIds.length > 250) {
+          sellerM.appliedPayoutIds = sellerM.appliedPayoutIds.slice(-250);
+        }
+        let actualGain = Math.max(0, Number(p.amount) || 0);
+        if (isParent(sellerM)) {
+          const cap = getMaxParentPoints();
+          if (sellerM.points < cap) {
+            actualGain = Math.min(cap - sellerM.points, actualGain);
+            sellerM.points += actualGain;
+          } else {
+            actualGain = 0;
+          }
+        } else {
+          sellerM.points += actualGain;
+        }
+        sellerM.pointsUpdatedAt = Math.max(now, (sellerM.pointsUpdatedAt || 0) + 1);
+        touchMemberData(sellerM, now);
+        dirtyMemberIds.add(sellerM.id);
+        anyClaimed = true;
+        const buyerLabel = p.buyerFamilyName && p.buyerFamilyName !== (state.familyName || 'B2KS')
+          ? `${p.buyerName} (${p.buyerFamilyName})`
+          : p.buyerName;
+        logActivity({
+          memberId: sellerM.id,
+          memberName: sellerM.name,
+          action: 'flea_market',
+          detail: `Bán "${p.itemName}" cho ${buyerLabel} nhận +${actualGain}⭐`,
+          pointsDelta: actualGain
+        });
+        showToast(
+          sellerM.id === meNow.id
+            ? `🎪 "${p.itemName}" đã được ${buyerLabel} mua! Bạn nhận +${actualGain}⭐!`
+            : `🎪 "${p.itemName}" của ${sellerM.name} đã được ${buyerLabel} mua (+${actualGain}⭐)!`
+        );
+        fetch(`${deviceConfig.firebaseUrl}/${baseDeletePath}/${encodeURIComponent(p.id)}.json`, {
+          method: 'DELETE'
+        })
+          .catch(() => {})
+          .finally(() => {
+            claimingFleaPayoutIds.delete(p.id);
+          });
+      });
+      if (anyClaimed) {
+        AudioEngine.playCoin();
+        saveGame(true);
+        updateHUD();
+        refreshOpenMemberViews();
+        notifySubscribers();
+      }
+    };
+
+    fetch(`${deviceConfig.firebaseUrl}/b2ks_global_flea_market_v1/payouts.json`, { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((payMap) => processPayoutsObject(payMap, 'b2ks_global_flea_market_v1/payouts', true))
       .catch(() => {});
 
+    // Drain any legacy per-neighborhood payouts seamlessly
     fetch(`${deviceConfig.firebaseUrl}/${fbBase}/flea_market_payouts.json`, { cache: 'no-store' })
       .then((r) => r.json())
-      .then((payMap) => {
-        if (!payMap || typeof payMap !== 'object') return;
-        const meNow = getCurrentUser();
-        ensureMemberProps(meNow);
-        if (!Array.isArray(meNow.appliedPayoutIds)) meNow.appliedPayoutIds = [];
-        const payouts = Object.values(payMap).filter(
-          (p): p is FleaMarketPayoutRecord =>
-            Boolean(p && typeof p === 'object' && (p as any).id && (p as any).sellerId === meNow.id)
-        );
-        let anyClaimed = false;
-        const now = Date.now();
-        payouts.forEach((p) => {
-          if (meNow.appliedPayoutIds!.includes(p.id) || claimingFleaPayoutIds.has(p.id)) return;
-          claimingFleaPayoutIds.add(p.id);
-          meNow.appliedPayoutIds!.push(p.id);
-          if (meNow.appliedPayoutIds!.length > 250) {
-            meNow.appliedPayoutIds = meNow.appliedPayoutIds!.slice(-250);
-          }
-          let actualGain = Math.max(0, Number(p.amount) || 0);
-          if (isParent(meNow)) {
-            const cap = getMaxParentPoints();
-            if (meNow.points < cap) {
-              actualGain = Math.min(cap - meNow.points, actualGain);
-              meNow.points += actualGain;
-            } else {
-              actualGain = 0;
-            }
-          } else {
-            meNow.points += actualGain;
-          }
-          meNow.pointsUpdatedAt = Math.max(now, (meNow.pointsUpdatedAt || 0) + 1);
-          touchMemberData(meNow, now);
-          anyClaimed = true;
-          const buyerLabel = p.buyerFamilyName && p.buyerFamilyName !== (state.familyName || 'B2KS')
-            ? `${p.buyerName} (${p.buyerFamilyName})`
-            : p.buyerName;
-          logActivity({
-            memberId: meNow.id,
-            memberName: meNow.name,
-            action: 'flea_market',
-            detail: `Bán "${p.itemName}" cho ${buyerLabel} nhận +${actualGain}⭐`,
-            pointsDelta: actualGain
-          });
-          showToast(`🎪 "${p.itemName}" đã được ${buyerLabel} mua! Bạn nhận +${actualGain}⭐!`);
-          fetch(`${deviceConfig.firebaseUrl}/${fbBase}/flea_market_payouts/${encodeURIComponent(p.id)}.json`, {
-            method: 'DELETE'
-          })
-            .catch(() => {})
-            .finally(() => {
-              claimingFleaPayoutIds.delete(p.id);
-            });
-        });
-        if (anyClaimed) {
-          AudioEngine.playCoin();
-          saveGame(true);
-          updateHUD();
-          refreshOpenMemberViews();
-          notifySubscribers();
-        }
-      })
+      .then((payMap) => processPayoutsObject(payMap, `${fbBase}/flea_market_payouts`, false))
       .catch(() => {});
 
     fetchGlobalAdminAnnouncement(false);
+    fetchGlobalActivityConfigs(false);
+    refreshGlobalLeaderboardDirectory(false);
 
     // Sync active world's visitors & visitor messages (works both at home for incoming guests & while visiting)
     const activeSlugForSync = getActiveWorldSlug();
@@ -12507,30 +12768,61 @@ export function initB2KSGameEngine() {
     const resolvedLocs = resolveNeighborhoodLocations(getActiveWorldLocationsState());
     const remoteActors = me.scene === 'neighborhood' ? computeRemoteNeighborhoodActors() : [];
 
-    // Build Kids Leaderboard summary for 3D Leader Board (shows active world kids)
+    // Build multi-page Global Leader Board across all neighborhoods (strictly excluding DEMO)
+    const mapMemberToLeaderRow = (m: any) => ({
+      name: String(m?.name || 'Thành viên'),
+      points: Number(m?.points) || 0,
+      unitLabel: typeof m?.unitLabel === 'string' ? m.unitLabel : extractMemberLeaderboardStats(m).unitLabel,
+      speakingLevel: typeof m?.speakingLevel === 'number' ? m.speakingLevel : Number(m?.speakingLevel) || 1,
+      achievementCount:
+        typeof m?.achievementCount === 'number'
+          ? m.achievementCount
+          : Array.isArray(m?.unlockedAchievements)
+            ? m.unlockedAchievements.length
+            : 0,
+      achievementTotal:
+        typeof m?.achievementTotal === 'number' ? m.achievementTotal : ACHIEVEMENT_CATALOG.length
+    });
+
+    const pagesBySlug = new Map<string, { slug: string; familyName: string; kids: ReturnType<typeof mapMemberToLeaderRow>[] }>();
+    globalLeaderboardDirectoryCache.forEach((fam) => {
+      if (isDemoNeighborhood(fam.slug, fam.familyName)) return;
+      const famKids = (fam.members || [])
+        .filter((m) => m.role !== 'Bố' && m.role !== 'Mẹ')
+        .map(mapMemberToLeaderRow)
+        .sort((a, b) => b.points - a.points);
+      pagesBySlug.set(fam.slug, {
+        slug: fam.slug,
+        familyName: fam.familyName || fam.slug.toUpperCase(),
+        kids: famKids
+      });
+    });
+
+    const homeSlugForLb = getActiveFamilySlug();
+    if (!isDemoNeighborhood(homeSlugForLb, state.familyName)) {
+      const homeKids = (state.members || [])
+        .filter((m) => !isParent(m))
+        .slice()
+        .sort((a, b) => b.points - a.points)
+        .map(mapMemberToLeaderRow);
+      pagesBySlug.set(homeSlugForLb, {
+        slug: homeSlugForLb,
+        familyName: (state.familyName || 'B2KS').trim() || 'B2KS',
+        kids: homeKids
+      });
+    }
+
+    const leaderboardPages = Array.from(pagesBySlug.values()).sort((a, b) => {
+      if (a.slug === 'b2ks') return -1;
+      if (b.slug === 'b2ks') return 1;
+      return a.familyName.localeCompare(b.familyName);
+    });
+
     const kidsLeaderboard = (activeWorldState.members || [])
       .filter((m) => !isParent(m))
       .slice()
       .sort((a, b) => b.points - a.points)
-      .map((k) => {
-        const prog6 = k.englishProgress?.[6]?.unit || 1;
-        const maxU = Math.max(
-          k.englishProgress?.[4]?.unit || 1,
-          k.englishProgress?.[5]?.unit || 1,
-          k.englishProgress?.[6]?.unit || 1,
-          k.englishProgress?.[7]?.unit || 1,
-          k.englishProgress?.[8]?.unit || 1,
-          k.englishProgress?.[9]?.unit || 1
-        );
-        return {
-          name: k.name,
-          points: k.points,
-          unitLabel: `U.${maxU || prog6}`,
-          speakingLevel: k.speakingLevel || 1,
-          achievementCount: (k.unlockedAchievements || []).length,
-          achievementTotal: ACHIEVEMENT_CATALOG.length
-        };
-      });
+      .map(mapMemberToLeaderRow);
 
     controller3d?.render({
       deltaSec,
@@ -12552,6 +12844,7 @@ export function initB2KSGameEngine() {
       foreignNpcs: visiting ? [] : foreignNpcStates,
       helperRobots,
       kidsLeaderboard,
+      leaderboardPages,
       visitingSlug: visiting && visitingWorld ? visitingWorld.visitSlug : null,
       remoteActors,
       getPetForMember: getActivePet,

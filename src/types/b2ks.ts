@@ -126,7 +126,7 @@ export interface OwnedPet {
   accessoryId?: string | null;
 }
 
-export type BuildingShape = 'classic' | 'modern' | 'pavilion' | 'castle';
+export type BuildingShape = 'classic' | 'modern' | 'pavilion' | 'castle' | 'christmas';
 
 export interface BuildingLayoutOverride {
   x: number;
@@ -155,7 +155,10 @@ export type DecorativeBuildingVariant =
   | 'clock_tower'
   | 'gazebo'
   | 'playground'
-  | 'lotus_pond';
+  | 'lotus_pond'
+  | 'xmas_tree'
+  | 'xmas_snowman'
+  | 'xmas_sleigh';
 
 export interface DecorativeBuildingPalette {
   id: string;
@@ -660,6 +663,8 @@ export interface FleaMarketListing {
   id: string;
   sellerId: string;
   sellerName: string;
+  sellerHomeSlug?: string;
+  sellerFamilyName?: string;
   itemId: string;
   itemName: string;
   itemIcon: string;
@@ -675,6 +680,8 @@ export interface FleaMarketPayoutRecord {
   listingId: string;
   sellerId: string;
   sellerName: string;
+  sellerHomeSlug?: string;
+  sellerFamilyName?: string;
   buyerId: string;
   buyerName: string;
   buyerFamilyName: string;
@@ -871,6 +878,10 @@ export interface OtherFamilySummary {
     age?: number;
     outfit?: string;
     points: number;
+    unitLabel?: string;
+    speakingLevel?: number;
+    achievementCount?: number;
+    achievementTotal?: number;
   }>;
 }
 
@@ -1046,6 +1057,7 @@ export interface B2KSBridge {
     slug: string,
     payload: { dailyParentAllowance?: number; maxParentPoints?: number; parentPoints?: Record<string, number> }
   ) => Promise<{ ok: boolean; msg: string }>;
+  adminSetActivityConfigs?: (configs: Record<ActivityConfigId, ActivityConfigItem>) => Promise<{ ok: boolean; msg: string }>;
   getAdminAnnouncement?: () => AdminAnnouncementConfig;
   setAdminAnnouncement?: (cfg: { enabled: boolean; title: string; content: string }) => Promise<{ ok: boolean; msg: string }>;
   markAdminAnnouncementSeen?: () => void;

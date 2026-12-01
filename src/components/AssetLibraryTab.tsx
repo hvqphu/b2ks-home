@@ -1969,6 +1969,7 @@ export const AssetLibraryTab: React.FC<Props> = ({ bridge }) => {
                           modern: '🏛️ Hiện Đại Kính & Gỗ',
                           pavilion: '🕌 Đài Vòm Colonial',
                           castle: '🏰 Lễ Đường Tháp Đôi',
+                          christmas: '🎄 Thánh Đường Giáng Sinh',
                         };
                         return (
                           <button

@@ -16,11 +16,19 @@ import {
   RotateCcw,
   Save,
   ShieldAlert,
+  Sliders,
   Trash2,
   X,
 } from 'lucide-react';
-import { AdminNeighborhoodRecord, B2KSBridge, PlayerFeedbackItem } from '../types/b2ks';
 import {
+  ActivityConfigId,
+  ActivityConfigItem,
+  AdminNeighborhoodRecord,
+  B2KSBridge,
+  PlayerFeedbackItem,
+} from '../types/b2ks';
+import {
+  DEFAULT_ACTIVITY_CONFIGS,
   PET_ACCESSORY_CATALOG,
   PET_FOOD_CATALOG,
   PET_SPECIES,
@@ -35,10 +43,21 @@ interface Props {
 }
 
 export const AdminPanelModal: React.FC<Props> = ({ bridge, onClose }) => {
-  const [tab, setTab] = useState<'neighborhoods' | 'parent_points' | 'announcement' | 'feedback' | 'assets' | 'pet_codex' | 'export_zip'>('neighborhoods');
+  const [tab, setTab] = useState<'neighborhoods' | 'parent_points' | 'activity_configs' | 'announcement' | 'feedback' | 'assets' | 'pet_codex' | 'export_zip'>('neighborhoods');
   const [downloadingZip, setDownloadingZip] = useState(false);
   const [records, setRecords] = useState<AdminNeighborhoodRecord[]>([]);
   const [loading, setLoading] = useState(false);
+
+  // Global synchronized activity & reward config drafts
+  const [draftActConfigs, setDraftActConfigs] = useState<Record<ActivityConfigId, ActivityConfigItem>>(() => {
+    const cur = bridge.getState().activityConfigs;
+    const out = { ...DEFAULT_ACTIVITY_CONFIGS };
+    (Object.keys(DEFAULT_ACTIVITY_CONFIGS) as ActivityConfigId[]).forEach((k) => {
+      out[k] = { ...DEFAULT_ACTIVITY_CONFIGS[k], ...(cur?.[k] || {}) };
+    });
+    return out;
+  });
+  const [savingActConfigs, setSavingActConfigs] = useState(false);
 
   // Player feedback inbox
   const [feedbackItems, setFeedbackItems] = useState<PlayerFeedbackItem[]>([]);
@@ -114,6 +133,14 @@ export const AdminPanelModal: React.FC<Props> = ({ bridge, onClose }) => {
         setAnnEnabled(Boolean(latestAnn.enabled));
         setAnnTitle(latestAnn.title || 'Thông Báo Mới Từ Admin');
         setAnnContent(latestAnn.content || '');
+      }
+      const latestAct = bridge.getState().activityConfigs;
+      if (latestAct) {
+        const merged = { ...DEFAULT_ACTIVITY_CONFIGS };
+        (Object.keys(DEFAULT_ACTIVITY_CONFIGS) as ActivityConfigId[]).forEach((k) => {
+          if (latestAct[k]) merged[k] = { ...DEFAULT_ACTIVITY_CONFIGS[k], ...latestAct[k] };
+        });
+        setDraftActConfigs(merged);
       }
     }
   }, [isAuthorized]);
@@ -243,6 +270,19 @@ export const AdminPanelModal: React.FC<Props> = ({ bridge, onClose }) => {
       famMap[parentId] = String(Math.max(0, curVal + delta));
       return { ...prev, [slug]: famMap };
     });
+  };
+
+  const handleSaveGlobalActivityConfigs = async () => {
+    if (!bridge.adminSetActivityConfigs || savingActConfigs) return;
+    setSavingActConfigs(true);
+    try {
+      const res = await bridge.adminSetActivityConfigs(draftActConfigs);
+      bridge.showToast(res.msg);
+      if (res.ok) bridge.playSuccess();
+      else bridge.playError();
+    } finally {
+      setSavingActConfigs(false);
+    }
   };
 
   const handleSaveAdminAnnouncement = async (e?: React.FormEvent) => {
@@ -447,6 +487,19 @@ export const AdminPanelModal: React.FC<Props> = ({ bridge, onClose }) => {
               type="button"
               onClick={() => {
                 bridge.playClick();
+                setTab('activity_configs');
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
+                tab === 'activity_configs' ? 'bg-[#E11D48] text-white shadow' : 'bg-white text-[#2C3E50]'
+              }`}
+            >
+              <Sliders className="w-3.5 h-3.5" />
+              <span>Hoạt Động &amp; Điểm</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                bridge.playClick();
                 setTab('announcement');
               }}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
@@ -520,7 +573,7 @@ export const AdminPanelModal: React.FC<Props> = ({ bridge, onClose }) => {
               <span>Xuất ZIP</span>
             </button>
           </div>
-          {tab !== 'assets' && tab !== 'pet_codex' && tab !== 'export_zip' && tab !== 'announcement' && (
+          {tab !== 'assets' && tab !== 'pet_codex' && tab !== 'export_zip' && tab !== 'announcement' && tab !== 'activity_configs' && (
             <button
               type="button"
               disabled={tab === 'feedback' ? loadingFeedback : loading}
@@ -844,6 +897,140 @@ export const AdminPanelModal: React.FC<Props> = ({ bridge, onClose }) => {
                   </div>
                 );
               })}
+            </div>
+          )}
+
+          {tab === 'activity_configs' && (
+            <div className="space-y-4">
+              <div className="rounded-xl border-2 border-[#2C3E50] bg-rose-50 p-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-extrabold text-sm text-rose-950 flex items-center gap-1.5">
+                    <Sliders className="w-4 h-4 text-rose-600" />
+                    <span>⚙️ Hoạt Động &amp; Điểm Thưởng (Đồng Bộ Toàn Bộ Các Khu Phố)</span>
+                  </h3>
+                  <p className="text-xs text-rose-900 mt-0.5">
+                    Cấu hình Admin chỉnh sửa ở đây sẽ áp dụng đồng bộ và nhất quán cho tất cả gia đình/khu phố trên hệ thống.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      bridge.playClick();
+                      setDraftActConfigs({ ...DEFAULT_ACTIVITY_CONFIGS });
+                    }}
+                    className="btn btn-sm bg-white border-2 border-[#2C3E50] text-[#2C3E50]"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Khôi phục mặc định</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingActConfigs}
+                    onClick={handleSaveGlobalActivityConfigs}
+                    className="btn btn-sm btn-primary disabled:opacity-60"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>{savingActConfigs ? 'Đang đồng bộ...' : '💾 Lưu & Đồng Bộ Mọi Khu Phố'}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                {(Object.keys(DEFAULT_ACTIVITY_CONFIGS) as ActivityConfigId[]).map((actId) => {
+                  const cfg = draftActConfigs[actId] || DEFAULT_ACTIVITY_CONFIGS[actId];
+                  return (
+                    <div
+                      key={actId}
+                      className={`rounded-xl border-2 p-3.5 flex flex-wrap items-center justify-between gap-3 ${
+                        cfg.enabled
+                          ? 'border-[#2C3E50] bg-white'
+                          : 'border-slate-300 bg-slate-100 opacity-85'
+                      }`}
+                    >
+                      <div className="flex-1 min-w-[210px]">
+                        <div className="font-bold text-xs sm:text-sm text-[#2C3E50]">
+                          {cfg.label}
+                        </div>
+                        <div className="text-[11px] text-slate-600">{cfg.desc}</div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <label className="flex items-center gap-1 text-xs font-bold text-amber-700">
+                          <span>⭐ Thưởng:</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={200}
+                            value={cfg.reward}
+                            onChange={(e) =>
+                              setDraftActConfigs((prev) => ({
+                                ...prev,
+                                [actId]: { ...cfg, reward: Number(e.target.value) },
+                              }))
+                            }
+                            className="w-16 px-2 py-1 rounded border-2 border-[#2C3E50] bg-white text-xs font-bold text-center"
+                          />
+                        </label>
+
+                        {(actId === 'english_chat' || actId === 'read_comic') && (
+                          <>
+                            <label className="flex items-center gap-1 text-xs font-bold text-sky-800">
+                              <span>⏳ Giãn cách(s):</span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={3600}
+                                value={Math.round((cfg.cooldownMs ?? (actId === 'read_comic' ? 120000 : 30000)) / 1000)}
+                                onChange={(e) =>
+                                  setDraftActConfigs((prev) => ({
+                                    ...prev,
+                                    [actId]: { ...cfg, cooldownMs: Math.max(0, Number(e.target.value)) * 1000 },
+                                  }))
+                                }
+                                className="w-16 px-2 py-1 rounded border-2 border-[#2C3E50] bg-white text-xs font-bold text-center"
+                              />
+                            </label>
+                            <label className="flex items-center gap-1 text-xs font-bold text-indigo-800">
+                              <span>📊 Tối đa/ngày:</span>
+                              <input
+                                type="number"
+                                min={1}
+                                max={100}
+                                value={cfg.maxPerDay ?? (actId === 'read_comic' ? 5 : 10)}
+                                onChange={(e) =>
+                                  setDraftActConfigs((prev) => ({
+                                    ...prev,
+                                    [actId]: { ...cfg, maxPerDay: Number(e.target.value) },
+                                  }))
+                                }
+                                className="w-14 px-2 py-1 rounded border-2 border-[#2C3E50] bg-white text-xs font-bold text-center"
+                              />
+                            </label>
+                          </>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraftActConfigs((prev) => ({
+                              ...prev,
+                              [actId]: { ...cfg, enabled: !cfg.enabled },
+                            }))
+                          }
+                          className={`px-2.5 py-1 rounded-lg text-xs font-bold border-2 cursor-pointer ${
+                            cfg.enabled
+                              ? 'bg-emerald-500 border-emerald-700 text-white'
+                              : 'bg-slate-400 border-slate-600 text-white'
+                          }`}
+                        >
+                          {cfg.enabled ? '✅ Đang bật' : '🚫 Đã tắt'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
 

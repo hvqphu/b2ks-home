@@ -24,7 +24,6 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
-  Sliders,
   Trash2,
   Trophy,
   Upload,
@@ -36,8 +35,6 @@ import {
 } from 'lucide-react';
 import {
   AchievementCategory,
-  ActivityConfigId,
-  ActivityConfigItem,
   B2KSBridge,
   BgmThemeId,
   BibleQuestion,
@@ -60,7 +57,6 @@ import {
   BUILDING_SHAPE_OPTIONS,
   DECORATIVE_BUILDING_LIBRARY,
   DECORATIVE_COLOR_PALETTES,
-  DEFAULT_ACTIVITY_CONFIGS,
   DEFAULT_BILLBOARD_PANEL_1,
   DEFAULT_BILLBOARD_PANEL_2,
   DEFAULT_BILLBOARD_SETTINGS,
@@ -112,7 +108,7 @@ interface Props {
 }
 
 export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => {
-  const [tab, setTab] = useState<'charts' | 'achievements' | 'rewards' | 'quests' | 'english' | 'speaking' | 'bible' | 'activities' | 'family' | 'map' | 'billboard'>('charts');
+  const [tab, setTab] = useState<'charts' | 'achievements' | 'rewards' | 'quests' | 'english' | 'speaking' | 'bible' | 'family' | 'map' | 'billboard'>('charts');
   const [, setTick] = useState(0);
   const [pointInputs, setPointInputs] = useState<Record<string, string>>({});
   const [pointReasons, setPointReasons] = useState<Record<string, string>>({});
@@ -215,7 +211,6 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
 
   const state = bridge.getState();
   const user = bridge.getCurrentUser();
-  const isB2KSFamily = (bridge.getActiveFamilySlug?.() || 'b2ks') === 'b2ks';
   const sharedEnglishBank = bridge.getGlobalEnglishBank?.() || state.englishQuestions || [];
   const sharedSpeakingBank: SpeakingBankQuestion[] = bridge.getGlobalSpeakingBank?.() || [];
   const sharedBibleBank: BibleQuestion[] = bridge.getGlobalBibleBank?.() || [];
@@ -253,30 +248,6 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
     }
   }, [state.visitorSettingsUpdatedAt]);
 
-  useEffect(() => {
-    if (!isB2KSFamily && tab === 'activities') {
-      setTab('charts');
-    }
-  }, [isB2KSFamily, tab]);
-
-  const mergedActivityConfigs = useMemo(() => {
-    const out = { ...DEFAULT_ACTIVITY_CONFIGS };
-    if (state.activityConfigs) {
-      (Object.keys(DEFAULT_ACTIVITY_CONFIGS) as ActivityConfigId[]).forEach((k) => {
-        if (state.activityConfigs && state.activityConfigs[k]) {
-          out[k] = { ...DEFAULT_ACTIVITY_CONFIGS[k], ...state.activityConfigs[k] };
-        }
-      });
-    }
-    return out;
-  }, [state.activityConfigs, tab]);
-
-  const [draftConfigs, setDraftConfigs] = useState<Record<ActivityConfigId, ActivityConfigItem>>(mergedActivityConfigs);
-
-  useEffect(() => {
-    setDraftConfigs(mergedActivityConfigs);
-  }, [mergedActivityConfigs]);
-
   const handleAdjustKidPoints = (kidId: string, nextPointsRaw: number, reasonText?: string) => {
     const kid = state.members.find((m) => m.id === kidId);
     if (!kid) return;
@@ -305,33 +276,6 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
     bridge.showToast(
       `⚖️ Đã cập nhật điểm của ${kid.name}: ${nextPoints}⭐ (${delta > 0 ? `+${delta}` : delta}⭐)`
     );
-    forceRefresh();
-  };
-
-  const handleSaveActivityConfigs = () => {
-    const sanitized = { ...DEFAULT_ACTIVITY_CONFIGS };
-    (Object.keys(DEFAULT_ACTIVITY_CONFIGS) as ActivityConfigId[]).forEach((k) => {
-      const d = draftConfigs[k] || DEFAULT_ACTIVITY_CONFIGS[k];
-      sanitized[k] = {
-        ...DEFAULT_ACTIVITY_CONFIGS[k],
-        ...d,
-        reward: Math.max(0, Math.min(200, Math.round(Number(d.reward) || 0))),
-        cooldownMs:
-          d.cooldownMs !== undefined
-            ? Math.max(0, Math.min(3600000, Math.round(Number(d.cooldownMs) || 0)))
-            : undefined,
-        maxPerDay:
-          d.maxPerDay !== undefined
-            ? Math.max(1, Math.min(200, Math.round(Number(d.maxPerDay) || 1)))
-            : undefined,
-      };
-    });
-    state.activityConfigs = sanitized;
-    state.activityConfigsUpdatedAt = Date.now();
-    bridge.saveGame(true);
-    bridge.updateHUD();
-    bridge.playSuccess();
-    bridge.showToast('💾 Đã lưu cấu hình hoạt động & điểm thưởng!');
     forceRefresh();
   };
 
@@ -1084,18 +1028,6 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
             <BookOpen className="w-3.5 h-3.5" />
             Đố Kinh Thánh ({sharedBibleBank.length})
           </button>
-          {isB2KSFamily && (
-            <button
-              type="button"
-              onClick={() => setTab('activities')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 ${
-                tab === 'activities' ? 'bg-[#E11D48] text-white' : 'bg-white text-[#2C3E50]'
-              }`}
-            >
-              <Sliders className="w-3.5 h-3.5" />
-              Hoạt Động &amp; Điểm
-            </button>
-          )}
           <button
             type="button"
             onClick={() => setTab('family')}
@@ -2333,223 +2265,6 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
             </div>
           )}
 
-          {isB2KSFamily && tab === 'activities' && (
-            <div className="space-y-4">
-              {/* Section A: Adjust Kid Points */}
-              <div className="rounded-xl border-2 border-[#2C3E50] bg-rose-50 p-3.5 space-y-3">
-                <div>
-                  <h3 className="font-bold text-sm text-rose-900">
-                    ⚖️ Điều Chỉnh Điểm Hiện Tại Của Các Con (Thưởng Thêm / Phạt / Sửa Điểm)
-                  </h3>
-                  <p className="text-xs text-rose-800 mt-0.5">
-                    Dùng khi cần cộng/trừ điểm phạt hoặc điều chỉnh lại số điểm sao cho công bằng. Mọi thay đổi được ghi vào Nhật ký &amp; đồng bộ sang máy các con.
-                  </p>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {kids.map((kid) => {
-                    const inputVal = pointInputs[kid.id] ?? String(kid.points);
-                    const reasonVal = pointReasons[kid.id] ?? '';
-                    return (
-                      <div
-                        key={kid.id}
-                        className="rounded-xl border-2 border-[#2C3E50] bg-white p-3 space-y-2.5"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="font-bold text-sm">
-                            {kid.role === 'Con trai' ? '👦' : '👧'} {kid.name}
-                          </div>
-                          <span className="points-pill text-xs">{kid.points}⭐</span>
-                        </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleAdjustKidPoints(kid.id, kid.points - 10, reasonVal)}
-                            className="px-2 py-1 rounded bg-rose-600 text-white text-xs font-bold cursor-pointer"
-                          >
-                            -10⭐
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleAdjustKidPoints(kid.id, kid.points - 5, reasonVal)}
-                            className="px-2 py-1 rounded bg-rose-500 text-white text-xs font-bold cursor-pointer"
-                          >
-                            -5⭐
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleAdjustKidPoints(kid.id, kid.points + 5, reasonVal)}
-                            className="px-2 py-1 rounded bg-emerald-500 text-white text-xs font-bold cursor-pointer"
-                          >
-                            +5⭐
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleAdjustKidPoints(kid.id, kid.points + 10, reasonVal)}
-                            className="px-2 py-1 rounded bg-emerald-600 text-white text-xs font-bold cursor-pointer"
-                          >
-                            +10⭐
-                          </button>
-                        </div>
-                        <input
-                          type="text"
-                          placeholder="Lý do thưởng / phạt (tùy chọn)..."
-                          value={reasonVal}
-                          onChange={(e) =>
-                            setPointReasons((prev) => ({ ...prev, [kid.id]: e.target.value }))
-                          }
-                          className="w-full px-2.5 py-1 rounded border border-slate-300 text-xs"
-                        />
-                        <div className="flex gap-1.5">
-                          <input
-                            type="number"
-                            min={0}
-                            max={99999}
-                            value={inputVal}
-                            onChange={(e) =>
-                              setPointInputs((prev) => ({ ...prev, [kid.id]: e.target.value }))
-                            }
-                            className="flex-1 px-2.5 py-1 rounded border-2 border-[#2C3E50] text-xs font-bold"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              handleAdjustKidPoints(kid.id, Number(inputVal) || 0, reasonVal);
-                              setPointInputs((prev) => {
-                                const copy = { ...prev };
-                                delete copy[kid.id];
-                                return copy;
-                              });
-                            }}
-                            className="btn btn-sm btn-primary"
-                          >
-                            💾 Đặt điểm
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Section B: Activity Reward & Toggle Configuration */}
-              <div className="rounded-xl border-2 border-[#2C3E50] bg-amber-50 p-3.5 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="font-bold text-sm text-amber-900">
-                      ⚙️ Danh Sách Hoạt Động Đổi Điểm (Bật/Tắt &amp; Sửa Điểm Thưởng)
-                    </h3>
-                    <p className="text-xs text-amber-800 mt-0.5">
-                      Phụ huynh có thể thay đổi số sao thưởng hoặc tạm khóa từng hoạt động nếu cần.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleSaveActivityConfigs}
-                    className="btn btn-sm btn-primary"
-                  >
-                    💾 Lưu Cấu Hình
-                  </button>
-                </div>
-
-                <div className="space-y-2.5">
-                  {(Object.keys(DEFAULT_ACTIVITY_CONFIGS) as ActivityConfigId[]).map((actId) => {
-                    const cfg = draftConfigs[actId] || DEFAULT_ACTIVITY_CONFIGS[actId];
-                    return (
-                      <div
-                        key={actId}
-                        className={`rounded-xl border-2 p-3 flex flex-wrap items-center justify-between gap-3 ${
-                          cfg.enabled
-                            ? 'border-[#2C3E50] bg-white'
-                            : 'border-slate-300 bg-slate-100 opacity-80'
-                        }`}
-                      >
-                        <div className="flex-1 min-w-[200px]">
-                          <div className="font-bold text-xs sm:text-sm text-[#2C3E50]">
-                            {cfg.label}
-                          </div>
-                          <div className="text-[11px] text-slate-600">{cfg.desc}</div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2.5">
-                          <label className="flex items-center gap-1 text-xs font-bold text-amber-700">
-                            <span>⭐ Thưởng:</span>
-                            <input
-                              type="number"
-                              min={0}
-                              max={200}
-                              value={cfg.reward}
-                              onChange={(e) =>
-                                setDraftConfigs((prev) => ({
-                                  ...prev,
-                                  [actId]: { ...cfg, reward: Number(e.target.value) },
-                                }))
-                              }
-                              className="w-16 px-2 py-1 rounded border-2 border-[#2C3E50] bg-white text-xs font-bold text-center"
-                            />
-                          </label>
-
-                          {(actId === 'english_chat' || actId === 'read_comic') && (
-                            <>
-                              <label className="flex items-center gap-1 text-xs font-bold text-sky-800">
-                                <span>⏳ Giãn cách(s):</span>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  max={3600}
-                                  value={Math.round((cfg.cooldownMs ?? (actId === 'read_comic' ? 120000 : 30000)) / 1000)}
-                                  onChange={(e) =>
-                                    setDraftConfigs((prev) => ({
-                                      ...prev,
-                                      [actId]: { ...cfg, cooldownMs: Math.max(0, Number(e.target.value)) * 1000 },
-                                    }))
-                                  }
-                                  className="w-16 px-2 py-1 rounded border-2 border-[#2C3E50] bg-white text-xs font-bold text-center"
-                                />
-                              </label>
-                              <label className="flex items-center gap-1 text-xs font-bold text-indigo-800">
-                                <span>📊 Tối đa/ngày:</span>
-                                <input
-                                  type="number"
-                                  min={1}
-                                  max={100}
-                                  value={cfg.maxPerDay ?? (actId === 'read_comic' ? 5 : 10)}
-                                  onChange={(e) =>
-                                    setDraftConfigs((prev) => ({
-                                      ...prev,
-                                      [actId]: { ...cfg, maxPerDay: Number(e.target.value) },
-                                    }))
-                                  }
-                                  className="w-14 px-2 py-1 rounded border-2 border-[#2C3E50] bg-white text-xs font-bold text-center"
-                                />
-                              </label>
-                            </>
-                          )}
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setDraftConfigs((prev) => ({
-                                ...prev,
-                                [actId]: { ...cfg, enabled: !cfg.enabled },
-                              }))
-                            }
-                            className={`px-2.5 py-1 rounded-lg text-xs font-bold border-2 cursor-pointer ${
-                              cfg.enabled
-                                ? 'bg-emerald-500 border-emerald-700 text-white'
-                                : 'bg-slate-400 border-slate-600 text-white'
-                            }`}
-                          >
-                            {cfg.enabled ? '✅ Đang bật' : '🚫 Đã tắt'}
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-
           {tab === 'family' && (
             <div className="space-y-4">
               {/* 1. Custom Family Name + Dual Password Display & Editor */}
@@ -2985,6 +2700,104 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                   })}
                 </div>
               </div>
+
+              {/* 2A. Adjust Kids Points (Thưởng Thêm / Phạt / Sửa Điểm) */}
+              {kids.length > 0 && (
+                <div className="rounded-xl border-2 border-[#2C3E50] bg-rose-50 p-3.5 space-y-3">
+                  <div>
+                    <h3 className="font-bold text-sm text-rose-900">
+                      ⚖️ Điều Chỉnh Điểm Hiện Tại Của Các Con (Thưởng Thêm / Phạt / Sửa Điểm)
+                    </h3>
+                    <p className="text-xs text-rose-800 mt-0.5">
+                      Dùng khi cần cộng/trừ điểm phạt hoặc điều chỉnh lại số điểm sao cho công bằng. Mọi thay đổi được ghi vào Nhật ký &amp; đồng bộ sang máy các con. (Riêng cấu hình điểm thưởng chung từng hoạt động do Admin quản lý đồng bộ mọi khu phố).
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {kids.map((kid) => {
+                      const inputVal = pointInputs[kid.id] ?? String(kid.points);
+                      const reasonVal = pointReasons[kid.id] ?? '';
+                      return (
+                        <div
+                          key={kid.id}
+                          className="rounded-xl border-2 border-[#2C3E50] bg-white p-3 space-y-2.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="font-bold text-sm">
+                              {kid.role === 'Con trai' ? '👦' : '👧'} {kid.name}
+                            </div>
+                            <span className="points-pill text-xs">{kid.points}⭐</span>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleAdjustKidPoints(kid.id, kid.points - 10, reasonVal)}
+                              className="px-2 py-1 rounded bg-rose-600 text-white text-xs font-bold cursor-pointer"
+                            >
+                              -10⭐
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleAdjustKidPoints(kid.id, kid.points - 5, reasonVal)}
+                              className="px-2 py-1 rounded bg-rose-500 text-white text-xs font-bold cursor-pointer"
+                            >
+                              -5⭐
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleAdjustKidPoints(kid.id, kid.points + 5, reasonVal)}
+                              className="px-2 py-1 rounded bg-emerald-500 text-white text-xs font-bold cursor-pointer"
+                            >
+                              +5⭐
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleAdjustKidPoints(kid.id, kid.points + 10, reasonVal)}
+                              className="px-2 py-1 rounded bg-emerald-600 text-white text-xs font-bold cursor-pointer"
+                            >
+                              +10⭐
+                            </button>
+                          </div>
+                          <input
+                            type="text"
+                            placeholder="Lý do thưởng / phạt (tùy chọn)..."
+                            value={reasonVal}
+                            onChange={(e) =>
+                              setPointReasons((prev) => ({ ...prev, [kid.id]: e.target.value }))
+                            }
+                            className="w-full px-2.5 py-1 rounded border border-slate-300 text-xs"
+                          />
+                          <div className="flex gap-1.5">
+                            <input
+                              type="number"
+                              min={0}
+                              max={99999}
+                              value={inputVal}
+                              onChange={(e) =>
+                                setPointInputs((prev) => ({ ...prev, [kid.id]: e.target.value }))
+                              }
+                              className="flex-1 px-2.5 py-1 rounded border-2 border-[#2C3E50] text-xs font-bold"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                handleAdjustKidPoints(kid.id, Number(inputVal) || 0, reasonVal);
+                                setPointInputs((prev) => {
+                                  const copy = { ...prev };
+                                  delete copy[kid.id];
+                                  return copy;
+                                });
+                              }}
+                              className="btn btn-sm btn-primary"
+                            >
+                              💾 Đặt điểm
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* 2B. Other Families Directory (Read-Only) */}
               <div className="rounded-xl border-2 border-[#2C3E50] bg-amber-50/70 p-3.5 space-y-2.5">
@@ -3492,8 +3305,8 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                   {draftTerrainCfg.bridges.map((br) => (
                     <div
                       key={br.id}
-                      className={`absolute pointer-events-none border-2 ${
-                        br.style === 'wood' ? 'bg-amber-700 border-amber-950' : 'bg-slate-200 border-slate-600'
+                      className={`absolute pointer-events-none border-2 flex flex-col items-center justify-between ${
+                        br.style === 'wood' ? 'bg-amber-700 border-amber-950' : 'bg-white border-sky-600 shadow-sm'
                       }`}
                       style={{
                         left: `${(br.x1 / STREET_WORLD.width) * 100}%`,
@@ -3501,7 +3314,15 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                         width: `${((br.x2 - br.x1) / STREET_WORLD.width) * 100}%`,
                         height: `${((br.y2 - br.y1) / STREET_WORLD.height) * 100}%`,
                       }}
-                    />
+                    >
+                      {br.style !== 'wood' && (
+                        <>
+                          <div className="w-2.5 h-1.5 rounded-full bg-amber-400 border border-sky-700 -mt-1" />
+                          <div className="w-full h-[2px] bg-sky-400/80" />
+                          <div className="w-2.5 h-1.5 rounded-full bg-amber-400 border border-sky-700 -mb-1" />
+                        </>
+                      )}
+                    </div>
                   ))}
 
                   {/* Northern Fence Line (y = MAP_FENCE_Y = 225) */}
@@ -3952,7 +3773,7 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
                       {BUILDING_SHAPE_OPTIONS.map((opt) => {
                         const activeShape = (selectedLocation.shape || 'classic') === opt.id;
                         const isChurch = selectedLocation.id === 'church';
@@ -3961,6 +3782,7 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                           modern: { label: '🏛️ Hiện Đại Kính & Gỗ', desc: 'Mái nghiêng thanh lịch + mặt kính sáng thoáng' },
                           pavilion: { label: '🕌 Đài Vòm Colonial', desc: 'Hành lang cột vòm cổ + tháp bát giác trắng' },
                           castle: { label: '🏰 Lễ Đường Tháp Đôi', desc: 'Hai tháp chuông đối xứng + đại sảnh trang trọng' },
+                          christmas: { label: '🎄 Thánh Đường Giáng Sinh', desc: 'Mái phủ tuyết trắng, vòng thông xanh & đèn ấm áp' },
                         };
                         const labelText = isChurch ? churchLabels[opt.id]?.label || opt.label : `${opt.icon} ${opt.label}`;
                         const descText = isChurch ? churchLabels[opt.id]?.desc || opt.desc : opt.desc;

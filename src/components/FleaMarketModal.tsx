@@ -34,8 +34,10 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
   const state = bridge.getState();
   const user = bridge.getCurrentUser();
   const isVisiting = Boolean(bridge.isVisitingWorld?.());
+  const myHomeSlug = bridge.getActiveFamilySlug?.() || 'b2ks';
+  const myFamilyName = bridge.getFamilyName?.() || 'B2KS';
   const visitingInfo = isVisiting ? bridge.getVisitingWorld?.() : null;
-  const marketFamilyName = visitingInfo?.visitFamilyName || bridge.getFamilyName?.() || 'B2KS';
+  const hostFamilyName = visitingInfo?.visitFamilyName || myFamilyName;
   const activeListings = bridge.getActiveFleaMarketListings?.() || state.fleaMarketListings || [];
   const forceRefresh = () => setTick((t) => t + 1);
 
@@ -96,6 +98,8 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
       id: `fm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       sellerId: user.id,
       sellerName: user.name,
+      sellerHomeSlug: myHomeSlug,
+      sellerFamilyName: myFamilyName,
       itemId: opt.itemId,
       itemName: opt.name,
       itemIcon: opt.icon,
@@ -119,7 +123,9 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
 
   const handleBuyListing = async (listing: FleaMarketListing) => {
     if (buyingId) return;
-    if (!isVisiting && listing.sellerId === user.id) return;
+    const isOwnHomeListing =
+      listing.sellerId === user.id && (!listing.sellerHomeSlug || listing.sellerHomeSlug === myHomeSlug);
+    if (isOwnHomeListing) return;
     if (user.points < listing.price) {
       bridge.playError();
       bridge.showToast(`❌ Bạn cần ${listing.price}⭐ để mua vật phẩm này!`);
@@ -156,7 +162,9 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
   };
 
   const handleCancelListing = (listing: FleaMarketListing) => {
-    if (isVisiting || listing.sellerId !== user.id) return;
+    const isOwnHomeListing =
+      listing.sellerId === user.id && (!listing.sellerHomeSlug || listing.sellerHomeSlug === myHomeSlug);
+    if (isVisiting || !isOwnHomeListing) return;
     if (listing.itemKind === 'lab' && listing.labItemData) {
       if (!Array.isArray(user.customLabItems)) user.customLabItems = [];
       user.customLabItems.unshift(listing.labItemData);
@@ -182,12 +190,10 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
             <span className="text-2xl">🎪</span>
             <div>
               <h2 className="text-base sm:text-lg font-bold">
-                {isVisiting ? `Chợ Trời Khu Phố ${marketFamilyName}` : `Chợ Trời Gia Đình ${marketFamilyName}`}
+                🌐 Chợ Trời Toàn Hệ Thống
               </h2>
               <p className="text-xs text-amber-100">
-                {isVisiting
-                  ? 'Khách tham quan có thể xem và mua đồ do chủ nhà niêm yết'
-                  : 'Tự niêm yết giá đồ trong túi và trao đổi cùng mọi người'}
+                Đồng bộ vật phẩm mua bán &amp; trao đổi chung trên tất cả các khu phố
               </p>
             </div>
           </div>
@@ -208,14 +214,14 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
           </div>
         </div>
 
-        {isVisiting && (
-          <div className="px-4 py-2 bg-violet-100 border-b-2 border-violet-300 text-xs font-bold text-violet-900 flex items-center gap-2">
-            <span>🌀</span>
-            <span>
-              Bạn đang ghé thăm Chợ Trời của khu phố <b>{marketFamilyName}</b>. Mọi giao dịch mua đều gửi điểm trực tiếp về chủ sạp hàng!
-            </span>
-          </div>
-        )}
+        <div className="px-4 py-2 bg-emerald-50 border-b-2 border-emerald-200 text-xs font-bold text-emerald-900 flex items-center gap-2">
+          <span>{isVisiting ? '🌀' : '🌐'}</span>
+          <span>
+            {isVisiting
+              ? `Đang tham quan khu phố ${hostFamilyName} — Chợ Trời dùng chung toàn hệ thống; bạn vẫn xem và mua vật phẩm trực tiếp bằng sao của mình!`
+              : 'Chợ Trời đồng bộ toàn bộ khu phố — Mọi món đồ đăng bán tại đây đều hiển thị trên LED và mua bán trực tiếp xuyên khu phố!'}
+          </span>
+        </div>
 
         <div className="flex gap-2 px-4 py-2.5 bg-amber-100/70 border-b-2 border-[#2C3E50]">
           <button
@@ -259,19 +265,23 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
               <div className="text-center py-10 bg-amber-50 rounded-xl border-2 border-dashed border-amber-400">
                 <div className="text-4xl mb-2">🎪</div>
                 <p className="font-bold text-sm text-amber-900">
-                  Chợ Trời {marketFamilyName} hiện chưa có sạp hàng nào!
+                  Chợ Trời toàn khu phố hiện chưa có sạp hàng nào!
                 </p>
                 <p className="text-xs text-slate-600 mt-1">
                   {isVisiting
-                    ? 'Hãy quay lại sau hoặc rủ gia đình bạn ấy mở bán thêm vật phẩm thú vị nhé!'
+                    ? 'Hãy về khu phố nhà mình để đăng bán hoặc chờ bạn bè ở các khu phố khác mở sạp nhé!'
                     : 'Hãy chuyển sang tab "Đăng Bán Đồ Của Tôi" để mở sạp hàng đầu tiên nhé!'}
                 </p>
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {activeListings.map((listing) => {
-                  const isMine = !isVisiting && listing.sellerId === user.id;
+                  const isMine =
+                    !isVisiting &&
+                    listing.sellerId === user.id &&
+                    (!listing.sellerHomeSlug || listing.sellerHomeSlug === myHomeSlug);
                   const isBusy = buyingId === listing.id;
+                  const sellerFamBadge = listing.sellerFamilyName || (listing.sellerHomeSlug ? listing.sellerHomeSlug.toUpperCase() : '');
                   return (
                     <div
                       key={listing.id}
@@ -292,7 +302,7 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="text-[11px] font-semibold text-amber-700">
-                            Người bán: {listing.sellerName} {isVisiting ? `(${marketFamilyName})` : ''}
+                            Người bán: {listing.sellerName}{sellerFamBadge ? ` (Khu phố ${sellerFamBadge})` : ''}
                           </div>
                           <h3 className="font-bold text-sm text-[#2C3E50] truncate">
                             {listing.itemName}

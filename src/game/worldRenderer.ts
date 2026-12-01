@@ -706,6 +706,15 @@ function drawBuildingShapeBackdrop(
       ctx.fill();
       ctx.stroke();
     });
+  } else if (shape === 'christmas') {
+    [-w / 2 - 8, w / 2 - 8].forEach((px) => {
+      ctx.fillStyle = '#15803D';
+      ctx.fillRect(x + px, y - 78, 16, h);
+      ctx.strokeRect(x + px, y - 78, 16, h);
+      ctx.fillStyle = '#DC2626';
+      ctx.fillRect(x + px - 2, y - 76, 20, 12);
+      ctx.strokeRect(x + px - 2, y - 76, 20, 12);
+    });
   }
   ctx.restore();
 }
@@ -793,6 +802,21 @@ function drawBuildingShapeOverlay(
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+  } else if (shape === 'christmas') {
+    // Festive white snow blanket along roofline + multicolor glowing bulbs
+    ctx.fillStyle = '#F8FAFC';
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2 - 12, roofY - 12, w + 24, 16, 8);
+    ctx.fill();
+    ctx.stroke();
+    const bulbCols = ['#FACC15', '#EF4444', '#22C55E', '#38BDF8'];
+    for (let bx = x - w / 2 + 8, idx = 0; bx <= x + w / 2 - 8; bx += 22, idx++) {
+      ctx.fillStyle = bulbCols[idx % bulbCols.length];
+      ctx.beginPath();
+      ctx.arc(bx, roofY + 8, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
   }
   ctx.restore();
 }
@@ -817,6 +841,7 @@ export function drawStreetTownhouse(
   if (shape === 'castle') { wallColor = '#E2E8F0'; trimColor = '#64748B'; roofColor = '#4F46E5'; }
   if (shape === 'modern') { wallColor = '#F1F5F9'; trimColor = '#0284C7'; roofColor = '#0F172A'; }
   if (shape === 'pavilion') { wallColor = '#FFFBEB'; trimColor = '#DC2626'; roofColor = '#B91C1C'; }
+  if (shape === 'christmas') { wallColor = '#FFFDF7'; trimColor = '#15803D'; roofColor = '#991B1B'; }
 
   ctx.lineWidth = 3.2;
   ctx.strokeStyle = '#2C3E50';
@@ -939,6 +964,32 @@ export function drawStreetTownhouse(
     }
     ctx.fillStyle = '#4F46E5';
     ctx.beginPath(); ctx.moveTo(-36, -184); ctx.lineTo(0, -234); ctx.lineTo(36, -184); ctx.closePath(); ctx.fill(); ctx.stroke();
+  } else if (shape === 'christmas') {
+    ctx.fillStyle = roofColor;
+    ctx.beginPath();
+    ctx.moveTo(-102, -168);
+    ctx.lineTo(0, -226);
+    ctx.lineTo(102, -168);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#F8FAFC';
+    ctx.beginPath();
+    ctx.moveTo(-106, -168);
+    ctx.lineTo(0, -228);
+    ctx.lineTo(106, -168);
+    ctx.lineTo(86, -160);
+    ctx.lineTo(0, -206);
+    ctx.lineTo(-86, -160);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    const gCols = ['#EF4444', '#22C55E', '#3B82F6'];
+    [-58, 42, 58].forEach((gx, gi) => {
+      ctx.fillStyle = gCols[gi];
+      ctx.fillRect(gx, 46, 16, 18);
+      ctx.strokeRect(gx, 46, 16, 18);
+    });
   } else {
     ctx.fillStyle = roofColor;
     ctx.beginPath();
@@ -1032,7 +1083,7 @@ export function drawProtestantChurch2D(
   ctx.strokeStyle = '#1E293B';
 
   const roofColor =
-    shape === 'modern' ? '#1E293B' : shape === 'pavilion' ? '#991B1B' : shape === 'castle' ? '#312E81' : '#334155';
+    shape === 'modern' ? '#1E293B' : shape === 'pavilion' || shape === 'christmas' ? '#991B1B' : shape === 'castle' ? '#312E81' : '#334155';
   const trimFill = shape === 'modern' ? '#CBD5E1' : '#E2E8F0';
   const glassFill = lighting.isNight ? '#FEF08A' : '#E0F2FE';
 
@@ -1165,6 +1216,47 @@ export function drawProtestantChurch2D(
     ctx.strokeRect(x - 42, y - 134, 84, 52);
     signY = y - 150;
     crossTopY = y - 198;
+  } else if (shape === 'christmas') {
+    // Festive Christmas Protestant Sanctuary — snow roof, pine garland & string bulbs; strictly ONLY "TIN LÀNH" + Plain Golden Cross
+    ctx.fillStyle = roofColor;
+    ctx.beginPath();
+    ctx.moveTo(x - 120, y - 64);
+    ctx.lineTo(x, y - 118);
+    ctx.lineTo(x + 120, y - 64);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#F8FAFC';
+    ctx.beginPath();
+    ctx.moveTo(x - 122, y - 64);
+    ctx.lineTo(x, y - 122);
+    ctx.lineTo(x + 122, y - 64);
+    ctx.lineTo(x + 98, y - 55);
+    ctx.lineTo(x, y - 102);
+    ctx.lineTo(x - 98, y - 55);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(x - 42, y - 136, 84, 46);
+    ctx.strokeRect(x - 42, y - 136, 84, 46);
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillRect(x - 47, y - 143, 94, 9);
+    ctx.strokeRect(x - 47, y - 143, 94, 9);
+
+    ctx.fillStyle = '#15803D';
+    ctx.fillRect(x - 62, y - 60, 124, 10);
+    ctx.strokeRect(x - 62, y - 60, 124, 10);
+
+    [-54, -34, 34, 54].forEach((cx) => {
+      ctx.fillStyle = '#F8FAFC';
+      ctx.fillRect(x + cx - 4.5, y - 50, 9, 102);
+      ctx.strokeRect(x + cx - 4.5, y - 50, 9, 102);
+    });
+    signY = y - 158;
+    crossTopY = y - 205;
   } else {
     // 'classic' — Columned White Front Portico + Pitched Slate Roof + Stepped White Spire Tower
     ctx.fillStyle = roofColor;
@@ -1957,6 +2049,20 @@ export function drawNeighborhoodWorld(
     ctx.fillStyle = '#0EA5E9';
     traceRiver(rv.waterHalfW);
     ctx.fill();
+    // Moored Luxury Yacht beside north riverbank
+    const yx = 1600;
+    const yy = getRiverCenterYAtX(yx) - 24;
+    ctx.fillStyle = '#B45309';
+    ctx.fillRect(yx - 16, yy - 58, 32, 36);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.strokeStyle = '#1E3A8A';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(yx - 56, yy - 16, 112, 32, [10, 22, 22, 10]);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#0284C7';
+    ctx.fillRect(yx - 30, yy - 9, 54, 18);
     ctx.restore();
   } else if (mapTheme === 'winding_paths') {
     ctx.save();
@@ -1976,11 +2082,29 @@ export function drawNeighborhoodWorld(
 
   // Render Bridges (under roads/railings)
   terrainCfg.bridges.forEach((br) => {
-    ctx.fillStyle = br.style === 'wood' ? '#B45309' : '#E2E8F0';
+    const isWood = br.style === 'wood';
+    ctx.fillStyle = isWood ? '#B45309' : '#F8FAFC';
     ctx.fillRect(br.x1, br.y1, br.x2 - br.x1, br.y2 - br.y1);
-    ctx.strokeStyle = br.style === 'wood' ? '#78350F' : '#64748B';
+    ctx.strokeStyle = isWood ? '#78350F' : '#0EA5E9';
     ctx.lineWidth = 5;
     ctx.strokeRect(br.x1, br.y1, br.x2 - br.x1, br.y2 - br.y1);
+    if (!isWood) {
+      const cy = (br.y1 + br.y2) * 0.5;
+      ctx.strokeStyle = '#94A3B8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(br.x1, cy); ctx.lineTo(br.x1, br.y1 + 12);
+      ctx.moveTo(br.x1, cy); ctx.lineTo(br.x1, br.y2 - 12);
+      ctx.moveTo(br.x2, cy); ctx.lineTo(br.x2, br.y1 + 12);
+      ctx.moveTo(br.x2, cy); ctx.lineTo(br.x2, br.y2 - 12);
+      ctx.stroke();
+      [br.x1, br.x2].forEach((px) => {
+        ctx.fillStyle = '#FACC15';
+        ctx.beginPath();
+        ctx.arc(px, cy, 8, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
   });
 
   ctx.fillStyle = '#FDFEFE';
@@ -3152,12 +3276,22 @@ export function drawNeighborhoodMinimap(
 
   // Bridges
   mmTerrain.bridges.forEach((br) => {
-    ctx.fillStyle = br.style === 'wood' ? '#B45309' : '#E2E8F0';
+    const isWood = br.style === 'wood';
+    ctx.fillStyle = isWood ? '#B45309' : '#F8FAFC';
     ctx.fillRect(br.x1, br.y1, br.x2 - br.x1, br.y2 - br.y1);
-    ctx.strokeStyle = br.style === 'wood' ? '#78350F' : '#64748B';
+    ctx.strokeStyle = isWood ? '#78350F' : '#0284C7';
     ctx.lineWidth = 6;
     ctx.strokeRect(br.x1, br.y1, br.x2 - br.x1, br.y2 - br.y1);
   });
+  if (mmTheme === 'riverside') {
+    const yx = 1600;
+    const yy = getRiverCenterYAtX(yx) - 24;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.strokeStyle = '#1E3A8A';
+    ctx.lineWidth = 6;
+    ctx.fillRect(yx - 52, yy - 16, 104, 32);
+    ctx.strokeRect(yx - 52, yy - 16, 104, 32);
+  }
 
   const mmSwCol = mmTerrain.roadSurface === 'country' ? '#E7D3B0' : mmTerrain.roadSurface === 'cobble' ? '#E7E5E4' : '#E6C29F';
   const mmRoadCol = mmTerrain.roadSurface === 'waterfront' ? '#1E293B' : mmTerrain.roadSurface === 'cobble' ? '#57534E' : '#334155';
