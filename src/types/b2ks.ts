@@ -319,6 +319,11 @@ export interface SoccerPlayerMeta {
   outfit: string;
 }
 
+export type FaceEyeStyle = 'classic' | 'sparkle' | 'happy' | 'cool' | 'lashes' | 'wink';
+export type FaceMouthStyle = 'smile' | 'grin' | 'cat' | 'surprised' | 'gentle';
+export type FaceCheekStyle = 'blush' | 'freckles' | 'none';
+export type FaceAccessoryId = 'none' | 'glasses_round' | 'glasses_cool' | 'mustache' | 'beard_neat';
+
 export interface VisitorPresence {
   sessionId: string;
   homeSlug: string;
@@ -331,6 +336,12 @@ export interface VisitorPresence {
   dir: string;
   hairStyle: string;
   hairColor: string;
+  skinTone?: string;
+  eyeStyle?: FaceEyeStyle;
+  eyeColor?: string;
+  mouthStyle?: FaceMouthStyle;
+  cheekStyle?: FaceCheekStyle;
+  faceAccessory?: FaceAccessoryId;
   shirtColor: string;
   shirtPattern: string;
   pantsColor: string;
@@ -374,6 +385,12 @@ export interface RemoteNeighborhoodActor {
   dir: string;
   hairStyle: string;
   hairColor: string;
+  skinTone?: string;
+  eyeStyle?: FaceEyeStyle;
+  eyeColor?: string;
+  mouthStyle?: FaceMouthStyle;
+  cheekStyle?: FaceCheekStyle;
+  faceAccessory?: FaceAccessoryId;
   shirtColor: string;
   shirtPattern: string;
   pantsColor: string;
@@ -572,6 +589,7 @@ export interface GaragePartDef {
   price: number;
   desc: string;
   styleTag: string;
+  wheelCount?: 2 | 4;
   speedBonus?: number;
   wheelRadius?: number;
   enclosed?: boolean;
@@ -589,6 +607,11 @@ export interface GarageVehicleConfig {
   addonId: string;
   primaryColor: string;
   accentColor: string;
+  chassisColor?: string;
+  bodyColor?: string;
+  wheelsColor?: string;
+  engineColor?: string;
+  addonColor?: string;
   lengthScale: number;
   heightScale: number;
   wheelScale: number;
@@ -603,6 +626,12 @@ export interface Member {
   points: number;
   hairStyle: string;
   hairColor: string;
+  skinTone?: string;
+  eyeStyle?: FaceEyeStyle;
+  eyeColor?: string;
+  mouthStyle?: FaceMouthStyle;
+  cheekStyle?: FaceCheekStyle;
+  faceAccessory?: FaceAccessoryId;
   shirtColor: string;
   shirtPattern: string;
   pantsColor: string;

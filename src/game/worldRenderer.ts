@@ -139,15 +139,14 @@ export function drawDetailedChibiOnContext(
   const hairSway = isMoving ? Math.sin(phase + 0.6) * 2.2 : Math.sin(now / 520) * 0.6;
   const isBlinking = isMainCanvas && ((now + member.name.length * 410) % 3400) > 3270;
 
-  const isAdult =
-    member.role === 'Bố' ||
-    member.role === 'Mẹ' ||
-    member.id === 'dad' ||
-    member.id === 'mom';
+  const isDad = member.role === 'Bố' || member.id === 'dad';
+  const isMom = member.role === 'Mẹ' || member.id === 'mom';
+  const skinTone = member.skinTone || (isDad ? '#FAD3AC' : '#FFE0BD');
+  const isAdult = isDad || isMom;
   const legBonus = isAdult ? 6 : 0;
   const torsoBonus = isAdult ? 6 : 0;
   const upperShift = legBonus + torsoBonus;
-  const torsoHalfW = isAdult ? (member.role === 'Bố' || member.id === 'dad' ? 13 : 12) : 11.5;
+  const torsoHalfW = isAdult ? (isDad ? 13 : 12) : 11.5;
 
   c.lineWidth = 2.4;
   c.strokeStyle = '#2C3E50';
@@ -172,7 +171,7 @@ export function drawDetailedChibiOnContext(
   const pStyle = member.pantsStyle || 'pants';
 
   if (pStyle === 'skirt') {
-    c.fillStyle = '#FFE0BD';
+    c.fillStyle = skinTone;
     c.beginPath(); c.roundRect(-8, leftLegY + 2 - legBonus * 0.4, 6.5, 8 + legBonus * 0.4, 2); c.fill(); c.stroke();
     c.beginPath(); c.roundRect(1.5, rightLegY + 2 - legBonus * 0.4, 6.5, 8 + legBonus * 0.4, 2); c.fill(); c.stroke();
     c.fillStyle = member.pantsColor || '#8E44AD';
@@ -185,7 +184,7 @@ export function drawDetailedChibiOnContext(
     c.fill();
     c.stroke();
   } else if (pStyle === 'shorts') {
-    c.fillStyle = '#FFE0BD';
+    c.fillStyle = skinTone;
     c.beginPath(); c.roundRect(-8.5, leftLegY + 3 - legBonus * 0.4, 7, 7 + legBonus * 0.4, 2); c.fill(); c.stroke();
     c.beginPath(); c.roundRect(1.5, rightLegY + 3 - legBonus * 0.4, 7, 7 + legBonus * 0.4, 2); c.fill(); c.stroke();
     c.fillStyle = member.pantsColor || '#117864';
@@ -214,7 +213,7 @@ export function drawDetailedChibiOnContext(
   c.fillStyle = member.shirtColor || '#3498DB';
   c.beginPath(); c.roundRect(-16.5 - armShiftX, leftArmY + bob, 5.5, 8 + torsoBonus * 0.6, 2.5); c.fill(); c.stroke();
   c.beginPath(); c.roundRect(11 + armShiftX, rightArmY + bob, 5.5, 8 + torsoBonus * 0.6, 2.5); c.fill(); c.stroke();
-  c.fillStyle = '#FFE0BD';
+  c.fillStyle = skinTone;
   c.beginPath(); c.arc(-13.8 - armShiftX, leftArmY + 9 + torsoBonus * 0.6 + bob, 3, 0, Math.PI * 2); c.fill(); c.stroke();
   c.beginPath(); c.arc(13.8 + armShiftX, rightArmY + 9 + torsoBonus * 0.6 + bob, 3, 0, Math.PI * 2); c.fill(); c.stroke();
 
@@ -331,14 +330,14 @@ export function drawDetailedChibiOnContext(
   // Side ears
   if (dir === 'left' || dir === 'right') {
     const earX = dir === 'left' ? 14.5 : -14.5;
-    c.fillStyle = '#FAD3A5';
+    c.fillStyle = skinTone;
     c.beginPath();
     c.arc(earX, -17 + headBob, 4.2, 0, Math.PI * 2);
     c.fill(); c.stroke();
   }
 
   // Head
-  c.fillStyle = '#FFE0BD';
+  c.fillStyle = skinTone;
   c.beginPath();
   c.arc(0, -18 + headBob, 16.5, 0, Math.PI * 2);
   c.fill();
@@ -367,46 +366,151 @@ export function drawDetailedChibiOnContext(
     if (dir === 'left') eyeOffsetX = -3.2;
     if (dir === 'right') eyeOffsetX = 3.2;
 
+    const eyeStyle = member.eyeStyle || (isMom || member.role === 'Con gái' ? 'lashes' : 'classic');
+    const eyeColor = member.eyeColor || '#1E293B';
+    const mouthStyle = member.mouthStyle || 'smile';
+    const cheekStyle = member.cheekStyle || 'blush';
+    const faceAccessory = member.faceAccessory !== undefined ? member.faceAccessory : isDad ? 'mustache' : 'none';
+
     // Eyebrows
     c.strokeStyle = hColor;
     c.lineWidth = 1.8;
     c.beginPath();
-    c.moveTo(-8.5 + eyeOffsetX, -24 + headBob); c.lineTo(-4 + eyeOffsetX, -24.5 + headBob);
-    c.moveTo(4 + eyeOffsetX, -24.5 + headBob); c.lineTo(8.5 + eyeOffsetX, -24 + headBob);
+    if (eyeStyle === 'cool') {
+      c.moveTo(-8.8 + eyeOffsetX, -24.8 + headBob); c.lineTo(-3.8 + eyeOffsetX, -23.6 + headBob);
+      c.moveTo(3.8 + eyeOffsetX, -23.6 + headBob); c.lineTo(8.8 + eyeOffsetX, -24.8 + headBob);
+    } else {
+      c.moveTo(-8.5 + eyeOffsetX, -24 + headBob); c.lineTo(-4 + eyeOffsetX, -24.5 + headBob);
+      c.moveTo(4 + eyeOffsetX, -24.5 + headBob); c.lineTo(8.5 + eyeOffsetX, -24 + headBob);
+    }
     c.stroke();
 
-    // Eyes (with blinking!)
-    if (isBlinking) {
-      c.strokeStyle = '#2C3E50';
-      c.lineWidth = 2;
-      c.beginPath();
-      c.moveTo(-9 + eyeOffsetX, -18.5 + headBob); c.lineTo(-3 + eyeOffsetX, -18.5 + headBob);
-      c.moveTo(3 + eyeOffsetX, -18.5 + headBob); c.lineTo(9 + eyeOffsetX, -18.5 + headBob);
-      c.stroke();
-    } else {
-      c.fillStyle = '#FFFFFF';
-      c.beginPath(); c.ellipse(-6 + eyeOffsetX, -18.5 + headBob, 3.2, 3.8, 0, 0, Math.PI * 2); c.fill();
-      c.beginPath(); c.ellipse(6 + eyeOffsetX, -18.5 + headBob, 3.2, 3.8, 0, 0, Math.PI * 2); c.fill();
+    // Eyes (with blinking + 6 styles!)
+    [-6, 6].forEach((exBase, idx) => {
+      const ex = exBase + eyeOffsetX;
+      const ey = -18.5 + headBob;
+      const isRight = idx === 1;
+      if (isBlinking || eyeStyle === 'happy' || (eyeStyle === 'wink' && isRight)) {
+        c.strokeStyle = '#2C3E50';
+        c.lineWidth = 2.1;
+        c.beginPath();
+        if (eyeStyle === 'happy' || (eyeStyle === 'wink' && isRight)) {
+          c.arc(ex, ey + 1, 3.2, 1.1 * Math.PI, 1.9 * Math.PI);
+        } else {
+          c.moveTo(ex - 3, ey); c.lineTo(ex + 3, ey);
+        }
+        c.stroke();
+      } else {
+        c.fillStyle = '#FFFFFF';
+        c.beginPath(); c.ellipse(ex, ey, 3.3, eyeStyle === 'sparkle' ? 4.2 : 3.7, 0, 0, Math.PI * 2); c.fill();
 
-      c.fillStyle = '#2C3E50';
-      c.beginPath(); c.ellipse(-6 + eyeOffsetX, -18.5 + headBob, 2.3, 3, 0, 0, Math.PI * 2); c.fill();
-      c.beginPath(); c.ellipse(6 + eyeOffsetX, -18.5 + headBob, 2.3, 3, 0, 0, Math.PI * 2); c.fill();
+        c.fillStyle = eyeColor;
+        c.beginPath(); c.ellipse(ex, ey, 2.4, eyeStyle === 'sparkle' ? 3.3 : 2.9, 0, 0, Math.PI * 2); c.fill();
 
-      c.fillStyle = '#FFF';
-      c.beginPath(); c.arc(-6.8 + eyeOffsetX, -19.8 + headBob, 1.1, 0, Math.PI * 2); c.fill();
-      c.beginPath(); c.arc(5.2 + eyeOffsetX, -19.8 + headBob, 1.1, 0, Math.PI * 2); c.fill();
+        if (eyeStyle === 'cool') {
+          c.fillStyle = skinTone;
+          c.fillRect(ex - 3.6, ey - 4.2, 7.2, 3.2);
+          c.strokeStyle = '#2C3E50';
+          c.lineWidth = 1.6;
+          c.beginPath(); c.moveTo(ex - 3.4, ey - 1.1); c.lineTo(ex + 3.4, ey - 1.1); c.stroke();
+        } else {
+          c.fillStyle = '#FFFFFF';
+          c.beginPath(); c.arc(ex - 0.9, ey - 1.2, eyeStyle === 'sparkle' ? 1.3 : 1.05, 0, Math.PI * 2); c.fill();
+          if (eyeStyle === 'sparkle') {
+            c.beginPath(); c.arc(ex + 1.0, ey + 1.1, 0.75, 0, Math.PI * 2); c.fill();
+          }
+        }
+
+        if (eyeStyle === 'lashes') {
+          c.strokeStyle = '#1E293B';
+          c.lineWidth = 1.5;
+          c.beginPath();
+          const dirSign = isRight ? 1 : -1;
+          c.moveTo(ex + dirSign * 2.4, ey - 2.4);
+          c.lineTo(ex + dirSign * 4.4, ey - 3.9);
+          c.moveTo(ex + dirSign * 2.8, ey - 0.8);
+          c.lineTo(ex + dirSign * 4.7, ey - 1.6);
+          c.stroke();
+        }
+      }
+    });
+
+    // Cheeks (blush / freckles / none)
+    if (cheekStyle === 'blush') {
+      c.fillStyle = 'rgba(255, 118, 117, 0.55)';
+      c.beginPath(); c.ellipse(-10.5 + eyeOffsetX, -14 + headBob, 3.2, 1.8, 0, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.ellipse(10.5 + eyeOffsetX, -14 + headBob, 3.2, 1.8, 0, 0, Math.PI * 2); c.fill();
+    } else if (cheekStyle === 'freckles') {
+      c.fillStyle = '#B45309';
+      [-10.5, 10.5].forEach((cxOff) => {
+        [[-1.6, -0.8], [0.2, 0.6], [1.8, -0.6]].forEach(([dx, dy]) => {
+          c.beginPath();
+          c.arc(cxOff + eyeOffsetX + dx, -14 + headBob + dy, 0.75, 0, Math.PI * 2);
+          c.fill();
+        });
+      });
     }
 
-    // Cheeks & smile
-    c.fillStyle = 'rgba(255, 118, 117, 0.55)';
-    c.beginPath(); c.ellipse(-10.5 + eyeOffsetX, -14 + headBob, 3.2, 1.8, 0, 0, Math.PI * 2); c.fill();
-    c.beginPath(); c.ellipse(10.5 + eyeOffsetX, -14 + headBob, 3.2, 1.8, 0, 0, Math.PI * 2); c.fill();
-
+    // Mouth styles
     c.strokeStyle = '#C0392B';
+    c.fillStyle = '#E11D48';
     c.lineWidth = 2;
-    c.beginPath();
-    c.arc(eyeOffsetX, -13 + headBob, 3.5, 0.12 * Math.PI, 0.88 * Math.PI);
-    c.stroke();
+    if (mouthStyle === 'grin') {
+      c.beginPath();
+      c.arc(eyeOffsetX, -13.2 + headBob, 4.0, 0, Math.PI);
+      c.closePath();
+      c.fill();
+      c.fillStyle = '#FFFFFF';
+      c.fillRect(eyeOffsetX - 3, -13.2 + headBob, 6, 1.3);
+    } else if (mouthStyle === 'cat') {
+      c.beginPath();
+      c.arc(-1.9 + eyeOffsetX, -12.6 + headBob, 1.9, 0.05 * Math.PI, 0.95 * Math.PI);
+      c.arc(1.9 + eyeOffsetX, -12.6 + headBob, 1.9, 0.05 * Math.PI, 0.95 * Math.PI);
+      c.stroke();
+    } else if (mouthStyle === 'surprised') {
+      c.beginPath();
+      c.ellipse(eyeOffsetX, -11.6 + headBob, 1.8, 2.3, 0, 0, Math.PI * 2);
+      c.fill();
+    } else {
+      c.beginPath();
+      const span = mouthStyle === 'gentle' ? 2.4 : 3.5;
+      c.arc(eyeOffsetX, -13 + headBob, span, 0.14 * Math.PI, 0.86 * Math.PI);
+      c.stroke();
+    }
+
+    // Face accessories (Glasses, Mustache, Beard)
+    if (faceAccessory === 'glasses_round') {
+      c.strokeStyle = '#334155';
+      c.lineWidth = 1.6;
+      c.beginPath();
+      c.arc(-6 + eyeOffsetX, -18.5 + headBob, 4.7, 0, Math.PI * 2);
+      c.moveTo(-1.3 + eyeOffsetX, -18.5 + headBob);
+      c.lineTo(1.3 + eyeOffsetX, -18.5 + headBob);
+      c.moveTo(10.7 + eyeOffsetX, -18.5 + headBob);
+      c.arc(6 + eyeOffsetX, -18.5 + headBob, 4.7, 0, Math.PI * 2);
+      c.stroke();
+    } else if (faceAccessory === 'glasses_cool') {
+      c.fillStyle = '#0F172A';
+      c.strokeStyle = '#334155';
+      c.lineWidth = 1.5;
+      c.beginPath(); c.roundRect(-10.5 + eyeOffsetX, -22 + headBob, 8.8, 6.2, 2); c.fill(); c.stroke();
+      c.beginPath(); c.roundRect(1.7 + eyeOffsetX, -22 + headBob, 8.8, 6.2, 2); c.fill(); c.stroke();
+      c.beginPath(); c.moveTo(-1.7 + eyeOffsetX, -19.5 + headBob); c.lineTo(1.7 + eyeOffsetX, -19.5 + headBob); c.stroke();
+    } else if (faceAccessory === 'mustache' || faceAccessory === 'beard_neat') {
+      if (faceAccessory === 'beard_neat') {
+        c.fillStyle = hColor;
+        c.beginPath();
+        c.arc(eyeOffsetX, -10.5 + headBob, 8.5, 0.1 * Math.PI, 0.9 * Math.PI);
+        c.lineTo(eyeOffsetX - 6, -9 + headBob);
+        c.closePath();
+        c.fill();
+      }
+      c.fillStyle = hColor;
+      c.beginPath();
+      c.ellipse(-2.8 + eyeOffsetX, -14.2 + headBob, 3.2, 1.5, -0.22, 0, Math.PI * 2);
+      c.ellipse(2.8 + eyeOffsetX, -14.2 + headBob, 3.2, 1.5, 0.22, 0, Math.PI * 2);
+      c.fill();
+    }
 
     // Front hair bangs
     c.fillStyle = hColor;

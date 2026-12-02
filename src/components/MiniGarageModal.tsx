@@ -25,7 +25,9 @@ import {
   createStarterVehicleConfig,
   drawVehicleSidePreview2D,
   getVehicleStats,
-  isVehicleCompleteWithInventory
+  isScooterVehicle,
+  isVehicleCompleteWithInventory,
+  resolveVehicleColors
 } from '../game/garageSystem';
 
 interface Props {
@@ -35,10 +37,19 @@ interface Props {
 
 const SLOT_ORDER: GaragePartSlot[] = ['chassis', 'body', 'wheels', 'engine', 'addon'];
 
+const COLOR_SLOTS: Array<{ key: 'bodyColor' | 'chassisColor' | 'wheelsColor' | 'engineColor' | 'addonColor'; label: string; icon: string }> = [
+  { key: 'bodyColor', label: 'Thân vỏ', icon: '🚘' },
+  { key: 'chassisColor', label: 'Khung gầm', icon: '🔩' },
+  { key: 'wheelsColor', label: 'Mâm bánh', icon: '🛞' },
+  { key: 'engineColor', label: 'Động cơ', icon: '⚙️' },
+  { key: 'addonColor', label: 'Phụ kiện', icon: '🚨' }
+];
+
 export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
   const [, setTick] = useState(0);
   const [tab, setTab] = useState<'shop' | 'workshop'>('shop');
   const [shopSlotFilter, setShopSlotFilter] = useState<'all' | GaragePartSlot>('all');
+  const [activeColorSlot, setActiveColorSlot] = useState<'bodyColor' | 'chassisColor' | 'wheelsColor' | 'engineColor' | 'addonColor'>('bodyColor');
   const [banner, setBanner] = useState<{ ok: boolean; msg: string } | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -79,6 +90,8 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
 
   const ownedSet = useMemo(() => new Set(ownedParts), [ownedParts]);
   const stats = useMemo(() => getVehicleStats(draft), [draft]);
+  const resolvedColors = useMemo(() => resolveVehicleColors(draft), [draft]);
+  const isScooter = useMemo(() => isScooterVehicle(draft), [draft]);
   const isCompleteOwned = useMemo(
     () => isVehicleCompleteWithInventory(draft, ownedParts),
     [draft, ownedParts]
@@ -321,9 +334,9 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
                   <div className="text-xs font-extrabold text-sky-950">+{stats.speedBonus}</div>
                 </div>
                 <div className="rounded-lg bg-violet-50 border border-violet-200 p-1.5">
-                  <div className="text-[10px] font-bold text-violet-700">📏 Cỡ xe</div>
+                  <div className="text-[10px] font-bold text-violet-700">📏 Kiểu / Cỡ</div>
                   <div className="text-xs font-extrabold text-violet-950">
-                    {stats.sizeTag} ({stats.lengthLabel})
+                    {isScooter ? '🛵 2 bánh' : '🚗 4 bánh'} · {stats.sizeTag}
                   </div>
                 </div>
                 <div className="rounded-lg bg-amber-50 border border-amber-200 p-1.5">
@@ -455,7 +468,7 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
                           <div className="flex items-center gap-1.5">
                             <span
                               className="w-3 h-3 rounded-full border border-slate-700 shrink-0"
-                              style={{ backgroundColor: veh.primaryColor }}
+                              style={{ backgroundColor: resolveVehicleColors(veh).bodyColor }}
                             />
                             <span className="font-extrabold text-xs text-slate-900 truncate">
                               {veh.name}
@@ -467,7 +480,7 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
                             )}
                           </div>
                           <div className="text-[10px] text-slate-600 mt-0.5">
-                            ⚡ +{vStats.speedBonus} · 📏 {vStats.sizeTag} ({vStats.lengthLabel})
+                            {vStats.wheelCount === 2 ? '🛵 2 bánh' : '🚗 4 bánh'} · ⚡ +{vStats.speedBonus} · 📏 {vStats.sizeTag}
                           </div>
                         </button>
 
@@ -809,58 +822,94 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
                   </div>
                 </div>
 
-                {/* 3. Colors */}
+                {/* 3. Per-Part Colors */}
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2.5">
-                  <div className="text-xs font-extrabold uppercase tracking-wide text-slate-700 flex items-center gap-1.5">
-                    <Palette className="w-4 h-4 text-pink-600" />
-                    3. Màu Sơn Cá Nhân
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-extrabold uppercase tracking-wide text-slate-700 flex items-center gap-1.5">
+                      <Palette className="w-4 h-4 text-pink-600" />
+                      3. Đổi Màu Từng Bộ Phận
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        bridge.playClick();
+                        const base = resolvedColors[activeColorSlot];
+                        setDraft((p) => ({
+                          ...p,
+                          primaryColor: base,
+                          accentColor: base,
+                          bodyColor: base,
+                          chassisColor: base,
+                          wheelsColor: base,
+                          engineColor: base,
+                          addonColor: base
+                        }));
+                      }}
+                      className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 cursor-pointer"
+                    >
+                      🎨 Đồng bộ màu đang chọn cho cả xe
+                    </button>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <div className="text-xs font-bold text-slate-700 mb-1.5">Màu sơn chính</div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {GARAGE_COLOR_PALETTE.map((hex) => (
-                          <button
-                            key={`p_${hex}`}
-                            type="button"
-                            onClick={() => {
-                              bridge.playClick();
-                              setDraft((p) => ({ ...p, primaryColor: hex }));
-                            }}
-                            className={`w-7 h-7 rounded-full border-2 cursor-pointer transition ${
-                              draft.primaryColor === hex
-                                ? 'border-slate-900 scale-110 ring-2 ring-blue-400'
-                                : 'border-slate-400 hover:scale-105'
-                            }`}
-                            style={{ backgroundColor: hex }}
-                            aria-label={`Chọn màu chính ${hex}`}
-                          />
-                        ))}
-                      </div>
-                    </div>
 
-                    <div>
-                      <div className="text-xs font-bold text-slate-700 mb-1.5">Màu điểm nhấn &amp; viền</div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {GARAGE_COLOR_PALETTE.map((hex) => (
-                          <button
-                            key={`a_${hex}`}
-                            type="button"
-                            onClick={() => {
-                              bridge.playClick();
-                              setDraft((p) => ({ ...p, accentColor: hex }));
-                            }}
-                            className={`w-7 h-7 rounded-full border-2 cursor-pointer transition ${
-                              draft.accentColor === hex
-                                ? 'border-slate-900 scale-110 ring-2 ring-amber-400'
-                                : 'border-slate-400 hover:scale-105'
-                            }`}
+                  {/* Part Color Tabs */}
+                  <div className="flex flex-wrap gap-1.5">
+                    {COLOR_SLOTS.map((cs) => {
+                      const active = activeColorSlot === cs.key;
+                      const hex = resolvedColors[cs.key];
+                      return (
+                        <button
+                          key={cs.key}
+                          type="button"
+                          onClick={() => {
+                            bridge.playClick();
+                            setActiveColorSlot(cs.key);
+                          }}
+                          className={`px-2.5 py-1.5 rounded-lg text-xs font-extrabold border flex items-center gap-1.5 cursor-pointer transition ${
+                            active
+                              ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                              : 'bg-white text-slate-700 border-slate-300 hover:border-slate-500'
+                          }`}
+                        >
+                          <span
+                            className="w-3.5 h-3.5 rounded-full border border-white/80 shadow-inner shrink-0"
                             style={{ backgroundColor: hex }}
-                            aria-label={`Chọn màu điểm nhấn ${hex}`}
                           />
-                        ))}
-                      </div>
-                    </div>
+                          <span>{cs.icon} {cs.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Color Swatches for Selected Part */}
+                  <div className="bg-white rounded-lg border border-slate-200 p-2.5 flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold text-slate-600 mr-1">
+                      Màu {COLOR_SLOTS.find((s) => s.key === activeColorSlot)?.label}:
+                    </span>
+                    {GARAGE_COLOR_PALETTE.map((hex) => {
+                      const isCurrent = resolvedColors[activeColorSlot].toLowerCase() === hex.toLowerCase();
+                      return (
+                        <button
+                          key={`${activeColorSlot}_${hex}`}
+                          type="button"
+                          onClick={() => {
+                            bridge.playClick();
+                            setDraft((p) => ({
+                              ...p,
+                              [activeColorSlot]: hex,
+                              ...(activeColorSlot === 'bodyColor' ? { primaryColor: hex } : {}),
+                              ...(activeColorSlot === 'addonColor' ? { accentColor: hex } : {})
+                            }));
+                          }}
+                          className={`w-7 h-7 rounded-full border-2 cursor-pointer transition ${
+                            isCurrent
+                              ? 'border-slate-900 scale-110 ring-2 ring-blue-400'
+                              : 'border-slate-400 hover:scale-105'
+                          }`}
+                          style={{ backgroundColor: hex }}
+                          aria-label={`Chọn màu ${hex} cho ${activeColorSlot}`}
+                        />
+                      );
+                    })}
                   </div>
                 </div>
               </div>

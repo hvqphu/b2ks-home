@@ -19,6 +19,10 @@ import {
   DecorativeBuildingItem,
   EnglishGradeProgress,
   EnglishQuestion,
+  FaceAccessoryId,
+  FaceCheekStyle,
+  FaceEyeStyle,
+  FaceMouthStyle,
   FleaMarketListing,
   FleaMarketPayoutRecord,
   ForeignNpcState,
@@ -62,6 +66,12 @@ import {
   DEFAULT_MEMBER_AGES,
   DINING_FOOD_PUZZLES,
   ENGLISH_WORDS,
+  FACE_ACCESSORY_OPTIONS,
+  FACE_CHEEK_STYLES,
+  FACE_EYE_COLORS,
+  FACE_EYE_STYLES,
+  FACE_MOUTH_STYLES,
+  FACE_SKIN_TONES,
   FASHION_CATALOG,
   HAIR_COLORS,
   HAIR_STYLES_VISUAL,
@@ -101,6 +111,7 @@ import {
   GARAGE_PARTS_BY_ID,
   getActiveMemberVehicle,
   getVehicleStats,
+  isScooterVehicle,
   isVehicleCompleteWithInventory,
   normalizeGarageVehicleConfig
 } from './garageSystem';
@@ -934,6 +945,12 @@ export function initB2KSGameEngine() {
           dir: aDir,
           hairStyle: hm.hairStyle,
           hairColor: hm.hairColor,
+          skinTone: hm.skinTone,
+          eyeStyle: hm.eyeStyle,
+          eyeColor: hm.eyeColor,
+          mouthStyle: hm.mouthStyle,
+          cheekStyle: hm.cheekStyle,
+          faceAccessory: hm.faceAccessory,
           shirtColor: hm.shirtColor,
           shirtPattern: hm.shirtPattern,
           pantsColor: hm.pantsColor,
@@ -968,6 +985,12 @@ export function initB2KSGameEngine() {
         dir: vp.dir || 'down',
         hairStyle: vp.hairStyle,
         hairColor: vp.hairColor,
+        skinTone: vp.skinTone,
+        eyeStyle: vp.eyeStyle,
+        eyeColor: vp.eyeColor,
+        mouthStyle: vp.mouthStyle,
+        cheekStyle: vp.cheekStyle,
+        faceAccessory: vp.faceAccessory,
         shirtColor: vp.shirtColor,
         shirtPattern: vp.shirtPattern,
         pantsColor: vp.pantsColor,
@@ -1006,6 +1029,12 @@ export function initB2KSGameEngine() {
       dir: me.dir || 'down',
       hairStyle: me.hairStyle,
       hairColor: me.hairColor,
+      skinTone: me.skinTone,
+      eyeStyle: me.eyeStyle,
+      eyeColor: me.eyeColor,
+      mouthStyle: me.mouthStyle,
+      cheekStyle: me.cheekStyle,
+      faceAccessory: me.faceAccessory,
       shirtColor: me.shirtColor,
       shirtPattern: me.shirtPattern,
       pantsColor: me.pantsColor,
@@ -2734,6 +2763,12 @@ export function initB2KSGameEngine() {
           nameUpdatedAt: m.nameUpdatedAt || 0,
           hairStyle: m.hairStyle,
           hairColor: m.hairColor,
+          skinTone: m.skinTone,
+          eyeStyle: m.eyeStyle,
+          eyeColor: m.eyeColor,
+          mouthStyle: m.mouthStyle,
+          cheekStyle: m.cheekStyle,
+          faceAccessory: m.faceAccessory,
           shirtColor: m.shirtColor,
           shirtPattern: m.shirtPattern,
           pantsColor: m.pantsColor,
@@ -2859,6 +2894,12 @@ export function initB2KSGameEngine() {
           if (entry.outfit !== undefined) m.outfit = entry.outfit;
           if (entry.hairStyle) m.hairStyle = entry.hairStyle;
           if (entry.hairColor) m.hairColor = entry.hairColor;
+          if (entry.skinTone) m.skinTone = entry.skinTone;
+          if (entry.eyeStyle) m.eyeStyle = entry.eyeStyle;
+          if (entry.eyeColor) m.eyeColor = entry.eyeColor;
+          if (entry.mouthStyle) m.mouthStyle = entry.mouthStyle;
+          if (entry.cheekStyle) m.cheekStyle = entry.cheekStyle;
+          if (entry.faceAccessory !== undefined) m.faceAccessory = entry.faceAccessory;
           if (entry.shirtColor) m.shirtColor = entry.shirtColor;
           if (entry.shirtPattern) m.shirtPattern = entry.shirtPattern;
           if (entry.pantsColor) m.pantsColor = entry.pantsColor;
@@ -3710,7 +3751,8 @@ export function initB2KSGameEngine() {
       vehicleBar.style.display = isGameUnlocked && Boolean(activeVeh) ? 'flex' : 'none';
     }
     if (driveBtn && activeVeh) {
-      driveBtn.textContent = isDrivingNow ? `🛑 Xuống xe (${activeVeh.name})` : `🚗 Lên xe (${activeVeh.name})`;
+      const vehEmoji = isScooterVehicle(activeVeh) ? '🛵' : '🚗';
+      driveBtn.textContent = isDrivingNow ? `🛑 Xuống xe (${activeVeh.name})` : `${vehEmoji} Lên xe (${activeVeh.name})`;
       driveBtn.classList.toggle('is-driving', isDrivingNow);
       driveBtn.title = isDrivingNow ? 'Xuống xe để đi bộ (phím V)' : 'Lên xe tự chế để chạy ngoài phố (phím V)';
     }
@@ -4005,7 +4047,7 @@ export function initB2KSGameEngine() {
     if (id === 'bag-modal') renderBagModal('decor');
     if (id === 'fashion-modal') renderFashionStore('set');
     if (id === 'salon-modal') renderSalonModal();
-    if (id === 'custom-modal') renderCustomModal();
+    if (id === 'custom-modal') renderCustomModal(true);
     if (id === 'donate-modal') renderDonateModal();
     if (id === 'house-modal') renderHouseModal();
     if (id === 'tv-modal') openTvModal();
@@ -5192,7 +5234,35 @@ export function initB2KSGameEngine() {
   };
   let currentFashionTab = 'set';
   let salonDraft = { hairStyle: 'short', hairColor: '#2C3E50' };
-  let draftChar = { hairStyle: 'short', hairColor: '#2C3E50', shirtColor: '#2980B9', shirtPattern: 'collar', pantsColor: '#34495E', pantsStyle: 'pants', outfit: '' };
+  let draftChar: {
+    hairStyle: string;
+    hairColor: string;
+    skinTone: string;
+    eyeStyle: FaceEyeStyle;
+    eyeColor: string;
+    mouthStyle: FaceMouthStyle;
+    cheekStyle: FaceCheekStyle;
+    faceAccessory: FaceAccessoryId;
+    shirtColor: string;
+    shirtPattern: string;
+    pantsColor: string;
+    pantsStyle: string;
+    outfit: string;
+  } = {
+    hairStyle: 'short',
+    hairColor: '#2C3E50',
+    skinTone: '#FFE3C6',
+    eyeStyle: 'classic',
+    eyeColor: '#1E293B',
+    mouthStyle: 'smile',
+    cheekStyle: 'blush',
+    faceAccessory: 'none',
+    shirtColor: '#2980B9',
+    shirtPattern: 'collar',
+    pantsColor: '#34495E',
+    pantsStyle: 'pants',
+    outfit: ''
+  };
   let tvTimerInterval: number | null = null;
   let currentTvVideoId = 'XqZsoesa55w';
   let activeFoodPuzzle: any = null;
@@ -5336,8 +5406,70 @@ export function initB2KSGameEngine() {
     updateSalonUI();
   }
 
+  function getResolvedMemberFace(m: Partial<Member>): {
+    skinTone: string;
+    eyeStyle: FaceEyeStyle;
+    eyeColor: string;
+    mouthStyle: FaceMouthStyle;
+    cheekStyle: FaceCheekStyle;
+    faceAccessory: FaceAccessoryId;
+  } {
+    const isDad = m.role === 'Bố' || m.id === 'dad';
+    const isMomOrGirl = m.role === 'Mẹ' || m.id === 'mom' || m.role === 'Con gái';
+    return {
+      skinTone: m.skinTone || (isDad ? '#FAD3AC' : '#FFE3C6'),
+      eyeStyle: m.eyeStyle || (isMomOrGirl ? 'lashes' : 'classic'),
+      eyeColor: m.eyeColor || '#1E293B',
+      mouthStyle: m.mouthStyle || 'smile',
+      cheekStyle: m.cheekStyle || 'blush',
+      faceAccessory: m.faceAccessory !== undefined ? m.faceAccessory : isDad ? 'mustache' : 'none'
+    };
+  }
+
   function renderVisualCharacterPickers() {
     const user = getCurrentUser();
+    const faceCtrl = document.getElementById('visual-face-controls');
+    if (faceCtrl) {
+      const renderPills = (field: string, opts: readonly { id: string; label: string; icon: string }[], curVal: string) =>
+        opts
+          .map(
+            (o) => `<button type="button" class="visual-option-card ${curVal === o.id ? 'selected' : ''}" style="flex-direction:row; gap:5px; padding:5px 9px; min-height:auto; font-size:11.5px;" onclick="selectDraftFace('${field}', '${o.id}')"><span>${o.icon}</span><span>${o.label}</span></button>`
+          )
+          .join('');
+      const skinSwatches = FACE_SKIN_TONES.map(
+        (s) => `<button type="button" title="${s.label}" class="color-swatch ${(draftChar.skinTone || '').toLowerCase() === s.id.toLowerCase() ? 'selected' : ''}" style="background:${s.id}; width:26px; height:26px;" onclick="selectDraftFace('skinTone', '${s.id}')"></button>`
+      ).join('');
+      const eyeColorSwatches = FACE_EYE_COLORS.map(
+        (ec) => `<button type="button" title="${ec.label}" class="color-swatch ${(draftChar.eyeColor || '').toLowerCase() === ec.id.toLowerCase() ? 'selected' : ''}" style="background:${ec.id}; width:26px; height:26px;" onclick="selectDraftFace('eyeColor', '${ec.id}')"></button>`
+      ).join('');
+
+      faceCtrl.innerHTML = `
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span style="font-size:12px; font-weight:700; min-width:86px; color:#2C3E50;">🎨 Màu da:</span>
+          <div style="display:flex; gap:7px; flex-wrap:wrap; align-items:center;">${skinSwatches}</div>
+        </div>
+        <div>
+          <div style="font-size:12px; font-weight:700; color:#2C3E50; margin-bottom:4px;">👀 Kiểu mắt:</div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">${renderPills('eyeStyle', FACE_EYE_STYLES, draftChar.eyeStyle)}</div>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span style="font-size:12px; font-weight:700; min-width:86px; color:#2C3E50;">🌈 Màu mắt:</span>
+          <div style="display:flex; gap:7px; flex-wrap:wrap; align-items:center;">${eyeColorSwatches}</div>
+        </div>
+        <div>
+          <div style="font-size:12px; font-weight:700; color:#2C3E50; margin-bottom:4px;">😄 Biểu cảm miệng:</div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">${renderPills('mouthStyle', FACE_MOUTH_STYLES, draftChar.mouthStyle)}</div>
+        </div>
+        <div>
+          <div style="font-size:12px; font-weight:700; color:#2C3E50; margin-bottom:4px;">🌸 Gò má:</div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">${renderPills('cheekStyle', FACE_CHEEK_STYLES, draftChar.cheekStyle)}</div>
+        </div>
+        <div>
+          <div style="font-size:12px; font-weight:700; color:#2C3E50; margin-bottom:4px;">🥸 Kính / Râu:</div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">${renderPills('faceAccessory', FACE_ACCESSORY_OPTIONS, draftChar.faceAccessory)}</div>
+        </div>
+      `;
+    }
     const setGrid = document.getElementById('visual-fashion-set-grid');
     if (setGrid) {
       const ownedSets = user.inventory.map((id) => FASHION_CATALOG.find((f) => f.id === id && f.sub === 'set')).filter(Boolean);
@@ -5422,7 +5554,7 @@ export function initB2KSGameEngine() {
     );
   }
 
-  function renderCustomModal() {
+  function renderCustomModal(resetDraft = false) {
     const user = getCurrentUser();
     const myRoom = getMemberPrivateRoom(user);
     const inOwnPrivateRoom = myRoom && user.scene === 'private_room' && (user.privateRoomId || activePrivateRoomId) === myRoom.id;
@@ -5435,17 +5567,26 @@ export function initB2KSGameEngine() {
     if (lockedBanner) lockedBanner.style.display = canUseWardrobe ? 'none' : 'block';
     if (controlsWrap) controlsWrap.style.display = canUseWardrobe ? 'block' : 'none';
 
-    const nameEl = document.getElementById('custom-char-name') as HTMLInputElement | null;
-    if (nameEl) nameEl.value = user.name;
-    draftChar = {
-      hairStyle: user.hairStyle || 'short',
-      hairColor: user.hairColor || '#2C3E50',
-      shirtColor: user.shirtColor || '#2980B9',
-      shirtPattern: user.shirtPattern || 'collar',
-      pantsColor: user.pantsColor || '#34495E',
-      pantsStyle: user.pantsStyle || 'pants',
-      outfit: user.outfit || ''
-    };
+    if (resetDraft) {
+      const nameEl = document.getElementById('custom-char-name') as HTMLInputElement | null;
+      if (nameEl) nameEl.value = user.name;
+      const face = getResolvedMemberFace(user);
+      draftChar = {
+        hairStyle: user.hairStyle || 'short',
+        hairColor: user.hairColor || '#2C3E50',
+        skinTone: face.skinTone,
+        eyeStyle: face.eyeStyle,
+        eyeColor: face.eyeColor,
+        mouthStyle: face.mouthStyle,
+        cheekStyle: face.cheekStyle,
+        faceAccessory: face.faceAccessory,
+        shirtColor: user.shirtColor || '#2980B9',
+        shirtPattern: user.shirtPattern || 'collar',
+        pantsColor: user.pantsColor || '#34495E',
+        pantsStyle: user.pantsStyle || 'pants',
+        outfit: user.outfit || ''
+      };
+    }
     renderVisualCharacterPickers();
 
     const privCheck = document.getElementById('room-privacy-toggle') as HTMLInputElement | null;
@@ -8478,6 +8619,37 @@ export function initB2KSGameEngine() {
     draftChar.pantsStyle = st.pantsStyle;
     renderVisualCharacterPickers();
   };
+  w.selectDraftFace = (field: string, value: string) => {
+    AudioEngine.playClick();
+    if (field === 'skinTone') draftChar.skinTone = value;
+    else if (field === 'eyeStyle') draftChar.eyeStyle = value as FaceEyeStyle;
+    else if (field === 'eyeColor') draftChar.eyeColor = value;
+    else if (field === 'mouthStyle') draftChar.mouthStyle = value as FaceMouthStyle;
+    else if (field === 'cheekStyle') draftChar.cheekStyle = value as FaceCheekStyle;
+    else if (field === 'faceAccessory') draftChar.faceAccessory = value as FaceAccessoryId;
+    renderVisualCharacterPickers();
+  };
+  w.saveFaceCustom = () => {
+    const user = getCurrentUser();
+    const now = Date.now();
+    const newName = (document.getElementById('custom-char-name') as HTMLInputElement)?.value.trim();
+    if (newName && newName !== user.name) {
+      user.name = newName;
+      user.nameUpdatedAt = now;
+    }
+    user.skinTone = draftChar.skinTone;
+    user.eyeStyle = draftChar.eyeStyle;
+    user.eyeColor = draftChar.eyeColor;
+    user.mouthStyle = draftChar.mouthStyle;
+    user.cheekStyle = draftChar.cheekStyle;
+    user.faceAccessory = draftChar.faceAccessory;
+    user.memberUpdatedAt = now;
+    dirtyMemberIds.add(user.id);
+    AudioEngine.playSuccess();
+    showToast('😊 Đã cập nhật tên & khuôn mặt nhân vật!');
+    updateHUD();
+    saveGame(true);
+  };
   w.selectDraftShirt = (color: string, pattern: string) => { AudioEngine.playClick(); draftChar.shirtColor = color; draftChar.shirtPattern = pattern; renderVisualCharacterPickers(); };
   w.selectDraftPants = (color: string, style: string) => { AudioEngine.playClick(); draftChar.pantsColor = color; draftChar.pantsStyle = style; renderVisualCharacterPickers(); };
   w.selectDraftOutfit = (icon: string) => { AudioEngine.playClick(); draftChar.outfit = icon; renderVisualCharacterPickers(); };
@@ -8501,7 +8673,7 @@ export function initB2KSGameEngine() {
     AudioEngine.playSuccess();
     showToast('✨ Đã lưu ngoại hình & trang phục!');
     updateHUD();
-    saveGame();
+    saveGame(true);
   };
   w.toggleRoomPrivacy = () => {
     const user = getCurrentUser();
@@ -11588,7 +11760,7 @@ export function initB2KSGameEngine() {
     const bagModal = document.getElementById('bag-modal');
     if (bagModal && bagModal.style.display === 'flex') renderBagModal(currentBagTab);
     const customModal = document.getElementById('custom-modal');
-    if (customModal && customModal.style.display === 'flex') renderCustomModal();
+    if (customModal && customModal.style.display === 'flex') renderCustomModal(false);
     const slotModal = document.getElementById('slot-picker-modal');
     if (slotModal && slotModal.style.display === 'flex') renderPrivateRoomSlotBar(false);
     const tasksModal = document.getElementById('tasks-modal');
@@ -11916,6 +12088,12 @@ export function initB2KSGameEngine() {
                 rm.outfit = lm.outfit;
                 rm.hairStyle = lm.hairStyle;
                 rm.hairColor = lm.hairColor;
+                rm.skinTone = lm.skinTone;
+                rm.eyeStyle = lm.eyeStyle;
+                rm.eyeColor = lm.eyeColor;
+                rm.mouthStyle = lm.mouthStyle;
+                rm.cheekStyle = lm.cheekStyle;
+                rm.faceAccessory = lm.faceAccessory;
                 rm.shirtColor = lm.shirtColor;
                 rm.shirtPattern = lm.shirtPattern;
                 rm.pantsColor = lm.pantsColor;
@@ -12094,6 +12272,12 @@ export function initB2KSGameEngine() {
             m.role = remoteM.role || m.role;
             m.hairStyle = remoteM.hairStyle || m.hairStyle;
             m.hairColor = remoteM.hairColor || m.hairColor;
+            if (remoteM.skinTone !== undefined) m.skinTone = remoteM.skinTone;
+            if (remoteM.eyeStyle !== undefined) m.eyeStyle = remoteM.eyeStyle;
+            if (remoteM.eyeColor !== undefined) m.eyeColor = remoteM.eyeColor;
+            if (remoteM.mouthStyle !== undefined) m.mouthStyle = remoteM.mouthStyle;
+            if (remoteM.cheekStyle !== undefined) m.cheekStyle = remoteM.cheekStyle;
+            if (remoteM.faceAccessory !== undefined) m.faceAccessory = remoteM.faceAccessory;
             m.shirtColor = remoteM.shirtColor || m.shirtColor;
             m.shirtPattern = remoteM.shirtPattern || m.shirtPattern;
             m.pantsColor = remoteM.pantsColor || m.pantsColor;

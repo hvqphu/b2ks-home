@@ -225,6 +225,53 @@ export const PANTS_VISUAL_OPTIONS = [
   { id: 'slacks_grey', label: 'Quần Tây Xám', color: '#5D6D7E', style: 'pants' }
 ];
 
+export const FACE_SKIN_TONES = [
+  { id: '#FFE3C6', label: 'Sáng hồng' },
+  { id: '#FAD3AC', label: 'Tự nhiên' },
+  { id: '#F5CBA7', label: 'Ấm áp' },
+  { id: '#E5B887', label: 'Mật ong' },
+  { id: '#C68642', label: 'Bánh mật' }
+] as const;
+
+export const FACE_EYE_STYLES = [
+  { id: 'classic', label: 'Mắt tròn', icon: '👀' },
+  { id: 'sparkle', label: 'Long lanh', icon: '✨' },
+  { id: 'lashes', label: 'Mi cong', icon: '👁️' },
+  { id: 'happy', label: 'Cười tít', icon: '😄' },
+  { id: 'cool', label: 'Ngầu lừ', icon: '😎' },
+  { id: 'wink', label: 'Nháy mắt', icon: '😉' }
+] as const;
+
+export const FACE_EYE_COLORS = [
+  { id: '#1E293B', label: 'Đen huyền' },
+  { id: '#5D4037', label: 'Nâu ấm' },
+  { id: '#1D4ED8', label: 'Xanh dương' },
+  { id: '#047857', label: 'Xanh ngọc' },
+  { id: '#7C3AED', label: 'Tím biếc' }
+] as const;
+
+export const FACE_MOUTH_STYLES = [
+  { id: 'smile', label: 'Cười tươi', icon: '🙂' },
+  { id: 'grin', label: 'Cười rạng rỡ', icon: '😁' },
+  { id: 'cat', label: 'Miệng mèo :3', icon: '😺' },
+  { id: 'surprised', label: 'Ngạc nhiên', icon: '😮' },
+  { id: 'gentle', label: 'Mỉm dịu dàng', icon: '😌' }
+] as const;
+
+export const FACE_CHEEK_STYLES = [
+  { id: 'blush', label: 'Má hồng', icon: '🌸' },
+  { id: 'freckles', label: 'Tàn nhang', icon: '✨' },
+  { id: 'none', label: 'Tự nhiên', icon: '➖' }
+] as const;
+
+export const FACE_ACCESSORY_OPTIONS = [
+  { id: 'none', label: 'Không đeo', icon: '🚫' },
+  { id: 'glasses_round', label: 'Kính tròn', icon: '👓' },
+  { id: 'glasses_cool', label: 'Kính râm', icon: '🕶️' },
+  { id: 'mustache', label: 'Ria mép', icon: '🥸' },
+  { id: 'beard_neat', label: 'Râu quai nón', icon: '🧔' }
+] as const;
+
 export const ACTIVITY_RULES = {
   eat: { label: 'Ăn cơm', cooldownMs: 15 * 60 * 1000, maxPerDay: 5, reward: 2, fullMsg: 'Bụng no căng rồi! Để lát nữa mới ăn tiếp được nhé 😋', doneMsg: 'Hôm nay đã ăn đủ bữa chính rồi! 🍽️' },
   sleep: { label: 'Đi ngủ', cooldownMs: 30 * 60 * 1000, maxPerDay: 2, reward: 2, fullMsg: 'Mình vừa ngủ dậy, tỉnh táo lắm rồi! Đi chơi thôi ☀️', doneMsg: 'Hôm nay đã ngủ đủ giấc trưa & tối rồi! 😴' },
