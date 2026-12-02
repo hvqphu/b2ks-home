@@ -24,7 +24,7 @@ import {
 import { GLOBAL_SUCCESS_ENGLISH_BANK } from './englishCurriculum';
 
 export const APP_VERSION = 'v3.0.0';
-export const APP_UPDATED_AT = '01/12/2026 — 10:00';
+export const APP_UPDATED_AT = '02/12/2026 — 16:00';
 export const MAGIC_PORTAL_POS = { x: 1760, y: 1325 };
 export const MAX_PARENT_POINTS = 500;
 export const DAILY_PARENT_ALLOWANCE = 150;
@@ -1482,6 +1482,155 @@ export function isPointInBlockedWater(x: number, y: number, rawTheme?: unknown):
   }
 
   return false;
+}
+
+export function isPointOnRoadAsphalt(x: number, y: number, rawTheme?: unknown): boolean {
+  const theme = normalizeMapTerrainTheme(rawTheme);
+  const cfg = TERRAIN_LAYOUT_CONFIGS[theme];
+  if (!cfg) return false;
+
+  for (const r of cfg.hRoads) {
+    const x1 = r.xStart ?? 0;
+    const x2 = r.xEnd ?? STREET_WORLD.width;
+    if (x >= x1 && x <= x2 && y >= r.roadTop && y <= r.roadTop + r.roadH) {
+      return true;
+    }
+  }
+  for (const vr of cfg.vRoads) {
+    const y1 = vr.yStart ?? MAP_FENCE_Y;
+    const y2 = vr.yEnd ?? STREET_WORLD.height;
+    if (y >= y1 && y <= y2 && x >= vr.roadLeft && x <= vr.roadLeft + vr.roadW) {
+      return true;
+    }
+  }
+  if (cfg.roundabout) {
+    const rb = cfg.roundabout;
+    const dist = Math.hypot(x - rb.cx, y - rb.cy);
+    if (dist >= rb.roadInnerR && dist <= rb.roadOuterR) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function isPointOnSidewalk(x: number, y: number, rawTheme?: unknown): boolean {
+  const theme = normalizeMapTerrainTheme(rawTheme);
+  const cfg = TERRAIN_LAYOUT_CONFIGS[theme];
+  if (!cfg) return false;
+
+  // Intersections where one road's asphalt overlaps another road's sidewalk remain drivable asphalt
+  if (isPointOnRoadAsphalt(x, y, theme)) return false;
+
+  for (const r of cfg.hRoads) {
+    const x1 = r.xStart ?? 0;
+    const x2 = r.xEnd ?? STREET_WORLD.width;
+    if (x >= x1 && x <= x2 && y >= r.swTop && y <= r.swBot) {
+      return true;
+    }
+  }
+  for (const vr of cfg.vRoads) {
+    const y1 = vr.yStart ?? MAP_FENCE_Y;
+    const y2 = vr.yEnd ?? STREET_WORLD.height;
+    if (y >= y1 && y <= y2 && x >= vr.swLeft && x <= vr.swRight) {
+      return true;
+    }
+  }
+  if (cfg.roundabout) {
+    const rb = cfg.roundabout;
+    const dist = Math.hypot(x - rb.cx, y - rb.cy);
+    if (dist >= rb.innerSwR && dist <= rb.outerSwR) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function findNearestDrivableRoadPoint(
+  originX: number,
+  originY: number,
+  rawTheme?: unknown
+): { x: number; y: number; yaw: number } {
+  const theme = normalizeMapTerrainTheme(rawTheme);
+  const cfg = TERRAIN_LAYOUT_CONFIGS[theme];
+  if (!cfg) {
+    return { x: originX, y: originY, yaw: Math.PI / 2 };
+  }
+
+  let best: { x: number; y: number; yaw: number; dist: number } | null = null;
+  const consider = (px: number, py: number, yaw: number) => {
+    const cx = Math.max(65, Math.min(STREET_WORLD.width - 65, Math.round(px)));
+    const cy = Math.max(290, Math.min(STREET_WORLD.height - 65, Math.round(py)));
+    if (isPointInBlockedWater(cx, cy, theme) || isPointOnSidewalk(cx, cy, theme)) return;
+    const dist = Math.hypot(cx - originX, cy - originY);
+    if (!best || dist < best.dist) {
+      best = { x: cx, y: cy, yaw, dist };
+    }
+  };
+
+  cfg.hRoads.forEach((r) => {
+    const x1 = (r.xStart ?? 0) + 45;
+    const x2 = (r.xEnd ?? STREET_WORLD.width) - 45;
+    const px = Math.max(x1, Math.min(x2, originX));
+    const laneMargin = Math.min(28, r.roadH * 0.25);
+    const py = Math.max(r.roadTop + laneMargin, Math.min(r.roadTop + r.roadH - laneMargin, originY));
+    const yaw = px <= STREET_WORLD.width * 0.5 ? Math.PI / 2 : -Math.PI / 2;
+    consider(px, py, yaw);
+    consider(px, r.roadTop + r.roadH * 0.5, yaw);
+  });
+
+  cfg.vRoads.forEach((vr) => {
+    const y1 = (vr.yStart ?? MAP_FENCE_Y) + 45;
+    const y2 = (vr.yEnd ?? STREET_WORLD.height) - 45;
+    const py = Math.max(y1, Math.min(y2, originY));
+    const laneMargin = Math.min(28, vr.roadW * 0.25);
+    const px = Math.max(vr.roadLeft + laneMargin, Math.min(vr.roadLeft + vr.roadW - laneMargin, originX));
+    const yaw = py <= STREET_WORLD.height * 0.5 ? 0 : Math.PI;
+    consider(px, py, yaw);
+    consider(vr.roadLeft + vr.roadW * 0.5, py, yaw);
+  });
+
+  if (cfg.roundabout) {
+    const rb = cfg.roundabout;
+    const ang = Math.atan2(originY - rb.cy, originX - rb.cx);
+    const midR = (rb.roadInnerR + rb.roadOuterR) * 0.5;
+    const px = rb.cx + Math.cos(ang) * midR;
+    const py = rb.cy + Math.sin(ang) * midR;
+    const tx = -Math.sin(ang);
+    const ty = Math.cos(ang);
+    consider(px, py, Math.atan2(tx, ty));
+  }
+
+  const chosen = best as { x: number; y: number; yaw: number; dist: number } | null;
+  return chosen ? { x: chosen.x, y: chosen.y, yaw: chosen.yaw } : { x: originX, y: originY, yaw: Math.PI / 2 };
+}
+
+export function findStepOutSpotFromVehicle(
+  vx: number,
+  vy: number,
+  headingYaw: number,
+  rawTheme?: unknown
+): { x: number; y: number } {
+  const theme = normalizeMapTerrainTheme(rawTheme);
+  // Left & Right perpendicular relative to vehicle heading
+  const fwdX = Math.sin(headingYaw);
+  const fwdY = Math.cos(headingYaw);
+  const leftX = fwdY;
+  const leftY = -fwdX;
+  const candidates = [
+    { x: vx + leftX * 48, y: vy + leftY * 48 },
+    { x: vx - leftX * 48, y: vy - leftY * 48 },
+    { x: vx + leftX * 68, y: vy + leftY * 68 },
+    { x: vx - leftX * 68, y: vy - leftY * 68 },
+    { x: vx - fwdX * 52, y: vy - fwdY * 52 }
+  ];
+  for (const c of candidates) {
+    const cx = Math.max(45, Math.min(STREET_WORLD.width - 45, Math.round(c.x)));
+    const cy = Math.max(270, Math.min(STREET_WORLD.height - 45, Math.round(c.y)));
+    if (!isPointInBlockedWater(cx, cy, theme)) {
+      return { x: cx, y: cy };
+    }
+  }
+  return { x: vx, y: vy };
 }
 
 export function getThemePresetBuildingLayouts(

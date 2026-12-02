@@ -1,4 +1,4 @@
-import { B2KSState, BuildingShape, Member, NavDestination, RemoteNeighborhoodActor, SoccerOnlineRoom, WeatherInfo } from '../types/b2ks';
+import { B2KSState, BuildingShape, DeployedGarageVehicle, Member, NavDestination, RemoteNeighborhoodActor, SoccerOnlineRoom, WeatherInfo } from '../types/b2ks';
 import {
   formatFamilyBrand,
   getBuildingFootprint,
@@ -3300,6 +3300,7 @@ export interface MinimapRenderOptions {
   visitingSlug?: string | null;
   remoteActors?: RemoteNeighborhoodActor[];
   outPinHits?: MinimapPinHit[];
+  deployedVehicle?: DeployedGarageVehicle | null;
 }
 
 export function drawNeighborhoodMinimap(
@@ -3795,6 +3796,26 @@ export function drawNeighborhoodMinimap(
     ctx.fillText(npc.gender === 'female' ? 'E' : 'A', scr.x, scr.y + 0.3);
     ctx.restore();
   });
+
+  // Parked Garage Vehicle Marker (when deployed on street & player is walking)
+  if (opts.deployedVehicle && !opts.visitingSlug) {
+    const dvScr = worldToScreen(opts.deployedVehicle.x, opts.deployedVehicle.y);
+    if (dvScr.x >= -12 && dvScr.x <= logicalW + 12 && dvScr.y >= -12 && dvScr.y <= logicalH + 12) {
+      ctx.save();
+      ctx.fillStyle = '#F59E0B';
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(dvScr.x, dvScr.y, 7.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.font = '8px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🚗', dvScr.x, dvScr.y + 0.4);
+      ctx.restore();
+    }
+  }
 
   // Player Field-of-View cone & directional arrow aligned to player's exact 3D screen facing!
   const playerScreenAngle = playerWorldAngle + mapRot;

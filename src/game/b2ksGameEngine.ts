@@ -17,6 +17,9 @@ import {
   CrossWorldRequest,
   CustomLabItem,
   DecorativeBuildingItem,
+  DeployedGarageVehicle,
+  DrivingHudSnapshot,
+  DrivingViewMode,
   EnglishGradeProgress,
   EnglishQuestion,
   FaceAccessoryId,
@@ -94,11 +97,14 @@ import {
   SHOP_CATALOG,
   SOCCER_PITCH_POS,
   STREET_WORLD,
+  findNearestDrivableRoadPoint,
+  findStepOutSpotFromVehicle,
   formatFamilyBrand,
   getFamilyFirebaseRoot,
   getLocationEntrancePos,
   getTerrainLayoutConfig,
   isPointInBlockedWater,
+  isPointOnSidewalk,
   normalizeBillboardSettings,
   normalizeDecorativeBuildings,
   normalizeFamilySlug,
@@ -598,6 +604,202 @@ export function initB2KSGameEngine() {
   let lastLeaderboardDirFetchAt = 0;
   let lastVisitorMessagesSig = '';
   let lastTasksModalListSig = '';
+  const keys: Record<string, boolean> = {};
+
+  const VEHICLE_BOARD_RADIUS = 155;
+  let deployedVehicle: DeployedGarageVehicle | null = null;
+  let drivingViewMode: DrivingViewMode = 'third_person';
+  let fpHeadingYaw = 0;
+  let fpSpeedPx = 0;
+  let fpThrottlePct = 0;
+  let fpSteerHold: -1 | 0 | 1 = 0;
+  let fpSteerSmoothed = 0;
+  let fpGasHold = false;
+  let fpBrakeHold = false;
+  let lastSidewalkToastAt = 0;
+
+  function setDrivingViewModeRuntime(mode: DrivingViewMode) {
+    drivingViewMode = mode;
+    const cur = typeof state !== 'undefined' && state?.members?.length ? getCurrentUser() : null;
+    const curVeh = cur && cur.scene === 'neighborhood' && cur.isDrivingVehicle ? getActiveMemberVehicle(cur) : null;
+    const isFp = Boolean(isGameUnlocked && cur && curVeh && mode === 'first_person');
+    controller3d?.setFirstPersonDriving?.(isFp);
+    if (!isFp) {
+      fpSteerHold = 0;
+      fpGasHold = false;
+      fpBrakeHold = false;
+    }
+    if (!curVeh) {
+      fpSpeedPx = 0;
+    }
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.toggle('fp-driving-active', isFp);
+    }
+  }
+
+  function exitVehicleOnSceneOrMemberChange(targetMember?: Member | null) {
+    if (targetMember) targetMember.isDrivingVehicle = false;
+    fpSpeedPx = 0;
+    fpThrottlePct = 0;
+    fpSteerSmoothed = 0;
+    setDrivingViewModeRuntime('third_person');
+  }
+
+  function isNearDeployedVehicleFor(me: Member): boolean {
+    if (!deployedVehicle || me.scene !== 'neighborhood') return false;
+    if (me.isDrivingVehicle) return true;
+    return Math.hypot(me.x - deployedVehicle.x, me.y - deployedVehicle.y) <= VEHICLE_BOARD_RADIUS;
+  }
+
+  function buildDrivingHudSnapshot(me: Member): DrivingHudSnapshot {
+    const activeVeh = me.scene === 'neighborhood' ? getActiveMemberVehicle(me) : null;
+    const isDriving = Boolean(me.scene === 'neighborhood' && me.isDrivingVehicle && activeVeh);
+    const hasDeployed = Boolean(deployedVehicle);
+    const nearDeployed = isNearDeployedVehicleFor(me);
+    const sampleVeh = deployedVehicle?.config || activeVeh || undefined;
+    return {
+      hasDeployedVehicle: hasDeployed,
+      deployedVehicleId: deployedVehicle?.vehicleId ?? null,
+      deployedVehicleName: deployedVehicle?.config?.name || '',
+      isDriving,
+      isNearDeployedVehicle: nearDeployed,
+      viewMode: isDriving ? drivingViewMode : 'third_person',
+      throttlePct: Math.round(fpThrottlePct),
+      speedKmh: isDriving ? Math.round(Math.abs(fpSpeedPx) * 8.5) : 0,
+      isScooter: isScooterVehicle(sampleVeh)
+    };
+  }
+
+  function deployVehicleAtMiniGarage(vehicleId: string): { ok: boolean; msg: string; vehicle?: GarageVehicleConfig } {
+    if (!(getActiveFamilySlug() === 'b2ks' && getCurrentUser().role === 'Bố' && !isVisitingWorld())) {
+      AudioEngine.playError();
+      return { ok: false, msg: '🧪 Mini Garage đang thử nghiệm (hiện chỉ mở riêng cho Bố khu phố B2KS)!' };
+    }
+    const me = getCurrentUser();
+    ensureMemberProps(me);
+    if (me.scene !== 'neighborhood') {
+      AudioEngine.playError();
+      return { ok: false, msg: '🚧 Hãy ra ngoài đường khu phố để mang xe ra khỏi Garage!' };
+    }
+    const found = (me.garageVehicles || []).find((v) => v.id === vehicleId);
+    if (!found) {
+      AudioEngine.playError();
+      return { ok: false, msg: 'Không tìm thấy mẫu xe cần mang ra đường!' };
+    }
+    const cleanVeh = normalizeGarageVehicleConfig(found);
+    if (!cleanVeh || !isVehicleCompleteWithInventory(cleanVeh, me.ownedGarageParts || [])) {
+      AudioEngine.playError();
+      return { ok: false, msg: '⚠️ Xe chưa đủ phụ tùng hợp lệ để chạy ra đường!' };
+    }
+
+    const garageLoc = resolveNeighborhoodLocations(state).find((l) => l.id === 'mini_garage');
+    const ent = garageLoc ? getLocationEntrancePos(garageLoc) : { x: 2300, y: 1860 };
+    const spawnPt = findNearestDrivableRoadPoint(ent.x, ent.y, state.mapTheme);
+
+    // Enforce single active deployed vehicle & exit driving if player was driving a previous vehicle
+    if (me.isDrivingVehicle) {
+      const prevYaw = deployedVehicle?.yaw ?? 0;
+      const stepSpot = findStepOutSpotFromVehicle(me.x, me.y, prevYaw, state.mapTheme);
+      me.x = stepSpot.x;
+      me.y = stepSpot.y;
+    }
+    exitVehicleOnSceneOrMemberChange(me);
+
+    me.activeVehicleId = cleanVeh.id;
+    deployedVehicle = {
+      vehicleId: cleanVeh.id,
+      config: { ...cleanVeh },
+      x: spawnPt.x,
+      y: spawnPt.y,
+      yaw: spawnPt.yaw,
+      deployedAt: Date.now()
+    };
+    me.memberUpdatedAt = Math.max(Date.now(), (me.memberUpdatedAt || 0) + 1);
+    dirtyMemberIds.add(me.id);
+    AudioEngine.playHorn();
+    lastHudSignature = '';
+    updateHUD();
+    saveGame(true);
+    notifySubscribers();
+    return {
+      ok: true,
+      vehicle: cleanVeh,
+      msg: `🚗 Đã mang "${cleanVeh.name}" ra đường trước cổng Mini Garage! Lại gần xe để bấm Lên xe.`
+    };
+  }
+
+  function storeVehicleIntoMiniGarage(): { ok: boolean; msg: string } {
+    if (!(getActiveFamilySlug() === 'b2ks' && getCurrentUser().role === 'Bố' && !isVisitingWorld())) {
+      AudioEngine.playError();
+      return { ok: false, msg: '🧪 Mini Garage đang thử nghiệm (hiện chỉ mở riêng cho Bố khu phố B2KS)!' };
+    }
+    const me = getCurrentUser();
+    ensureMemberProps(me);
+    const hadAny = Boolean(deployedVehicle || me.isDrivingVehicle);
+    const prevName = deployedVehicle?.config?.name || getActiveMemberVehicle(me)?.name || 'xe';
+    deployedVehicle = null;
+    exitVehicleOnSceneOrMemberChange(me);
+    me.memberUpdatedAt = Math.max(Date.now(), (me.memberUpdatedAt || 0) + 1);
+    dirtyMemberIds.add(me.id);
+    AudioEngine.playClick();
+    lastHudSignature = '';
+    updateHUD();
+    saveGame(true);
+    notifySubscribers();
+    return {
+      ok: true,
+      msg: hadAny ? `🏠 Đã cất "${prevName}" trở lại vào Mini Garage!` : '🏠 Tất cả xe đã ở trong Mini Garage.'
+    };
+  }
+
+  function syncFpCockpitLiveUI(me: Member) {
+    const snap = buildDrivingHudSnapshot(me);
+    const fpHud = document.getElementById('fp-driving-hud');
+    const isFpVisible = Boolean(isGameUnlocked && snap.isDriving && snap.viewMode === 'first_person');
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.toggle('fp-driving-active', isFpVisible);
+    }
+    if (fpHud) {
+      fpHud.style.display = isFpVisible ? 'flex' : 'none';
+    }
+    if (!isFpVisible) return;
+
+    const vehIconEl = document.getElementById('fp-veh-icon');
+    const vehNameEl = document.getElementById('fp-veh-name');
+    const speedEl = document.getElementById('fp-speed-kmh');
+    const throttleLbl = document.getElementById('fp-throttle-label');
+    const throttlePctEl = document.getElementById('fp-throttle-pct');
+    const sliderEl = document.getElementById('fp-throttle-slider') as HTMLInputElement | null;
+    const wheelSvg = document.getElementById('fp-steering-svg');
+    const leftBtn = document.getElementById('fp-steer-left-btn');
+    const rightBtn = document.getElementById('fp-steer-right-btn');
+    const gasBtn = document.getElementById('fp-gas-btn');
+    const brakeBtn = document.getElementById('fp-brake-btn');
+
+    if (vehIconEl) vehIconEl.textContent = snap.isScooter ? '🛵' : '🚗';
+    if (vehNameEl) vehNameEl.textContent = snap.deployedVehicleName || 'Xe tự chế';
+    if (speedEl) speedEl.textContent = String(snap.speedKmh);
+    if (throttleLbl) {
+      throttleLbl.innerHTML = `${snap.isScooter ? '🛵 Tay ga:' : '🦶 Chân ga:'} <b id="fp-throttle-pct">${Math.round(fpThrottlePct)}%</b>`;
+    } else if (throttlePctEl) {
+      throttlePctEl.textContent = `${Math.round(fpThrottlePct)}%`;
+    }
+    if (sliderEl && document.activeElement !== sliderEl && Number(sliderEl.value) !== Math.round(fpThrottlePct)) {
+      sliderEl.value = String(Math.round(fpThrottlePct));
+    }
+    if (wheelSvg) {
+      wheelSvg.style.transform = `rotate(${Math.round(fpSteerSmoothed * 55)}deg)`;
+    }
+    const leftActive = Boolean(fpSteerHold < 0 || keys['a'] || keys['arrowleft']);
+    const rightActive = Boolean(fpSteerHold > 0 || keys['d'] || keys['arrowright']);
+    const gasActive = Boolean(fpGasHold || keys['w'] || keys['arrowup']);
+    const brakeActive = Boolean(fpBrakeHold || keys['s'] || keys['arrowdown']);
+    leftBtn?.classList.toggle('is-active', leftActive);
+    rightBtn?.classList.toggle('is-active', rightActive);
+    gasBtn?.classList.toggle('is-active', gasActive);
+    brakeBtn?.classList.toggle('is-active', brakeActive);
+    if (gasBtn) gasBtn.textContent = snap.isScooter ? '⚡ Vặn ga' : '⚡ Đạp ga';
+  }
 
   function isDemoNeighborhood(slug?: string | null, familyName?: string | null): boolean {
     const s = String(slug || '').trim().toLowerCase();
@@ -1160,6 +1362,8 @@ export function initB2KSGameEngine() {
     const me = getCurrentUser();
     const portalLoc = resolveNeighborhoodLocations(state).find((l) => l.id === 'magic_portal');
     controller3d?.clearTapTarget();
+    deployedVehicle = null;
+    exitVehicleOnSceneOrMemberChange(me);
     me.scene = 'neighborhood';
     me.x = portalLoc ? portalLoc.x : MAGIC_PORTAL_POS.x;
     me.y = (portalLoc ? portalLoc.y : MAGIC_PORTAL_POS.y) + 55;
@@ -1292,6 +1496,8 @@ export function initB2KSGameEngine() {
         mapTheme: nextVisitingWorld.hostMapTheme
       }).find((l) => l.id === 'magic_portal');
       controller3d?.clearTapTarget();
+      deployedVehicle = null;
+      exitVehicleOnSceneOrMemberChange(me);
       me.scene = 'neighborhood';
       me.privateRoomId = null;
       me.x = hostPortalLoc ? hostPortalLoc.x : MAGIC_PORTAL_POS.x;
@@ -3020,7 +3226,11 @@ export function initB2KSGameEngine() {
     if (!deviceConfig.firebaseUrl) return;
     const fbBase = getFirebaseBasePath();
     const cur = getCurrentUser();
-    const { englishQuestions: _omitEng, ...sharedPayload } = state;
+    const { englishQuestions: _omitEng, ...rawShared } = state;
+    const sharedPayload = {
+      ...rawShared,
+      members: state.members.map((m) => ({ ...m, isDrivingVehicle: false }))
+    };
     fetch(`${deviceConfig.firebaseUrl}/${fbBase}/shared.json`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -3060,7 +3270,7 @@ export function initB2KSGameEngine() {
       fetch(`${deviceConfig.firebaseUrl}/${fbBase}/member_data/${mObj.id}.json`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(mObj)
+        body: JSON.stringify({ ...mObj, isDrivingVehicle: false })
       }).catch(() => {});
     });
 
@@ -3186,7 +3396,11 @@ export function initB2KSGameEngine() {
 
       snapshotSavedPointsMap();
       hasLocalSaveFile = true;
-      const { englishQuestions: _omitLocalEng, ...localPayload } = state;
+      const { englishQuestions: _omitLocalEng, ...rawLocalPayload } = state;
+      const localPayload = {
+        ...rawLocalPayload,
+        members: state.members.map((m) => ({ ...m, isDrivingVehicle: false }))
+      };
       localStorage.setItem(getFamilyStorageKey(), JSON.stringify(localPayload));
       persistPointsLedger();
       persistDurableSecrets();
@@ -3742,26 +3956,44 @@ export function initB2KSGameEngine() {
     const phoneHomeLoc = document.getElementById('phone-home-loc');
     if (phoneHomeLoc) phoneHomeLoc.textContent = locText;
 
-    const activeVeh = user.scene === 'neighborhood' ? getActiveMemberVehicle(user) : null;
-    const isDrivingNow = Boolean(activeVeh && user.isDrivingVehicle);
+    const vSnap = buildDrivingHudSnapshot(user);
     const vehicleBar = document.getElementById('hud-vehicle-bar');
     const driveBtn = document.getElementById('hud-drive-btn');
+    const subRow = document.getElementById('hud-driving-subrow');
+    const viewSwitchBtn = document.getElementById('hud-view-switch-btn');
     const honkBtn = document.getElementById('hud-honk-btn');
+    const showVehicleBar =
+      isGameUnlocked &&
+      user.scene === 'neighborhood' &&
+      vSnap.hasDeployedVehicle &&
+      (vSnap.isDriving || vSnap.isNearDeployedVehicle);
     if (vehicleBar) {
-      vehicleBar.style.display = isGameUnlocked && Boolean(activeVeh) ? 'flex' : 'none';
+      vehicleBar.style.display = showVehicleBar ? 'flex' : 'none';
     }
-    if (driveBtn && activeVeh) {
-      const vehEmoji = isScooterVehicle(activeVeh) ? '🛵' : '🚗';
-      driveBtn.textContent = isDrivingNow ? `🛑 Xuống xe (${activeVeh.name})` : `${vehEmoji} Lên xe (${activeVeh.name})`;
-      driveBtn.classList.toggle('is-driving', isDrivingNow);
-      driveBtn.title = isDrivingNow ? 'Xuống xe để đi bộ (phím V)' : 'Lên xe tự chế để chạy ngoài phố (phím V)';
+    if (driveBtn && vSnap.hasDeployedVehicle) {
+      const vehEmoji = vSnap.isScooter ? '🛵' : '🚗';
+      driveBtn.textContent = vSnap.isDriving
+        ? `🛑 Xuống xe (${vSnap.deployedVehicleName})`
+        : `${vehEmoji} Lên xe (${vSnap.deployedVehicleName})`;
+      driveBtn.classList.toggle('is-driving', vSnap.isDriving);
+      driveBtn.title = vSnap.isDriving ? 'Xuống xe để đi bộ (phím V)' : 'Lên xe tự chế để lái ngoài phố (phím V)';
+    }
+    if (subRow) {
+      subRow.style.display = isGameUnlocked && vSnap.isDriving ? 'flex' : 'none';
+    }
+    if (viewSwitchBtn) {
+      viewSwitchBtn.style.display = isGameUnlocked && vSnap.isDriving ? 'inline-flex' : 'none';
+      const isFp = vSnap.viewMode === 'first_person';
+      viewSwitchBtn.textContent = isFp ? '🎥 Góc nhìn 3P' : '🎥 Góc nhìn 1P';
+      viewSwitchBtn.classList.toggle('is-fp', isFp);
     }
     if (honkBtn) {
-      honkBtn.style.display = isGameUnlocked && isDrivingNow ? 'inline-flex' : 'none';
+      honkBtn.style.display = isGameUnlocked && vSnap.isDriving ? 'inline-flex' : 'none';
     }
+    syncFpCockpitLiveUI(user);
 
     const petSummary = getMemberPetBonuses(user);
-    const sig = `${brand}|${visiting ? visitingWorld?.visitSlug : ''}|${user.id}|${user.name}|${user.role}|${user.age || ''}|${user.outfit}|${user.points}|${lighting.label}|${currentWeather?.condition || ''}|${currentWeather?.tempC || ''}|${currentWeather?.locationLabel || ''}|${locText}|${deviceConfig.isLockedToMember}|${unreadCount}|${pendingTasksCount}|${overdueTasksCount}|${pendingCWCount}|${petSummary.pet?.id || ''}|${petSummary.pet?.stage || 0}|${activeNavTargetId || ''}|${showAdminAnnBtn}|${globalAdminAnnouncement.updatedAt}|${hasUnreadAnn}|${activeVeh?.id || ''}|${isDrivingNow}`;
+    const sig = `${brand}|${visiting ? visitingWorld?.visitSlug : ''}|${user.id}|${user.name}|${user.role}|${user.age || ''}|${user.outfit}|${user.points}|${lighting.label}|${currentWeather?.condition || ''}|${currentWeather?.tempC || ''}|${currentWeather?.locationLabel || ''}|${locText}|${deviceConfig.isLockedToMember}|${unreadCount}|${pendingTasksCount}|${overdueTasksCount}|${pendingCWCount}|${petSummary.pet?.id || ''}|${petSummary.pet?.stage || 0}|${activeNavTargetId || ''}|${showAdminAnnBtn}|${globalAdminAnnouncement.updatedAt}|${hasUnreadAnn}|${vSnap.deployedVehicleId || ''}|${vSnap.isDriving}|${vSnap.isNearDeployedVehicle}|${vSnap.viewMode}`;
     if (sig === lastHudSignature) return;
     lastHudSignature = sig;
 
@@ -6711,7 +6943,11 @@ export function initB2KSGameEngine() {
     if (guardRestrictedWhileVisiting('Đổi nhân vật')) return;
     AudioEngine.playClick();
     controller3d?.clearTapTarget();
+    deployedVehicle = null;
+    exitVehicleOnSceneOrMemberChange(getCurrentUser());
     state.currentUserId = memberId;
+    const nextCur = getCurrentUser();
+    if (nextCur) nextCur.isDrivingVehicle = false;
     deviceConfig.currentMemberId = memberId;
     saveDeviceConfig();
     const menu = document.getElementById('member-dropdown-menu');
@@ -6984,7 +7220,7 @@ export function initB2KSGameEngine() {
     const roomId = user.privateRoomId || activePrivateRoomId;
     const room = getHouseRooms().find((r) => r.id === roomId);
     controller3d?.clearTapTarget();
-    user.isDrivingVehicle = false;
+    exitVehicleOnSceneOrMemberChange(user);
     user.scene = 'house';
     user.privateRoomId = null;
     activePrivateRoomId = null;
@@ -7006,7 +7242,7 @@ export function initB2KSGameEngine() {
   function enterPrivateRoomScene(room: HouseRoomDef) {
     const user = getCurrentUser();
     controller3d?.clearTapTarget();
-    user.isDrivingVehicle = false;
+    exitVehicleOnSceneOrMemberChange(user);
     activePrivateRoomId = room.id;
     user.scene = 'private_room';
     user.privateRoomId = room.id;
@@ -7953,7 +8189,7 @@ export function initB2KSGameEngine() {
     const user = getCurrentUser();
     const { yShift } = getHouseLayoutMetrics();
     controller3d?.clearTapTarget();
-    user.isDrivingVehicle = false;
+    exitVehicleOnSceneOrMemberChange(user);
     user.scene = 'house';
     user.x = 560;
     user.y = 700 + yShift;
@@ -9471,11 +9707,21 @@ export function initB2KSGameEngine() {
       const now = Date.now();
       me.garageVehicles = list;
       me.activeVehicleId = clean.id;
-      if (equipNow && me.scene === 'neighborhood') {
-        me.isDrivingVehicle = true;
-      }
       me.memberUpdatedAt = Math.max(now, (me.memberUpdatedAt || 0) + 1);
       dirtyMemberIds.add(me.id);
+
+      if (equipNow && me.scene === 'neighborhood') {
+        const depRes = deployVehicleAtMiniGarage(clean.id);
+        return {
+          ok: depRes.ok,
+          vehicle: clean,
+          msg: depRes.msg
+        };
+      }
+      if (deployedVehicle && deployedVehicle.vehicleId === clean.id) {
+        deployedVehicle.config = { ...clean };
+      }
+
       AudioEngine.playSuccess();
       updateHUD();
       saveGame(true);
@@ -9483,9 +9729,7 @@ export function initB2KSGameEngine() {
       return {
         ok: true,
         vehicle: clean,
-        msg: equipNow
-          ? `🚗 Đã lưu & đưa "${clean.name}" ra đường chạy thử nghiệm!`
-          : `💾 Đã lưu mẫu xe "${clean.name}" vào Garage!`
+        msg: `💾 Đã lưu mẫu xe "${clean.name}" vào Mini Garage!`
       };
     },
     deleteGarageVehicle: (vehicleId: string) => {
@@ -9500,9 +9744,13 @@ export function initB2KSGameEngine() {
       if (!target) return { ok: false, msg: 'Không tìm thấy mẫu xe cần xóa!' };
       const next = before.filter((v) => v.id !== vehicleId);
       me.garageVehicles = next;
+      if (deployedVehicle?.vehicleId === vehicleId) {
+        deployedVehicle = null;
+        exitVehicleOnSceneOrMemberChange(me);
+      }
       if (me.activeVehicleId === vehicleId) {
         me.activeVehicleId = next[0]?.id ?? null;
-        if (!me.activeVehicleId) me.isDrivingVehicle = false;
+        if (!me.activeVehicleId) exitVehicleOnSceneOrMemberChange(me);
       }
       me.memberUpdatedAt = Math.max(Date.now(), (me.memberUpdatedAt || 0) + 1);
       dirtyMemberIds.add(me.id);
@@ -9513,65 +9761,146 @@ export function initB2KSGameEngine() {
       return { ok: true, msg: `🗑️ Đã xóa mẫu xe "${target.name}".` };
     },
     equipGarageVehicle: (vehicleId: string | null, startDriving = false) => {
+      if (!vehicleId) {
+        return storeVehicleIntoMiniGarage();
+      }
+      if (startDriving) {
+        return deployVehicleAtMiniGarage(vehicleId);
+      }
       if (!(getActiveFamilySlug() === 'b2ks' && getCurrentUser().role === 'Bố' && !isVisitingWorld())) {
         AudioEngine.playError();
         return { ok: false, msg: '🧪 Mini Garage đang thử nghiệm (hiện chỉ mở riêng cho Bố khu phố B2KS)!' };
       }
       const me = getCurrentUser();
       ensureMemberProps(me);
-      if (!vehicleId) {
-        me.activeVehicleId = null;
-        me.isDrivingVehicle = false;
-        me.memberUpdatedAt = Math.max(Date.now(), (me.memberUpdatedAt || 0) + 1);
-        dirtyMemberIds.add(me.id);
-        updateHUD();
-        saveGame(true);
-        notifySubscribers();
-        return { ok: true, msg: 'Đã cất xe về Garage.' };
-      }
       const found = (me.garageVehicles || []).find((v) => v.id === vehicleId);
       if (!found) return { ok: false, msg: 'Không tìm thấy mẫu xe này!' };
       me.activeVehicleId = found.id;
-      me.isDrivingVehicle = Boolean(startDriving && me.scene === 'neighborhood');
       me.memberUpdatedAt = Math.max(Date.now(), (me.memberUpdatedAt || 0) + 1);
       dirtyMemberIds.add(me.id);
-      if (me.isDrivingVehicle) AudioEngine.playHorn();
-      else AudioEngine.playClick();
+      AudioEngine.playClick();
       updateHUD();
       saveGame(true);
       notifySubscribers();
       return {
         ok: true,
-        msg: me.isDrivingVehicle ? `🚗 Đang lái "${found.name}" ngoài phố!` : `✅ Đã chọn xe chính: "${found.name}"!`
+        msg: `✅ Đã chọn mẫu xe "${found.name}" trong Mini Garage!`
       };
     },
+    deployGarageVehicleAtGarage: (vehicleId: string) => deployVehicleAtMiniGarage(vehicleId),
+    storeGarageVehicle: () => storeVehicleIntoMiniGarage(),
+    getDeployedVehicleStatus: () => buildDrivingHudSnapshot(getCurrentUser()),
     toggleDrivingVehicle: () => {
       const me = getCurrentUser();
       ensureMemberProps(me);
-      const veh = getActiveMemberVehicle(me);
-      if (!veh) {
-        AudioEngine.playError();
-        showToast('🔧 Bạn chưa lắp hoàn chỉnh xe nào trong Mini Garage!');
-        return { ok: false, driving: false, msg: 'Chưa có xe hoàn chỉnh!' };
-      }
       if (me.scene !== 'neighborhood') {
         AudioEngine.playError();
         showToast('🚧 Chỉ có thể lái xe khi đang ở ngoài đường khu phố!');
         return { ok: false, driving: false, msg: 'Hãy ra ngoài khu phố để lái xe!' };
       }
-      me.isDrivingVehicle = !me.isDrivingVehicle;
       if (me.isDrivingVehicle) {
-        AudioEngine.playHorn();
-        showToast(`🚗 Đã lên xe "${veh.name}" (+${getVehicleStats(veh).speedBonus} tốc độ)!`);
-      } else {
+        const curVeh = getActiveMemberVehicle(me) || deployedVehicle?.config || null;
+        const parkYaw = drivingViewMode === 'first_person' ? fpHeadingYaw : (Math.PI / 2 - smoothPlayerWorldAngle);
+        if (curVeh) {
+          deployedVehicle = {
+            vehicleId: curVeh.id,
+            config: { ...curVeh },
+            x: me.x,
+            y: me.y,
+            yaw: parkYaw,
+            deployedAt: Date.now()
+          };
+        }
+        const curTheme = isVisitingWorld() && visitingWorld ? visitingWorld.hostMapTheme : state.mapTheme;
+        const exitSpot = findStepOutSpotFromVehicle(me.x, me.y, parkYaw, curTheme);
+        me.x = exitSpot.x;
+        me.y = exitSpot.y;
+        exitVehicleOnSceneOrMemberChange(me);
         AudioEngine.playClick();
-        showToast(`🚶 Đã xuống xe "${veh.name}" để đi bộ.`);
+        showToast(`🚶 Đã xuống xe "${curVeh?.name || 'tự chế'}" (xe đang đỗ trên đường).`);
+      } else {
+        if (!deployedVehicle) {
+          AudioEngine.playError();
+          showToast('🔧 Chưa có xe nào ngoài phố! Hãy vào Mini Garage bấm "Mang xe ra đường".');
+          return { ok: false, driving: false, msg: 'Chưa có xe nào ở ngoài đường!' };
+        }
+        const dist = Math.hypot(me.x - deployedVehicle.x, me.y - deployedVehicle.y);
+        if (dist > VEHICLE_BOARD_RADIUS) {
+          AudioEngine.playError();
+          showToast('🚶 Hãy đi lại gần chiếc xe đang đỗ để bấm Lên xe!');
+          return { ok: false, driving: false, msg: 'Hãy lại gần xe để lên xe!' };
+        }
+        me.activeVehicleId = deployedVehicle.vehicleId;
+        me.x = deployedVehicle.x;
+        me.y = deployedVehicle.y;
+        fpHeadingYaw = deployedVehicle.yaw;
+        playerWorldAngle = Math.PI / 2 - fpHeadingYaw;
+        smoothPlayerWorldAngle = playerWorldAngle;
+        fpSpeedPx = 0;
+        fpThrottlePct = 0;
+        fpSteerHold = 0;
+        fpSteerSmoothed = 0;
+        fpGasHold = false;
+        fpBrakeHold = false;
+        controller3d?.clearTapTarget?.();
+        me.isDrivingVehicle = true;
+        AudioEngine.playHorn();
+        showToast(`🚗 Đã lên xe "${deployedVehicle.config.name}" (+${getVehicleStats(deployedVehicle.config).speedBonus} tốc độ)!`);
       }
       lastHudSignature = '';
       updateHUD();
       saveGame(true);
       notifySubscribers();
       return { ok: true, driving: Boolean(me.isDrivingVehicle), msg: '' };
+    },
+    getDrivingViewMode: () => drivingViewMode,
+    toggleDrivingViewMode: (targetMode?: DrivingViewMode) => {
+      const me = getCurrentUser();
+      const curVeh = me.scene === 'neighborhood' && me.isDrivingVehicle ? getActiveMemberVehicle(me) : null;
+      if (!curVeh) {
+        AudioEngine.playError();
+        showToast('🚗 Hãy lên xe ngoài đường trước khi đổi góc nhìn lái xe!');
+        return { ok: false, mode: drivingViewMode };
+      }
+      const nextMode: DrivingViewMode =
+        targetMode === 'first_person' || targetMode === 'third_person'
+          ? targetMode
+          : drivingViewMode === 'first_person'
+            ? 'third_person'
+            : 'first_person';
+      if (nextMode === 'first_person') {
+        fpHeadingYaw = Math.PI / 2 - smoothPlayerWorldAngle;
+        fpSpeedPx = 0;
+        fpSteerHold = 0;
+        fpSteerSmoothed = 0;
+        fpGasHold = false;
+        fpBrakeHold = false;
+        controller3d?.clearTapTarget?.();
+        showToast('🎥 Góc nhìn Thứ Nhất (1P)! Dùng Rẽ trái/phải + Tay ga/Chân ga để lái.');
+      } else {
+        fpSpeedPx = 0;
+        fpThrottlePct = 0;
+        showToast('🎥 Đã chuyển về Góc nhìn Thứ Ba (3P).');
+      }
+      setDrivingViewModeRuntime(nextMode);
+      AudioEngine.playClick();
+      lastHudSignature = '';
+      updateHUD();
+      notifySubscribers();
+      return { ok: true, mode: drivingViewMode };
+    },
+    setDrivingThrottleLevel: (pct: number) => {
+      fpThrottlePct = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+      syncFpCockpitLiveUI(getCurrentUser());
+    },
+    setDrivingSteerHold: (dir: -1 | 0 | 1) => {
+      fpSteerHold = dir === -1 ? -1 : dir === 1 ? 1 : 0;
+    },
+    setDrivingGasHold: (active: boolean) => {
+      fpGasHold = Boolean(active);
+    },
+    setDrivingBrakeHold: (active: boolean) => {
+      fpBrakeHold = Boolean(active);
     },
     honkVehicleHorn: () => {
       const me = getCurrentUser();
@@ -11096,7 +11425,6 @@ export function initB2KSGameEngine() {
     }
   };
 
-  const keys: Record<string, boolean> = {};
   window.addEventListener('keydown', (e) => {
     if (!isGameUnlocked) return;
     const tag = (document.activeElement as HTMLElement)?.tagName;
@@ -11121,9 +11449,15 @@ export function initB2KSGameEngine() {
       w.triggerInteraction();
     } else if (k === 'v') {
       const cur = getCurrentUser();
-      if (cur.scene === 'neighborhood' && getActiveMemberVehicle(cur)) {
+      if (cur.scene === 'neighborhood' && (cur.isDrivingVehicle || deployedVehicle)) {
         e.preventDefault();
         bridge.toggleDrivingVehicle?.();
+      }
+    } else if (k === 'c') {
+      const cur = getCurrentUser();
+      if (cur.scene === 'neighborhood' && cur.isDrivingVehicle && getActiveMemberVehicle(cur)) {
+        e.preventDefault();
+        bridge.toggleDrivingViewMode?.();
       }
     }
   });
@@ -11134,6 +11468,11 @@ export function initB2KSGameEngine() {
       soccerGame.handleKey(e.key, false);
     }
     keys[e.key.toLowerCase()] = false;
+  });
+  window.addEventListener('blur', () => {
+    fpSteerHold = 0;
+    fpGasHold = false;
+    fpBrakeHold = false;
   });
 
   document.addEventListener('click', (e) => {
@@ -11174,6 +11513,44 @@ export function initB2KSGameEngine() {
   }
   window.addEventListener('mousemove', (e) => { if (joyActive) handleJoyMove(e.clientX, e.clientY); });
   window.addEventListener('mouseup', resetJoy);
+
+  // First-Person Driving Cockpit Controls Binding
+  const bindHoldButton = (elId: string, onChange: (down: boolean) => void) => {
+    const btn = document.getElementById(elId);
+    if (!btn) return;
+    const startHold = (e: Event) => {
+      e.preventDefault();
+      AudioEngine.init();
+      onChange(true);
+    };
+    const endHold = () => onChange(false);
+    btn.addEventListener('pointerdown', startHold);
+    btn.addEventListener('pointerup', endHold);
+    btn.addEventListener('pointerleave', endHold);
+    btn.addEventListener('pointercancel', endHold);
+  };
+  bindHoldButton('fp-steer-left-btn', (down) => {
+    if (down) fpSteerHold = -1;
+    else if (fpSteerHold === -1) fpSteerHold = 0;
+  });
+  bindHoldButton('fp-steer-right-btn', (down) => {
+    if (down) fpSteerHold = 1;
+    else if (fpSteerHold === 1) fpSteerHold = 0;
+  });
+  bindHoldButton('fp-gas-btn', (down) => {
+    fpGasHold = down;
+  });
+  bindHoldButton('fp-brake-btn', (down) => {
+    fpBrakeHold = down;
+  });
+  const fpThrottleSliderEl = document.getElementById('fp-throttle-slider') as HTMLInputElement | null;
+  if (fpThrottleSliderEl) {
+    const onSlide = () => {
+      bridge.setDrivingThrottleLevel?.(Number(fpThrottleSliderEl.value));
+    };
+    fpThrottleSliderEl.addEventListener('input', onSlide);
+    fpThrottleSliderEl.addEventListener('change', onSlide);
+  }
 
   const streetCars: StreetCar[] = [
     { axis: 'h', x: 150, y: 505, speed: 2.1, color: '#E74C3C', dir: 1, kind: 'car' },
@@ -11698,6 +12075,12 @@ export function initB2KSGameEngine() {
 
     restoreDurableMemberArchive(famName);
     ensureStateArrays();
+    // Default at game start: ALL vehicles are inside the Garage (no vehicle out on street, not driving)
+    deployedVehicle = null;
+    exitVehicleOnSceneOrMemberChange();
+    state.members.forEach((m) => {
+      m.isDrivingVehicle = false;
+    });
     snapshotSavedPointsMap();
     snapshotPushedMemberTimestamps();
     syncSeenTasksBaseline();
@@ -12159,6 +12542,9 @@ export function initB2KSGameEngine() {
               }
             }
             ensureMemberProps(state.members[idx]);
+            if (state.members[idx].id !== curId) {
+              state.members[idx].isDrivingVehicle = false;
+            }
           });
 
           detectAndNotifyNewTasks();
@@ -12302,8 +12688,8 @@ export function initB2KSGameEngine() {
             m.ownedGarageParts = unionStringLists(m.ownedGarageParts || [], remoteM.ownedGarageParts || []);
             m.garageVehicles = Array.isArray(remoteM.garageVehicles) ? [...remoteM.garageVehicles] : [];
             m.activeVehicleId = remoteM.activeVehicleId ?? null;
-            if (m.id !== curId && typeof remoteM.isDrivingVehicle === 'boolean') {
-              m.isDrivingVehicle = remoteM.isDrivingVehicle;
+            if (m.scene !== 'neighborhood') {
+              m.isDrivingVehicle = false;
             }
             m.memberUpdatedAt = remoteM.memberUpdatedAt;
             lastPushedMemberUpdatedAt[m.id] = Math.max(lastPushedMemberUpdatedAt[m.id] || 0, remoteM.memberUpdatedAt || 0);
@@ -12901,92 +13287,196 @@ export function initB2KSGameEngine() {
     const myPetBonus = getMemberPetBonuses(me);
     const activeVehSpeed =
       me.scene === 'neighborhood' && me.isDrivingVehicle ? getActiveMemberVehicle(me) : null;
+    const isDrivingNow = isGameUnlocked && me.scene === 'neighborhood' && Boolean(me.isDrivingVehicle && activeVehSpeed);
+    if (!isDrivingNow && drivingViewMode !== 'third_person') {
+      exitVehicleOnSceneOrMemberChange(null);
+    }
+
     const vehBonus = activeVehSpeed ? getVehicleStats(activeVehSpeed).speedBonus : 0;
     const speed = 3.6 + myPetBonus.speedBonus + vehBonus;
     const houseMetrics = getHouseLayoutMetrics();
-    const inputVec =
-      isGameUnlocked && controller3d
-        ? controller3d.computeInputVector({
-            keys,
-            joyActive,
-            joyVector,
-            me,
-            speed,
-            sceneName: me.scene,
-            houseHeight: houseMetrics.houseHeight
-          })
-        : { dx: 0, dy: 0, moving: false, viaTap: false };
-    const dx = inputVec.dx;
-    const dy = inputVec.dy;
+    const isFpDrivingNow = Boolean(isDrivingNow && drivingViewMode === 'first_person');
+    const curActiveTheme = isVisitingWorld() && visitingWorld ? visitingWorld.hostMapTheme : state.mapTheme;
 
-    const isMeMoving = isGameUnlocked && inputVec.moving && (dx !== 0 || dy !== 0);
-    if (isMeMoving) {
-      const len = Math.hypot(dx, dy) || 1;
-      const ndx = len > 1 ? dx / len : dx;
-      const ndy = len > 1 ? dy / len : dy;
-      const nextX = me.x + ndx * speed;
-      const nextY = me.y + ndy * speed;
-      if (Math.abs(ndx) > Math.abs(ndy)) me.dir = ndx < 0 ? 'left' : 'right';
-      else me.dir = ndy < 0 ? 'up' : 'down';
+    const tryAdvanceDrivingStep = (nx: number, ny: number): { moved: boolean; hitSidewalk: boolean } => {
+      const clampedX = Math.max(40, Math.min(STREET_WORLD.width - 40, nx));
+      const clampedY = Math.max(265, Math.min(STREET_WORLD.height - 40, ny));
+      const isVehicleBlocked = (tx: number, ty: number) =>
+        isPointInBlockedWater(tx, ty, curActiveTheme) || isPointOnSidewalk(tx, ty, curActiveTheme);
 
-      playerWorldAngle = Math.atan2(ndy, ndx);
+      if (!isVehicleBlocked(clampedX, clampedY)) {
+        me.x = clampedX;
+        me.y = clampedY;
+        return { moved: true, hitSidewalk: false };
+      }
+      if (!isVehicleBlocked(clampedX, me.y)) {
+        me.x = clampedX;
+        return { moved: true, hitSidewalk: isPointOnSidewalk(clampedX, clampedY, curActiveTheme) };
+      }
+      if (!isVehicleBlocked(me.x, clampedY)) {
+        me.y = clampedY;
+        return { moved: true, hitSidewalk: isPointOnSidewalk(clampedX, clampedY, curActiveTheme) };
+      }
+      return { moved: false, hitSidewalk: isPointOnSidewalk(clampedX, clampedY, curActiveTheme) };
+    };
 
-      if (me.scene === 'neighborhood') {
-        const clampedX = Math.max(40, Math.min(STREET_WORLD.width - 40, nextX));
-        const clampedY = Math.max(265, Math.min(STREET_WORLD.height - 40, nextY));
-        const curActiveTheme = isVisitingWorld() && visitingWorld ? visitingWorld.hostMapTheme : state.mapTheme;
-        if (!isPointInBlockedWater(clampedX, clampedY, curActiveTheme)) {
-          me.x = clampedX;
-          me.y = clampedY;
-        } else if (!isPointInBlockedWater(clampedX, me.y, curActiveTheme)) {
-          me.x = clampedX;
-        } else if (!isPointInBlockedWater(me.x, clampedY, curActiveTheme)) {
-          me.y = clampedY;
-        }
-      } else if (me.scene === 'private_room') {
-        me.x = Math.max(12, Math.min(PRIVATE_ROOM_WORLD.width - 12, nextX));
-        me.y = Math.max(16, Math.min(PRIVATE_ROOM_WORLD.height - 14, nextY));
-        const curPR = getActivePrivateRoom();
-        const exitAtRight = curPR?.doorSide === 'right';
-        if (
-          Math.abs(me.y - 310) <= 52 &&
-          ((exitAtRight && me.x >= PRIVATE_ROOM_WORLD.width - 20) || (!exitAtRight && me.x <= 20))
-        ) {
-          exitPrivateRoomToHallway();
-        }
-      } else {
-        const check = canMoveInsideHouse(me, nextX, nextY);
-        if (check.allowed) {
-          me.x = nextX;
-          me.y = nextY;
-          const enteredRoom = getRoomAtPosition(nextX, nextY);
-          if (enteredRoom && enteredRoom.ownerIds && enteredRoom.ownerIds.length > 0) enterPrivateRoomScene(enteredRoom);
-        } else if (check.blockedRoom) {
-          controller3d?.clearTapTarget();
-          if (Date.now() - lastDoorToastTime > 2200) {
-            lastDoorToastTime = Date.now();
-            AudioEngine.playError();
-            showToast(
-              check.blockedRoom.isDisabled
-                ? `🚫 ${check.blockedRoom.name} chưa có thành viên sử dụng!`
-                : `🔒 ${check.blockedRoom.name} đang khóa! Chủ phòng cần mở khóa cửa trước.`
-            );
-          }
+    const warnSidewalkBlocked = () => {
+      const nowW = Date.now();
+      if (nowW - lastSidewalkToastAt > 2600) {
+        lastSidewalkToastAt = nowW;
+        AudioEngine.playError();
+        showToast('🚧 Xe không được chạy trên vỉa hè! Hãy chạy dưới lòng đường.');
+      }
+    };
+
+    let isMeMoving = false;
+    let drivingSteerTelemetry = 0;
+
+    if (isFpDrivingNow) {
+      const rawSteer =
+        (keys['a'] || keys['arrowleft'] ? -1 : 0) + (keys['d'] || keys['arrowright'] ? 1 : 0) || fpSteerHold;
+      const clampedSteer = Math.max(-1, Math.min(1, rawSteer));
+      fpSteerSmoothed += (clampedSteer - fpSteerSmoothed) * Math.min(1, deltaSec * 11);
+
+      const brakePressed = Boolean(fpBrakeHold || keys['s'] || keys['arrowdown']);
+      const gasPressed = Boolean(fpGasHold || keys['w'] || keys['arrowup']);
+      const maxDrivePx = speed;
+      let targetSpeed = (fpThrottlePct / 100) * maxDrivePx;
+      if (gasPressed && !brakePressed) {
+        targetSpeed = Math.max(targetSpeed, 0.94 * maxDrivePx);
+      }
+      if (brakePressed) {
+        targetSpeed = fpSpeedPx > 0.35 ? 0 : -0.45 * maxDrivePx;
+      }
+      const accelRate = brakePressed ? 10.5 : gasPressed || targetSpeed > fpSpeedPx ? 4.4 : 2.6;
+      fpSpeedPx += (targetSpeed - fpSpeedPx) * Math.min(1, deltaSec * accelRate);
+      if (Math.abs(fpSpeedPx) < 0.03 && targetSpeed === 0) fpSpeedPx = 0;
+
+      const steerDirSign = fpSpeedPx < -0.15 ? -fpSteerSmoothed : fpSteerSmoothed;
+      const turnSpeedFactor =
+        Math.abs(fpSpeedPx) > 0.15 ? 0.45 + 0.55 * Math.min(1, Math.abs(fpSpeedPx) / Math.max(1, maxDrivePx)) : 0.25;
+      fpHeadingYaw -= steerDirSign * 2.15 * turnSpeedFactor * deltaSec;
+
+      const dt60 = Math.max(0.2, Math.min(2.5, deltaSec * 60));
+      const fSin = Math.sin(fpHeadingYaw);
+      const fCos = Math.cos(fpHeadingYaw);
+      if (Math.abs(fSin) > Math.abs(fCos)) me.dir = fSin < 0 ? 'left' : 'right';
+      else me.dir = fCos < 0 ? 'up' : 'down';
+
+      if (Math.abs(fpSpeedPx) > 0.05) {
+        const res = tryAdvanceDrivingStep(me.x + fSin * fpSpeedPx * dt60, me.y + fCos * fpSpeedPx * dt60);
+        if (!res.moved) {
+          fpSpeedPx *= 0.15;
+          if (res.hitSidewalk) warnSidewalkBlocked();
         }
       }
+      playerWorldAngle = Math.PI / 2 - fpHeadingYaw;
+      smoothPlayerWorldAngle = playerWorldAngle;
+      isMeMoving = Math.abs(fpSpeedPx) > 0.12;
+      drivingSteerTelemetry = fpSteerSmoothed;
+      syncFpCockpitLiveUI(me);
     } else {
-      playerWorldAngle = cardinalWorldAngle(me.dir);
+      fpSteerSmoothed += (0 - fpSteerSmoothed) * Math.min(1, deltaSec * 10);
+      const inputVec =
+        isGameUnlocked && controller3d
+          ? controller3d.computeInputVector({
+              keys,
+              joyActive,
+              joyVector,
+              me,
+              speed,
+              sceneName: me.scene,
+              houseHeight: houseMetrics.houseHeight
+            })
+          : { dx: 0, dy: 0, moving: false, viaTap: false };
+      const dx = inputVec.dx;
+      const dy = inputVec.dy;
+
+      isMeMoving = isGameUnlocked && inputVec.moving && (dx !== 0 || dy !== 0);
+      if (isMeMoving) {
+        const len = Math.hypot(dx, dy) || 1;
+        const ndx = len > 1 ? dx / len : dx;
+        const ndy = len > 1 ? dy / len : dy;
+        const nextX = me.x + ndx * speed;
+        const nextY = me.y + ndy * speed;
+        if (Math.abs(ndx) > Math.abs(ndy)) me.dir = ndx < 0 ? 'left' : 'right';
+        else me.dir = ndy < 0 ? 'up' : 'down';
+
+        playerWorldAngle = Math.atan2(ndy, ndx);
+
+        if (me.scene === 'neighborhood') {
+          if (isDrivingNow) {
+            const res = tryAdvanceDrivingStep(nextX, nextY);
+            if (res.hitSidewalk && !res.moved) {
+              controller3d?.clearTapTarget();
+              warnSidewalkBlocked();
+            } else if (res.hitSidewalk) {
+              warnSidewalkBlocked();
+            }
+          } else {
+            const clampedX = Math.max(40, Math.min(STREET_WORLD.width - 40, nextX));
+            const clampedY = Math.max(265, Math.min(STREET_WORLD.height - 40, nextY));
+            if (!isPointInBlockedWater(clampedX, clampedY, curActiveTheme)) {
+              me.x = clampedX;
+              me.y = clampedY;
+            } else if (!isPointInBlockedWater(clampedX, me.y, curActiveTheme)) {
+              me.x = clampedX;
+            } else if (!isPointInBlockedWater(me.x, clampedY, curActiveTheme)) {
+              me.y = clampedY;
+            }
+          }
+        } else if (me.scene === 'private_room') {
+          me.x = Math.max(12, Math.min(PRIVATE_ROOM_WORLD.width - 12, nextX));
+          me.y = Math.max(16, Math.min(PRIVATE_ROOM_WORLD.height - 14, nextY));
+          const curPR = getActivePrivateRoom();
+          const exitAtRight = curPR?.doorSide === 'right';
+          if (
+            Math.abs(me.y - 310) <= 52 &&
+            ((exitAtRight && me.x >= PRIVATE_ROOM_WORLD.width - 20) || (!exitAtRight && me.x <= 20))
+          ) {
+            exitPrivateRoomToHallway();
+          }
+        } else {
+          const check = canMoveInsideHouse(me, nextX, nextY);
+          if (check.allowed) {
+            me.x = nextX;
+            me.y = nextY;
+            const enteredRoom = getRoomAtPosition(nextX, nextY);
+            if (enteredRoom && enteredRoom.ownerIds && enteredRoom.ownerIds.length > 0) enterPrivateRoomScene(enteredRoom);
+          } else if (check.blockedRoom) {
+            controller3d?.clearTapTarget();
+            if (Date.now() - lastDoorToastTime > 2200) {
+              lastDoorToastTime = Date.now();
+              AudioEngine.playError();
+              showToast(
+                check.blockedRoom.isDisabled
+                  ? `🚫 ${check.blockedRoom.name} chưa có thành viên sử dụng!`
+                  : `🔒 ${check.blockedRoom.name} đang khóa! Chủ phòng cần mở khóa cửa trước.`
+              );
+            }
+          }
+        }
+      } else {
+        playerWorldAngle = cardinalWorldAngle(me.dir);
+      }
+
+      if (lastAngleMemberId !== me.id) {
+        lastAngleMemberId = me.id;
+        playerWorldAngle = cardinalWorldAngle(me.dir);
+        smoothPlayerWorldAngle = playerWorldAngle;
+      } else {
+        let angDiff = playerWorldAngle - smoothPlayerWorldAngle;
+        while (angDiff > Math.PI) angDiff -= Math.PI * 2;
+        while (angDiff < -Math.PI) angDiff += Math.PI * 2;
+        drivingSteerTelemetry = isDrivingNow && isMeMoving ? Math.max(-1, Math.min(1, angDiff * 2.2)) : 0;
+        smoothPlayerWorldAngle += angDiff * Math.min(1, deltaSec * 14);
+      }
     }
 
-    if (lastAngleMemberId !== me.id) {
-      lastAngleMemberId = me.id;
-      playerWorldAngle = cardinalWorldAngle(me.dir);
-      smoothPlayerWorldAngle = playerWorldAngle;
-    } else {
-      let angDiff = playerWorldAngle - smoothPlayerWorldAngle;
-      while (angDiff > Math.PI) angDiff -= Math.PI * 2;
-      while (angDiff < -Math.PI) angDiff += Math.PI * 2;
-      smoothPlayerWorldAngle += angDiff * Math.min(1, deltaSec * 14);
+    if (isDrivingNow && deployedVehicle) {
+      deployedVehicle.x = me.x;
+      deployedVehicle.y = me.y;
+      deployedVehicle.yaw = isFpDrivingNow ? fpHeadingYaw : Math.PI / 2 - smoothPlayerWorldAngle;
     }
 
     // Check Navigation Arrival on Neighborhood Map
@@ -13357,6 +13847,13 @@ export function initB2KSGameEngine() {
       leaderboardPages,
       visitingSlug: visiting && visitingWorld ? visitingWorld.visitSlug : null,
       remoteActors,
+      deployedVehicle: me.scene === 'neighborhood' ? deployedVehicle : null,
+      drivingViewMode: isDrivingNow ? drivingViewMode : 'third_person',
+      drivingTelemetry: {
+        headingYaw: isDrivingNow ? (isFpDrivingNow ? fpHeadingYaw : Math.PI / 2 - smoothPlayerWorldAngle) : undefined,
+        steer: drivingSteerTelemetry,
+        speed: isDrivingNow ? (isFpDrivingNow ? fpSpeedPx : isMeMoving ? speed : 0) : 0
+      },
       getPetForMember: getActivePet,
       getPetSpecies,
       getPetResolvedColors
@@ -13408,7 +13905,8 @@ export function initB2KSGameEngine() {
               foreignNpcs: visiting ? [] : foreignNpcStates,
               visitingSlug: visiting && visitingWorld ? visitingWorld.visitSlug : null,
               remoteActors,
-              outPinHits: minimapPinHits
+              outPinHits: minimapPinHits,
+              deployedVehicle: me.scene === 'neighborhood' && !me.isDrivingVehicle ? deployedVehicle : null
             }
           );
         }

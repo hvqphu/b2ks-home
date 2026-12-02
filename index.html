@@ -514,6 +514,235 @@
             gap: 4px;
         }
 
+        .hud-vehicle-view-btn {
+            border-radius: 999px;
+            padding: 5px 11px;
+            font-size: 11.5px;
+            font-weight: 800;
+            background: #0284C7;
+            color: #FFFFFF;
+            border: 2px solid #0F172A;
+            box-shadow: 0 3px 0 #0F172A;
+            cursor: pointer;
+            display: none;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .hud-vehicle-view-btn.is-fp {
+            background: #7C3AED;
+            color: #FFFFFF;
+        }
+
+        #fp-driving-hud {
+            position: fixed;
+            bottom: 72px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 96;
+            width: min(500px, calc(100vw - 20px));
+            background: #0F172A;
+            color: #F8FAFC;
+            border: 2.5px solid #FACC15;
+            border-radius: 16px;
+            box-shadow: 0 6px 0 #020617;
+            padding: 8px 10px 10px;
+            display: none;
+            flex-direction: column;
+            gap: 8px;
+            user-select: none;
+        }
+
+        .fp-hud-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .fp-hud-brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            font-weight: 800;
+            color: #FEF08A;
+            min-width: 0;
+        }
+
+        .fp-speed-badge {
+            background: #1E293B;
+            color: #38BDF8;
+            border: 1.5px solid #38BDF8;
+            border-radius: 999px;
+            padding: 1px 8px;
+            font-size: 11px;
+            font-weight: 800;
+        }
+
+        .fp-hud-quick-actions {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .fp-quick-btn {
+            border: 1.5px solid #475569;
+            background: #1E293B;
+            color: #F8FAFC;
+            border-radius: 999px;
+            padding: 3px 9px;
+            font-size: 11px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+
+        .fp-quick-btn.fp-quick-view {
+            background: #2563EB;
+            border-color: #93C5FD;
+        }
+
+        .fp-quick-btn.fp-quick-exit {
+            background: #B91C1C;
+            border-color: #FCA5A5;
+        }
+
+        .fp-controls-grid {
+            display: grid;
+            grid-template-columns: 1.1fr 1fr;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .fp-steer-group {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            background: #1E293B;
+            border: 1.5px solid #334155;
+            border-radius: 12px;
+            padding: 6px;
+        }
+
+        .fp-steer-btn {
+            flex: 1;
+            min-height: 44px;
+            border-radius: 10px;
+            border: 2px solid #020617;
+            background: #334155;
+            color: #F8FAFC;
+            font-size: 12px;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 3px 0 #020617;
+            touch-action: manipulation;
+        }
+
+        .fp-steer-btn.is-active,
+        .fp-steer-btn:active {
+            background: #F59E0B;
+            color: #0F172A;
+            transform: translateY(1px);
+        }
+
+        .fp-wheel-gauge {
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .fp-throttle-group {
+            background: #1E293B;
+            border: 1.5px solid #334155;
+            border-radius: 12px;
+            padding: 6px 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .fp-throttle-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 4px;
+            font-size: 11px;
+            font-weight: 800;
+            color: #E2E8F0;
+        }
+
+        .fp-throttle-hint {
+            font-size: 10px;
+            color: #94A3B8;
+            font-weight: 600;
+        }
+
+        #fp-throttle-slider {
+            width: 100%;
+            accent-color: #FACC15;
+            cursor: pointer;
+            margin: 0;
+        }
+
+        .fp-pedals-row {
+            display: grid;
+            grid-template-columns: 1fr 1.2fr;
+            gap: 6px;
+        }
+
+        .fp-pedal-btn {
+            border-radius: 9px;
+            border: 2px solid #020617;
+            padding: 6px 8px;
+            font-size: 11.5px;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 2px 0 #020617;
+            touch-action: manipulation;
+        }
+
+        .fp-pedal-brake {
+            background: #991B1B;
+            color: #FEF2F2;
+        }
+
+        .fp-pedal-brake.is-active,
+        .fp-pedal-brake:active {
+            background: #DC2626;
+        }
+
+        .fp-pedal-gas {
+            background: #059669;
+            color: #ECFDF5;
+        }
+
+        .fp-pedal-gas.is-active,
+        .fp-pedal-gas:active {
+            background: #10B981;
+            color: #022C22;
+        }
+
+        @media (max-width: 560px) {
+            #fp-driving-hud {
+                bottom: 64px;
+                padding: 7px 8px;
+            }
+            .fp-controls-grid {
+                grid-template-columns: 1fr;
+            }
+            .fp-throttle-hint {
+                display: none;
+            }
+            .fp-steer-btn {
+                min-height: 38px;
+            }
+        }
+
         .phone-unread-channel {
             background: #FEF2F2 !important;
             color: #991B1B !important;
@@ -1305,7 +1534,12 @@
         body.parent-mini-minimized #mobile-controls,
         body.parent-mini-minimized #interact-prompt,
         body.parent-mini-minimized #hud-vehicle-bar,
+        body.parent-mini-minimized #fp-driving-hud,
         body.parent-mini-minimized #rpg-chat-bar {
+            display: none !important;
+        }
+        body.fp-driving-active #mobile-controls,
+        body.fp-driving-active #hud-vehicle-bar {
             display: none !important;
         }
     </style>
@@ -1467,14 +1701,61 @@
         </button>
     </div>
 
-    <!-- MINI GARAGE DRIVING CONTROLS (Outdoors when vehicle equipped) -->
+    <!-- MINI GARAGE DRIVING CONTROLS (Outdoors near deployed vehicle or while driving) -->
     <div id="hud-vehicle-bar">
         <button type="button" class="hud-vehicle-btn" id="hud-drive-btn" onclick="window.B2KS?.toggleDrivingVehicle?.()" title="Lên/xuống xe tự chế (phím V)">
             🚗 Lên xe
         </button>
-        <button type="button" class="hud-vehicle-honk-btn" id="hud-honk-btn" onclick="window.B2KS?.honkVehicleHorn?.()" title="Bấm còi xe">
-            📯 Bấm còi
-        </button>
+        <div id="hud-driving-subrow" style="display:none; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="hud-vehicle-view-btn" id="hud-view-switch-btn" onclick="window.B2KS?.toggleDrivingViewMode?.()" title="Chuyển góc nhìn 1P / 3P khi lái xe (phím C)">
+                🎥 Góc nhìn 1P
+            </button>
+            <button type="button" class="hud-vehicle-honk-btn" id="hud-honk-btn" onclick="window.B2KS?.honkVehicleHorn?.()" title="Bấm còi xe">
+                📯 Bấm còi
+            </button>
+        </div>
+    </div>
+
+    <!-- FIRST-PERSON COCKPIT DRIVING HUD -->
+    <div id="fp-driving-hud" style="display:none;">
+        <div class="fp-hud-header">
+            <div class="fp-hud-brand">
+                <span id="fp-veh-icon">🚗</span>
+                <span id="fp-veh-name">Xe tự chế</span>
+                <span class="fp-speed-badge"><b id="fp-speed-kmh">0</b> km/h</span>
+            </div>
+            <div class="fp-hud-quick-actions">
+                <button type="button" class="fp-quick-btn" onclick="window.B2KS?.honkVehicleHorn?.()" title="Bấm còi">📯</button>
+                <button type="button" class="fp-quick-btn fp-quick-view" onclick="window.B2KS?.toggleDrivingViewMode?.('third_person')" title="Về góc nhìn thứ 3 (phím C)">🎥 Về 3P</button>
+                <button type="button" class="fp-quick-btn fp-quick-exit" onclick="window.B2KS?.toggleDrivingVehicle?.()" title="Xuống xe (phím V)">🛑 Xuống xe</button>
+            </div>
+        </div>
+        <div class="fp-controls-grid">
+            <div class="fp-steer-group">
+                <button type="button" class="fp-steer-btn" id="fp-steer-left-btn" title="Rẽ trái (phím A / Mũi tên trái)">◀ Rẽ trái</button>
+                <div class="fp-wheel-gauge" aria-hidden="true">
+                    <svg id="fp-steering-svg" viewBox="0 0 44 44" width="38" height="38">
+                        <circle cx="22" cy="22" r="18" fill="none" stroke="#94A3B8" stroke-width="4.5"></circle>
+                        <circle cx="22" cy="22" r="5" fill="#FACC15"></circle>
+                        <line x1="22" y1="5" x2="22" y2="17" stroke="#F8FAFC" stroke-width="3.2" stroke-linecap="round"></line>
+                        <line x1="7" y1="26" x2="17" y2="23" stroke="#E2E8F0" stroke-width="3" stroke-linecap="round"></line>
+                        <line x1="37" y1="26" x2="27" y2="23" stroke="#E2E8F0" stroke-width="3" stroke-linecap="round"></line>
+                    </svg>
+                </div>
+                <button type="button" class="fp-steer-btn" id="fp-steer-right-btn" title="Rẽ phải (phím D / Mũi tên phải)">Rẽ phải ▶</button>
+            </div>
+            <div class="fp-throttle-group">
+                <div class="fp-throttle-top">
+                    <label for="fp-throttle-slider" id="fp-throttle-label">🦶 Chân ga: <b id="fp-throttle-pct">0%</b></label>
+                    <span class="fp-throttle-hint">W/↑ ga · S/↓ phanh</span>
+                </div>
+                <input type="range" id="fp-throttle-slider" min="0" max="100" step="5" value="0" aria-label="Điều chỉnh mức tay ga hoặc chân ga" />
+                <div class="fp-pedals-row">
+                    <button type="button" class="fp-pedal-btn fp-pedal-brake" id="fp-brake-btn">🛑 Phanh / Lùi</button>
+                    <button type="button" class="fp-pedal-btn fp-pedal-gas" id="fp-gas-btn">⚡ Đạp ga</button>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- ROBLOX-STYLE JOYSTICK -->
@@ -1584,7 +1865,7 @@
                         <li><b>🕹️ Khu Vui Chơi Arcade:</b> Luyện <b>♟️ Cờ Vua miễn phí (0⭐)</b> với Máy (<b>3 độ khó: Dễ, Trung bình, Khó</b>) hoặc mở phòng <b>1⭐</b> đấu trí <b>Cờ Vua 2P Online</b>, Cờ Caro XO, Đố Vui Giành Chuông, Đấu Trường Vũ Trụ đồng bộ nhiều máy kèm chế độ Khán Giả.</li>
                         <li><b>🐾 Cửa Hàng Thú Cưng &amp; 🦁 Sở Thú Ảo:</b> Nhận trứng 10 loài thú cưng, ấp nở, cho ăn để tiến hóa 4 cấp bậc, đeo phụ kiện &amp; khám phá thế giới động vật Wiki.</li>
                         <li><b>🧪 Phòng Thí Nghiệm Sáng Tạo:</b> Mô tả đồ vật bằng tiếng Anh để chế tạo vật phẩm 2D trong túi đồ đồng nhất với mô hình 3D đặt ngoài bản đồ/phòng riêng.</li>
-                        <li><b>🔧 Mini Garage (Đang thử nghiệm riêng cho Bố B2KS):</b> Mua từng bộ phận (Khung, Thân, Bánh xe, Động cơ &amp; Phụ kiện — tối thiểu <b>100⭐</b>/xe), chọn preset hoặc kéo thanh trượt kích thước, đổi màu sơn rồi bấm <b>🚗 Lên xe (phím V)</b> &amp; <b>📯 Còi</b> để lái xe chạy ngoài khu phố.</li>
+                        <li><b>🔧 Mini Garage (Đang thử nghiệm riêng cho Bố B2KS):</b> Mua từng bộ phận (Khung, Thân, Bánh xe, Động cơ &amp; Phụ kiện — tối thiểu <b>100⭐</b>/xe), lắp xe 2 bánh hoặc 4 bánh với màu sơn từng bộ phận. Bấm <b>Mang xe ra đường</b> để đưa tối đa <b>1 chiếc xe</b> ra trước cổng Mini Garage (hoặc <b>Cất xe</b> bất kỳ lúc nào; khi mới vào game tất cả xe mặc định nằm trong Garage). Khi lại gần xe trên đường sẽ hiện nút <b>🚗 Lên xe / Xuống xe (phím V)</b> (lên xe sẽ tự ẩn thú cưng; <b>xe chỉ được chạy dưới lòng đường, không lên vỉa hè</b>) và nút <b>🎥 Góc nhìn 1P / 3P (phím C)</b> để đổi sang buồng lái thứ nhất kèm nút <b>Rẽ trái/phải</b> và cần điều chỉnh <b>Tay ga / Chân ga</b>!</li>
                     </ul>
                 </section>
 

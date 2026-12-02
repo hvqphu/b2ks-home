@@ -2817,7 +2817,7 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
     roughness: 0.08,
     metalness: 0.22,
     transparent: true,
-    opacity: 0.44,
+    opacity: 0.32,
   });
   const headMat = mats.get(bdTag === 'cyber' ? '#67E8F9' : '#FEF9C3', {
     emissive: bdTag === 'cyber' ? '#06B6D4' : '#FDE047',
@@ -2849,13 +2849,16 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
 
     addGroundShadow(0.95, bikeLen * 1.15);
 
-    // Đúng 2 bánh đặt thẳng hàng X = 0
+    // Đúng 2 bánh đặt thẳng hàng X = 0 (bọc bánh trước trong steerKnuckle để xoay khi rẽ)
+    const frontWheelPivot = new THREE.Group();
+    frontWheelPivot.position.set(0, wheelR, wheelZ);
     const frontWheel = makeDetailedWheel3D(THREE, mats, wheelR, wheelW, whTag, whMat, darkMetal, tireMat, isNight);
-    frontWheel.position.set(0, wheelR, wheelZ);
+    frontWheelPivot.add(frontWheel);
     const rearWheel = makeDetailedWheel3D(THREE, mats, wheelR, wheelW, whTag, whMat, darkMetal, tireMat, isNight);
     rearWheel.position.set(0, wheelR, -wheelZ);
-    g.add(frontWheel, rearWheel);
+    g.add(frontWheelPivot, rearWheel);
     const wheels = [frontWheel, rearWheel];
+    const frontKnuckles = [frontWheelPivot];
 
     // Sàn để chân điêu khắc (step-through monocoque floorboard) + gờ chống trượt
     const floorProfile = [
@@ -3015,9 +3018,16 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
     hornTie.position.set(0, deckY + 0.38 * htScale, wheelZ * 0.84);
     g.add(legShield, hornTie);
 
-    // Đầu đèn bo tròn / góc cạnh + tay lái cong TubeGeometry + bao tay + phanh + gương chiếu hậu + đồng hồ số
+    // Đầu đèn bo tròn / góc cạnh + tay lái cong TubeGeometry (gắn vào steerAssemblyPivot để xoay mượt khi rẽ)
     const steerY = deckY + 0.68 * htScale;
     const steerZ = wheelZ * 0.56;
+    const handlebarPivot = new THREE.Group();
+    handlebarPivot.position.set(0, 0, steerZ);
+    const handlebarInner = new THREE.Group();
+    handlebarInner.position.set(0, 0, -steerZ);
+    handlebarPivot.add(handlebarInner);
+    g.add(handlebarPivot);
+
     const cowlPts = [
       [steerZ - 0.09, steerY - 0.08],
       [steerZ + 0.14, steerY - 0.07],
@@ -3050,7 +3060,7 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
       8,
       chromeMat
     );
-    g.add(cowl, bezel, headlight, dashPod, handlebar);
+    handlebarInner.add(cowl, bezel, headlight, dashPod, handlebar);
 
     [-1, 1].forEach((side) => {
       const gx = side * 0.36;
@@ -3075,7 +3085,7 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
       );
       const mirror = makeBox(THREE, 0.13, 0.075, 0.04, darkMetal);
       mirror.position.set(side * 0.38, steerY + 0.23, steerZ);
-      g.add(grip, lever, stalk, mirror);
+      handlebarInner.add(grip, lever, stalk, mirror);
     });
 
     // Biến thể vỏ đầu / đuôi cho Scooter theo bodyId
@@ -3251,9 +3261,13 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
 
     g.userData = {
       wheels,
+      frontKnuckles,
+      handlebarPivot,
       isScooter: true,
-      seatY: seatY - 0.22,
+      poseStyle: 'scooter',
+      seatY: seatY - 0.28,
       seatZ,
+      cockpitEyePos: { x: 0, y: seatY + 1.02, z: seatZ + 0.24 },
       roofTopY: steerY + 0.35,
       lightbarL,
       lightbarR,
@@ -3406,14 +3420,18 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
 
   // 4 Bánh xe chi tiết + Vòm vè ôm bánh + Phuộc lò xo xoắn (Offroad) + Chắn bùn
   const wheels = [];
+  const frontKnuckles = [];
   const wheelX = hullW * (isOffroad ? 0.555 : 0.515);
   const wheelZ = hullLen * (isMini ? 0.32 : 0.33);
   [-wheelZ, wheelZ].forEach((wz) => {
     [-wheelX, wheelX].forEach((wx) => {
+      const knuckle = new THREE.Group();
+      knuckle.position.set(wx, wheelR, wz);
       const wg = makeDetailedWheel3D(THREE, mats, wheelR, wheelW, whTag, whMat, darkMetal, tireMat, isNight);
-      wg.position.set(wx, wheelR, wz);
-      g.add(wg);
+      knuckle.add(wg);
+      g.add(knuckle);
       wheels.push(wg);
+      if (wz > 0) frontKnuckles.push(knuckle);
 
       // Vòm vè bánh xe cong 3 đoạn thay cho khối hộp đơn
       const archPts = [
@@ -3485,6 +3503,15 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
   let seatZ = -hullLen * 0.04;
 
   // Nội thất buồng lái chi tiết
+  const poseStyle = bdTag === 'open'
+    ? 'open'
+    : chTag === 'super' || bdTag === 'sport' || bdTag === 'cyber'
+      ? 'sport'
+      : chTag === 'offroad' || bdTag === 'pickup'
+        ? 'truck'
+        : 'sedan';
+  seatY = poseStyle === 'truck' ? deckTopY - 0.28 : poseStyle === 'sport' ? deckTopY - 0.42 : deckTopY - 0.36;
+
   const cockpitWell = makeBox(THREE, hullW * 0.72, 0.08, hullLen * 0.42, darkMetal);
   cockpitWell.position.set(0, deckTopY + 0.03, seatZ);
   g.add(cockpitWell);
@@ -3498,10 +3525,19 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
   });
   const dash = makeBox(THREE, hullW * 0.74, 0.14 * htScale, 0.20, darkMetal);
   dash.position.set(0, deckTopY + 0.16 * htScale, seatZ + 0.34);
-  const steerWheel = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.022, 6, 14), darkMetal);
-  steerWheel.rotation.x = Math.PI / 3;
-  steerWheel.position.set(0, deckTopY + 0.33 * htScale, seatZ + 0.26);
-  g.add(dash, steerWheel);
+  const steerWheelCol = new THREE.Group();
+  steerWheelCol.position.set(0, deckTopY + 0.33 * htScale, seatZ + 0.26);
+  steerWheelCol.rotation.x = Math.PI / 3;
+  const steerWheelInner = new THREE.Group();
+  const steerWheel = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.024, 6, 16), darkMetal);
+  const steerHub = makeCyl(THREE, 0.038, 0.038, 0.03, 8, chromeMat);
+  steerHub.rotation.x = Math.PI / 2;
+  const steerSpokeH = makeBox(THREE, 0.26, 0.022, 0.018, chromeMat, false, false);
+  const steerSpokeV = makeBox(THREE, 0.022, 0.13, 0.018, chromeMat, false, false);
+  steerSpokeV.position.y = -0.065;
+  steerWheelInner.add(steerWheel, steerHub, steerSpokeH, steerSpokeV);
+  steerWheelCol.add(steerWheelInner);
+  g.add(dash, steerWheelCol);
 
   if (bdTag === 'open') {
     const windshield = makeBox(THREE, hullW * 0.84, 0.46 * htScale, 0.05, glassMat);
@@ -3856,9 +3892,17 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
 
   g.userData = {
     wheels,
+    frontKnuckles,
+    steerWheelInner,
     isScooter: false,
+    poseStyle,
     seatY,
     seatZ,
+    cockpitEyePos: {
+      x: 0,
+      y: deckTopY + (poseStyle === 'sport' ? 0.62 : poseStyle === 'truck' ? 0.84 : 0.72) * htScale,
+      z: seatZ + 0.06,
+    },
     roofTopY,
     lightbarL,
     lightbarR,
@@ -4227,7 +4271,20 @@ function buildGaragePart3D(THREE, mats, part, colorHex = '', isNight = false) {
   return g;
 }
 
-function syncActorVehicle3D(THREE, mats, shadowTex, entry, actorData, inNeighborhood, isNight, isMoving, nowMs, deltaSec) {
+function syncActorVehicle3D(
+  THREE,
+  mats,
+  shadowTex,
+  entry,
+  actorData,
+  inNeighborhood,
+  isNight,
+  isMoving,
+  nowMs,
+  deltaSec,
+  steerNormalized = 0,
+  hideDriverBody = false
+) {
   const ud = entry.mesh.userData;
   const activeVehicle = inNeighborhood && actorData.isDrivingVehicle
     ? (actorData.activeVehicle !== undefined ? actorData.activeVehicle : getActiveMemberVehicle(actorData))
@@ -4250,36 +4307,127 @@ function syncActorVehicle3D(THREE, mats, shadowTex, entry, actorData, inNeighbor
 
   if (entry.vehMesh && activeVehicle) {
     const vud = entry.vehMesh.userData;
+    const poseStyle = vud.poseStyle || (vud.isScooter ? 'scooter' : 'sedan');
+    const steerVal = Math.max(-1, Math.min(1, steerNormalized || 0));
+
     entry.vehMesh.rotation.y = ud.currentYaw;
+    ud.bodyRoot.visible = !hideDriverBody;
+
     const sZ = vud.seatZ || 0;
     const sY = vud.seatY ?? 0.35;
     ud.bodyRoot.position.set(Math.sin(ud.currentYaw) * sZ, sY, Math.cos(ud.currentYaw) * sZ);
-    if (vud.isScooter) {
-      // Straddle scooter footrest cleanly with slightly bent legs
+    if (ud.contactShadow) ud.contactShadow.visible = false;
+
+    const speedBob = isMoving ? Math.sin(nowMs * 0.012) * 0.014 : Math.sin(nowMs * 0.005) * 0.008;
+    if (poseStyle === 'scooter') {
+      // Straddle scooter seat, lean slightly forward gripping wide handlebars
       if (ud.leftLegPivot) {
         ud.leftLegPivot.visible = true;
-        ud.leftLegPivot.rotation.set(-0.72, 0, -0.18);
+        ud.leftLegPivot.scale.set(1, 0.94, 1);
+        ud.leftLegPivot.rotation.set(-1.12, 0.14, -0.22);
       }
       if (ud.rightLegPivot) {
         ud.rightLegPivot.visible = true;
-        ud.rightLegPivot.rotation.set(-0.72, 0, 0.18);
+        ud.rightLegPivot.scale.set(1, 0.94, 1);
+        ud.rightLegPivot.rotation.set(-1.12, -0.14, 0.22);
       }
-      if (ud.leftArmPivot) ud.leftArmPivot.rotation.x = -0.82;
-      if (ud.rightArmPivot) ud.rightArmPivot.rotation.x = -0.82;
-    } else {
+      if (ud.upperGroup) {
+        ud.upperGroup.position.y = 0.48 + speedBob;
+        ud.upperGroup.rotation.set(0.18, steerVal * 0.06, -steerVal * 0.14);
+      }
+      if (ud.headGroup) ud.headGroup.rotation.y = -steerVal * 0.18;
+      if (ud.leftArmPivot) ud.leftArmPivot.rotation.set(-1.18 + steerVal * 0.14, -0.06, 0.12);
+      if (ud.rightArmPivot) ud.rightArmPivot.rotation.set(-1.18 - steerVal * 0.14, 0.06, -0.12);
+    } else if (poseStyle === 'sport') {
+      // Low reclined super/sport bucket seat posture with arms stretched to steering wheel
       if (ud.leftLegPivot) {
-        ud.leftLegPivot.visible = false;
-        ud.leftLegPivot.rotation.set(0, 0, 0);
+        ud.leftLegPivot.visible = true;
+        ud.leftLegPivot.scale.set(0.95, 0.68, 0.95);
+        ud.leftLegPivot.rotation.set(-1.52, 0, -0.04);
       }
       if (ud.rightLegPivot) {
-        ud.rightLegPivot.visible = false;
-        ud.rightLegPivot.rotation.set(0, 0, 0);
+        ud.rightLegPivot.visible = true;
+        ud.rightLegPivot.scale.set(0.95, 0.68, 0.95);
+        ud.rightLegPivot.rotation.set(-1.52, 0, 0.04);
       }
-      if (ud.leftArmPivot) ud.leftArmPivot.rotation.x = -0.92;
-      if (ud.rightArmPivot) ud.rightArmPivot.rotation.x = -0.92;
+      if (ud.upperGroup) {
+        ud.upperGroup.position.y = 0.48 + speedBob;
+        ud.upperGroup.rotation.set(-0.22, steerVal * 0.05, -steerVal * 0.07);
+      }
+      if (ud.headGroup) ud.headGroup.rotation.y = -steerVal * 0.2;
+      if (ud.leftArmPivot) ud.leftArmPivot.rotation.set(-1.32 + steerVal * 0.16, 0.22, 0.05);
+      if (ud.rightArmPivot) ud.rightArmPivot.rotation.set(-1.32 - steerVal * 0.16, -0.22, -0.05);
+    } else if (poseStyle === 'open') {
+      // Open-top convertible cruiser: clearly visible seated driver legs + relaxed arms steering
+      if (ud.leftLegPivot) {
+        ud.leftLegPivot.visible = true;
+        ud.leftLegPivot.scale.set(0.96, 0.74, 0.96);
+        ud.leftLegPivot.rotation.set(-1.42, 0, -0.05);
+      }
+      if (ud.rightLegPivot) {
+        ud.rightLegPivot.visible = true;
+        ud.rightLegPivot.scale.set(0.96, 0.74, 0.96);
+        ud.rightLegPivot.rotation.set(-1.42, 0, 0.05);
+      }
+      if (ud.upperGroup) {
+        ud.upperGroup.position.y = 0.48 + speedBob;
+        ud.upperGroup.rotation.set(-0.08, steerVal * 0.05, -steerVal * 0.06);
+      }
+      if (ud.headGroup) ud.headGroup.rotation.y = -steerVal * 0.22;
+      if (ud.leftArmPivot) ud.leftArmPivot.rotation.set(-1.16 + steerVal * 0.18, 0.2, 0.08);
+      if (ud.rightArmPivot) ud.rightArmPivot.rotation.set(-1.16 - steerVal * 0.18, -0.2, -0.08);
+    } else if (poseStyle === 'truck') {
+      // High commanding upright 4x4/pickup stance
+      if (ud.leftLegPivot) {
+        ud.leftLegPivot.visible = true;
+        ud.leftLegPivot.scale.set(0.96, 0.72, 0.96);
+        ud.leftLegPivot.rotation.set(-1.36, 0, -0.06);
+      }
+      if (ud.rightLegPivot) {
+        ud.rightLegPivot.visible = true;
+        ud.rightLegPivot.scale.set(0.96, 0.72, 0.96);
+        ud.rightLegPivot.rotation.set(-1.36, 0, 0.06);
+      }
+      if (ud.upperGroup) {
+        ud.upperGroup.position.y = 0.48 + speedBob;
+        ud.upperGroup.rotation.set(0.04, steerVal * 0.05, -steerVal * 0.05);
+      }
+      if (ud.headGroup) ud.headGroup.rotation.y = -steerVal * 0.18;
+      if (ud.leftArmPivot) ud.leftArmPivot.rotation.set(-1.04 + steerVal * 0.16, 0.18, 0.14);
+      if (ud.rightArmPivot) ud.rightArmPivot.rotation.set(-1.04 - steerVal * 0.16, -0.18, -0.14);
+    } else {
+      // Sedan / Hatchback upright driving pose visible through clear cabin windows
+      if (ud.leftLegPivot) {
+        ud.leftLegPivot.visible = true;
+        ud.leftLegPivot.scale.set(0.95, 0.70, 0.95);
+        ud.leftLegPivot.rotation.set(-1.45, 0, -0.04);
+      }
+      if (ud.rightLegPivot) {
+        ud.rightLegPivot.visible = true;
+        ud.rightLegPivot.scale.set(0.95, 0.70, 0.95);
+        ud.rightLegPivot.rotation.set(-1.45, 0, 0.04);
+      }
+      if (ud.upperGroup) {
+        ud.upperGroup.position.y = 0.48 + speedBob;
+        ud.upperGroup.rotation.set(-0.06, steerVal * 0.05, -steerVal * 0.05);
+      }
+      if (ud.headGroup) ud.headGroup.rotation.y = -steerVal * 0.18;
+      if (ud.leftArmPivot) ud.leftArmPivot.rotation.set(-1.12 + steerVal * 0.16, 0.18, 0.06);
+      if (ud.rightArmPivot) ud.rightArmPivot.rotation.set(-1.12 - steerVal * 0.16, -0.18, -0.06);
     }
-    if (ud.contactShadow) ud.contactShadow.visible = false;
-    if (ud.upperGroup) ud.upperGroup.position.y = 0.48 + Math.sin(nowMs * 0.008) * 0.015;
+
+    // Turn steering wheel / handlebars & front wheels visibly
+    if (vud.handlebarPivot) {
+      vud.handlebarPivot.rotation.y = THREE.MathUtils.damp(vud.handlebarPivot.rotation.y, -steerVal * 0.34, 14, deltaSec);
+    }
+    if (vud.steerWheelInner) {
+      vud.steerWheelInner.rotation.z = THREE.MathUtils.damp(vud.steerWheelInner.rotation.z, -steerVal * 0.82, 14, deltaSec);
+    }
+    if (Array.isArray(vud.frontKnuckles)) {
+      vud.frontKnuckles.forEach((kn) => {
+        kn.rotation.y = THREE.MathUtils.damp(kn.rotation.y, -steerVal * 0.34, 14, deltaSec);
+      });
+    }
 
     if (isMoving && Array.isArray(vud.wheels)) {
       vud.wheels.forEach((wg) => {
@@ -4294,14 +4442,29 @@ function syncActorVehicle3D(THREE, mats, shadowTex, entry, actorData, inNeighbor
     return Math.max(2.6, (vud.roofTopY || 1.5) + 1.05);
   }
 
+  ud.bodyRoot.visible = true;
   ud.bodyRoot.position.set(0, 0, 0);
+  if (ud.upperGroup) ud.upperGroup.rotation.set(0, 0, 0);
+  if (ud.headGroup) ud.headGroup.rotation.y = 0;
   if (ud.leftLegPivot) {
     ud.leftLegPivot.visible = true;
+    ud.leftLegPivot.scale.set(1, 1, 1);
+    ud.leftLegPivot.rotation.y = 0;
     ud.leftLegPivot.rotation.z = 0;
   }
   if (ud.rightLegPivot) {
     ud.rightLegPivot.visible = true;
+    ud.rightLegPivot.scale.set(1, 1, 1);
+    ud.rightLegPivot.rotation.y = 0;
     ud.rightLegPivot.rotation.z = 0;
+  }
+  if (ud.leftArmPivot) {
+    ud.leftArmPivot.rotation.y = 0;
+    ud.leftArmPivot.rotation.z = 0;
+  }
+  if (ud.rightArmPivot) {
+    ud.rightArmPivot.rotation.y = 0;
+    ud.rightArmPivot.rotation.z = 0;
   }
   if (ud.contactShadow) ud.contactShadow.visible = true;
   return 2.45;
@@ -8361,6 +8524,7 @@ export async function createScene3D(canvasEl) {
   const foreignNpcMeshes = new Map();
   const helperRobotMeshes = new Map();
   const robotBannerCache = new Map();
+  let parkedVehicleEntry = null;
   const animatedProps = [];
   const labelTargets = []; // Objects to project into floating 2D HTML tags
 
@@ -10096,6 +10260,9 @@ export async function createScene3D(canvasEl) {
       leaderboardPages = [],
       visitingSlug = null,
       remoteActors = [],
+      deployedVehicle = null,
+      drivingViewMode = 'third_person',
+      drivingTelemetry = null,
       tapTarget,
       getPetForMember,
       getPetSpecies,
@@ -10420,7 +10587,10 @@ export async function createScene3D(canvasEl) {
 
       const ud = entry.mesh.userData;
       const isMoving = Boolean(memberMovingMap.get(m.id));
-      if (Math.hypot(moveDX, moveDY) > 0.05) {
+      const isLocalDriver = m.id === me.id && me.scene === 'neighborhood' && Boolean(m.isDrivingVehicle);
+      if (isLocalDriver && typeof drivingTelemetry?.headingYaw === 'number') {
+        ud.targetYaw = drivingTelemetry.headingYaw;
+      } else if (Math.hypot(moveDX, moveDY) > 0.05) {
         ud.targetYaw = Math.atan2(moveDX, moveDY);
       } else {
         if (m.dir === 'left') ud.targetYaw = -Math.PI / 2;
@@ -10433,10 +10603,12 @@ export async function createScene3D(canvasEl) {
       let diff = ud.targetYaw - ud.currentYaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      ud.currentYaw += diff * Math.min(1, deltaSec * 14);
+      ud.currentYaw += diff * Math.min(1, deltaSec * (isLocalDriver ? 20 : 14));
       ud.bodyRoot.rotation.y = ud.currentYaw;
 
       const isDrivingNow = me.scene === 'neighborhood' && Boolean(m.isDrivingVehicle && getActiveMemberVehicle(m));
+      const isFirstPersonDriver = isLocalDriver && isDrivingNow && drivingViewMode === 'first_person';
+      const steerNorm = isLocalDriver && isDrivingNow ? (drivingTelemetry?.steer || 0) : 0;
       const labelExtraY = syncActorVehicle3D(
         THREE,
         mats,
@@ -10447,7 +10619,9 @@ export async function createScene3D(canvasEl) {
         lighting.isNight,
         isMoving,
         nowMs,
-        deltaSec
+        deltaSec,
+        steerNorm,
+        isFirstPersonDriver
       );
 
       // Walk cycle or gentle idle breathing (only when on foot)
@@ -10469,13 +10643,15 @@ export async function createScene3D(canvasEl) {
         }
       }
 
-      dynamicLabels.push({
-        x: entry.mesh.position.x,
-        y: entry.mesh.position.y + labelExtraY,
-        z: entry.mesh.position.z,
-        text: isDrivingNow ? `🚗 ${m.name}` : m.name,
-        kind: m.id === me.id ? 'name-me' : 'name',
-      });
+      if (!isFirstPersonDriver) {
+        dynamicLabels.push({
+          x: entry.mesh.position.x,
+          y: entry.mesh.position.y + labelExtraY,
+          z: entry.mesh.position.z,
+          text: isDrivingNow ? `🚗 ${m.name}` : m.name,
+          kind: m.id === me.id ? 'name-me' : 'name',
+        });
+      }
       if (m.speech && nowMs < m.speech.expiresAt) {
         dynamicLabels.push({
           x: entry.mesh.position.x,
@@ -10486,8 +10662,8 @@ export async function createScene3D(canvasEl) {
         });
       }
 
-      // Companion Pet 3D
-      const pet = getPetForMember(m);
+      // Companion Pet 3D (hidden automatically whenever driving a vehicle)
+      const pet = isDrivingNow ? null : getPetForMember(m);
       if (pet) {
         const sp = getPetSpecies(pet.speciesId);
         const col = getPetResolvedColors(sp, pet.variant);
@@ -10773,7 +10949,7 @@ export async function createScene3D(canvasEl) {
         });
       }
 
-      const rPet = actor.activePet;
+      const rPet = isRemoteDriving ? null : actor.activePet;
       if (rPet && typeof getPetSpecies === 'function' && typeof getPetResolvedColors === 'function') {
         const sp = getPetSpecies(rPet.speciesId);
         const col = getPetResolvedColors(sp, rPet.variant);
@@ -10805,8 +10981,47 @@ export async function createScene3D(canvasEl) {
       }
     });
 
+    // 4e. Sync Parked Deployed Vehicle (when player deployed vehicle from Mini Garage and exited onto street)
+    if (inNeighborhood && deployedVehicle && deployedVehicle.config && !me.isDrivingVehicle) {
+      const pSig = `${getVehicleVisualSignature(deployedVehicle.config, true)}|${lighting.isNight ? 1 : 0}`;
+      if (!parkedVehicleEntry || parkedVehicleEntry.sig !== pSig) {
+        if (parkedVehicleEntry) {
+          actorsGroup.remove(parkedVehicleEntry.mesh);
+          parkedVehicleEntry = null;
+        }
+        const pvm = buildCustomVehicle3D(THREE, mats, textures.shadowTex, deployedVehicle.config, lighting.isNight);
+        actorsGroup.add(pvm);
+        parkedVehicleEntry = { mesh: pvm, sig: pSig };
+      }
+      const pvm = parkedVehicleEntry.mesh;
+      pvm.position.set(deployedVehicle.x * WORLD_SCALE, 0.08, deployedVehicle.y * WORLD_SCALE);
+      pvm.rotation.y = deployedVehicle.yaw || 0;
+      const pvud = pvm.userData;
+      if (pvud.lightbarL && pvud.lightbarR) {
+        pvud.lightbarL.visible = true;
+        pvud.lightbarR.visible = false;
+      }
+      dynamicLabels.push({
+        x: pvm.position.x,
+        y: Math.max(2.35, (pvud.roofTopY || 1.4) + 0.78),
+        z: pvm.position.z,
+        text: `${pvud.isScooter ? '🛵' : '🚗'} ${deployedVehicle.config.name}`,
+        kind: 'name-me',
+      });
+    } else if (parkedVehicleEntry) {
+      actorsGroup.remove(parkedVehicleEntry.mesh);
+      parkedVehicleEntry = null;
+    }
+
     // 5. Tap-to-move visual marker animation
-    if (tapTarget) {
+    const meEntry = memberMeshes.get(me.id);
+    const inFirstPersonCockpit =
+      inNeighborhood &&
+      Boolean(me.isDrivingVehicle && getActiveMemberVehicle(me)) &&
+      drivingViewMode === 'first_person' &&
+      Boolean(meEntry && meEntry.vehMesh);
+
+    if (tapTarget && !inFirstPersonCockpit) {
       tapMarker.visible = true;
       tapMarker.position.set(tapTarget.x * WORLD_SCALE, 0.02, tapTarget.y * WORLD_SCALE);
       const pulse = 0.85 + Math.sin(nowMs * 0.01) * 0.18;
@@ -10817,35 +11032,70 @@ export async function createScene3D(canvasEl) {
       tapMarker.visible = false;
     }
 
-    // 6. Camera follow + smooth exponential damping (Isometric 45° or Perspective XCity)
-    const followX = me.x * WORLD_SCALE + camState.panX;
-    const followZ = me.y * WORLD_SCALE + camState.panZ;
-    camState.targetX = THREE.MathUtils.damp(camState.targetX, followX, 10, deltaSec);
-    camState.targetZ = THREE.MathUtils.damp(camState.targetZ, followZ, 10, deltaSec);
-    camState.yaw = THREE.MathUtils.damp(camState.yaw, camState.targetYaw, 10, deltaSec);
-    camState.pitch = THREE.MathUtils.damp(camState.pitch, camState.targetPitch, 10, deltaSec);
-    camState.zoom = THREE.MathUtils.damp(camState.zoom, camState.targetZoom, 12, deltaSec);
+    // 6. Camera follow + First-Person Driving Cockpit Camera or 3rd-Person (ISO 45° / XCity)
+    let activeCamera;
+    if (inFirstPersonCockpit) {
+      activeCamera = perspCamera;
+      const driverUd = meEntry.mesh.userData;
+      const vud = meEntry.vehMesh.userData;
+      const carX = meEntry.mesh.position.x;
+      const carY = meEntry.mesh.position.y;
+      const carZ = meEntry.mesh.position.z;
+      const carYaw = driverUd.currentYaw || 0;
+      const eye = vud.cockpitEyePos || { x: 0, y: 1.45, z: 0.1 };
+      const eyeWX = carX + eye.x * Math.cos(carYaw) + eye.z * Math.sin(carYaw);
+      const eyeWY = carY + eye.y;
+      const eyeWZ = carZ - eye.x * Math.sin(carYaw) + eye.z * Math.cos(carYaw);
 
-    const activeCamera = getActiveCamera();
-    if (camState.mode === 'ortho' && Math.abs(orthoCamera.zoom - camState.zoom) > 0.001) {
-      orthoCamera.zoom = camState.zoom;
-      orthoCamera.updateProjectionMatrix();
+      const lookSteerOffset = -(drivingTelemetry?.steer || 0) * 0.14;
+      const lookYaw = carYaw + lookSteerOffset;
+      const lookX = eyeWX + Math.sin(lookYaw) * 16;
+      const lookY = eyeWY - 0.56;
+      const lookZ = eyeWZ + Math.cos(lookYaw) * 16;
+
+      const desiredFov = 68 + Math.min(10, Math.abs(drivingTelemetry?.speed || 0) * 1.15);
+      if (Math.abs(perspCamera.fov - desiredFov) > 0.15) {
+        perspCamera.fov = desiredFov;
+        perspCamera.updateProjectionMatrix();
+      }
+      perspCamera.position.set(eyeWX, eyeWY, eyeWZ);
+      perspCamera.lookAt(lookX, lookY, lookZ);
+      camState.targetX = carX;
+      camState.targetZ = carZ;
+    } else {
+      if (Math.abs(perspCamera.fov - 44) > 0.15) {
+        perspCamera.fov = 44;
+        perspCamera.updateProjectionMatrix();
+      }
+      const followX = me.x * WORLD_SCALE + camState.panX;
+      const followZ = me.y * WORLD_SCALE + camState.panZ;
+      camState.targetX = THREE.MathUtils.damp(camState.targetX, followX, 10, deltaSec);
+      camState.targetZ = THREE.MathUtils.damp(camState.targetZ, followZ, 10, deltaSec);
+      camState.yaw = THREE.MathUtils.damp(camState.yaw, camState.targetYaw, 10, deltaSec);
+      camState.pitch = THREE.MathUtils.damp(camState.pitch, camState.targetPitch, 10, deltaSec);
+      camState.zoom = THREE.MathUtils.damp(camState.zoom, camState.targetZoom, 12, deltaSec);
+
+      activeCamera = getActiveCamera();
+      if (camState.mode === 'ortho' && Math.abs(orthoCamera.zoom - camState.zoom) > 0.001) {
+        orthoCamera.zoom = camState.zoom;
+        orthoCamera.updateProjectionMatrix();
+      }
+
+      const inInterior = me.scene !== 'neighborhood';
+      const effectivePitch =
+        camState.mode === 'perspective' && inInterior ? Math.max(0.58, camState.pitch) : camState.pitch;
+      const camDist =
+        camState.mode === 'perspective'
+          ? (inInterior ? 32 : 38) / Math.max(0.45, camState.zoom)
+          : 90;
+      const cosP = Math.cos(effectivePitch);
+      activeCamera.position.set(
+        camState.targetX + camDist * cosP * Math.sin(camState.yaw),
+        camDist * Math.sin(effectivePitch),
+        camState.targetZ + camDist * cosP * Math.cos(camState.yaw)
+      );
+      activeCamera.lookAt(camState.targetX, camState.mode === 'perspective' ? 1.45 : 0.8, camState.targetZ);
     }
-
-    const inInterior = me.scene !== 'neighborhood';
-    const effectivePitch =
-      camState.mode === 'perspective' && inInterior ? Math.max(0.58, camState.pitch) : camState.pitch;
-    const camDist =
-      camState.mode === 'perspective'
-        ? (inInterior ? 32 : 38) / Math.max(0.45, camState.zoom)
-        : 90;
-    const cosP = Math.cos(effectivePitch);
-    activeCamera.position.set(
-      camState.targetX + camDist * cosP * Math.sin(camState.yaw),
-      camDist * Math.sin(effectivePitch),
-      camState.targetZ + camDist * cosP * Math.cos(camState.yaw)
-    );
-    activeCamera.lookAt(camState.targetX, camState.mode === 'perspective' ? 1.45 : 0.8, camState.targetZ);
 
     // Keep Sky Dome centered around camera look target so horizon & stars never clip
     skyDome.mesh.position.set(camState.targetX, -2, camState.targetZ);

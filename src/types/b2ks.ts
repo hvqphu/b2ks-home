@@ -618,6 +618,29 @@ export interface GarageVehicleConfig {
   createdAt: number;
 }
 
+export interface DeployedGarageVehicle {
+  vehicleId: string;
+  config: GarageVehicleConfig;
+  x: number;
+  y: number;
+  yaw: number;
+  deployedAt: number;
+}
+
+export type DrivingViewMode = 'third_person' | 'first_person';
+
+export interface DrivingHudSnapshot {
+  hasDeployedVehicle: boolean;
+  deployedVehicleId: string | null;
+  deployedVehicleName: string;
+  isDriving: boolean;
+  isNearDeployedVehicle: boolean;
+  viewMode: DrivingViewMode;
+  throttlePct: number;
+  speedKmh: number;
+  isScooter: boolean;
+}
+
 export interface Member {
   id: string;
   name: string;
@@ -1167,6 +1190,15 @@ export interface B2KSBridge {
   saveGarageVehicle?: (vehicle: GarageVehicleConfig, equipNow?: boolean) => { ok: boolean; msg: string; vehicle?: GarageVehicleConfig };
   deleteGarageVehicle?: (vehicleId: string) => { ok: boolean; msg: string };
   equipGarageVehicle?: (vehicleId: string | null, startDriving?: boolean) => { ok: boolean; msg: string };
+  deployGarageVehicleAtGarage?: (vehicleId: string) => { ok: boolean; msg: string };
+  storeGarageVehicle?: () => { ok: boolean; msg: string };
+  getDeployedVehicleStatus?: () => DrivingHudSnapshot;
+  getDrivingViewMode?: () => DrivingViewMode;
+  toggleDrivingViewMode?: (targetMode?: DrivingViewMode) => { ok: boolean; mode: DrivingViewMode };
+  setDrivingThrottleLevel?: (pct: number) => void;
+  setDrivingSteerHold?: (dir: -1 | 0 | 1) => void;
+  setDrivingGasHold?: (holding: boolean) => void;
+  setDrivingBrakeHold?: (holding: boolean) => void;
   toggleDrivingVehicle?: () => { ok: boolean; driving: boolean; msg: string };
   honkVehicleHorn?: () => void;
   subscribe: (fn: () => void) => () => void;

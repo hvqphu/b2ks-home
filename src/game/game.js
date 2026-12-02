@@ -157,6 +157,8 @@ export function createB2KS3DController({ canvasEl, labelLayerEl, isUnlocked, onZ
     }
   }
 
+  let firstPersonDriving = false;
+
   canvasEl.addEventListener('pointerup', (e) => finishPointer(e, true));
   canvasEl.addEventListener('pointercancel', (e) => finishPointer(e, false));
 
@@ -212,7 +214,7 @@ export function createB2KS3DController({ canvasEl, labelLayerEl, isUnlocked, onZ
       return { dx, dy, moving: true, viaTap: false };
     }
 
-    if (tapTarget) {
+    if (tapTarget && !firstPersonDriving) {
       const dx = tapTarget.x - me.x;
       const dy = tapTarget.y - me.y;
       const dist = Math.hypot(dx, dy);
@@ -230,6 +232,10 @@ export function createB2KS3DController({ canvasEl, labelLayerEl, isUnlocked, onZ
     computeInputVector,
     clearTapTarget() {
       tapTarget = null;
+    },
+    setFirstPersonDriving(active) {
+      firstPersonDriving = Boolean(active);
+      if (firstPersonDriving) tapTarget = null;
     },
     setZoom(nextZoom) {
       if (!scene3d) return nextZoom;
@@ -267,7 +273,7 @@ export function createB2KS3DController({ canvasEl, labelLayerEl, isUnlocked, onZ
       if (!scene3d) return;
       scene3d.renderFrame({
         ...renderParams,
-        tapTarget,
+        tapTarget: firstPersonDriving ? null : tapTarget,
         labelLayerEl,
       });
     },

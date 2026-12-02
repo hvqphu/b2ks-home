@@ -4,6 +4,7 @@ import {
   Check,
   FlaskConical,
   Gauge,
+  Home,
   Lock,
   Palette,
   Save,
@@ -298,6 +299,10 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
   const canAccess = Boolean(bridge.canAccessMiniGarage?.());
   const ownedParts = user.ownedGarageParts || [];
   const savedVehicles = user.garageVehicles || [];
+  const deployedStatus = bridge.getDeployedVehicleStatus?.();
+  const hasDeployedVehicle = Boolean(deployedStatus?.hasDeployedVehicle);
+  const deployedVehicleId = deployedStatus?.deployedVehicleId || null;
+  const deployedVehicleName = deployedStatus?.deployedVehicleName || '';
 
   const [draft, setDraft] = useState<GarageVehicleConfig>(() => {
     const active = savedVehicles.find((v) => v.id === user.activeVehicleId) || savedVehicles[0];
@@ -448,13 +453,22 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
     setTab('workshop');
   };
 
-  const handleEquipAndDrive = (vehicleId: string) => {
-    const res = bridge.equipGarageVehicle?.(vehicleId, user.scene === 'neighborhood');
+  const handleDeploySaved = (vehicleId: string) => {
+    const res = bridge.deployGarageVehicleAtGarage?.(vehicleId);
     if (!res) return;
     setBanner({ ok: res.ok, msg: res.msg });
     if (res.ok && user.scene === 'neighborhood') {
       bridge.showToast(res.msg);
       onClose();
+    }
+  };
+
+  const handleStoreDeployed = () => {
+    const res = bridge.storeGarageVehicle?.();
+    if (!res) return;
+    setBanner({ ok: res.ok, msg: res.msg });
+    if (res.ok) {
+      bridge.showToast(res.msg);
     }
   };
 
@@ -677,16 +691,54 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
                   </button>
                   <button
                     type="button"
-                    disabled={!isCompleteOwned}
+                    disabled={!isCompleteOwned || user.scene !== 'neighborhood'}
                     onClick={() => handleSaveVehicle(true)}
                     className={`btn btn-sm justify-center ${
-                      isCompleteOwned
+                      isCompleteOwned && user.scene === 'neighborhood'
                         ? 'btn-primary'
                         : 'bg-slate-200 text-slate-400 cursor-not-allowed'
                     }`}
+                    title={
+                      user.scene !== 'neighborhood'
+                        ? 'Hãy ra ngoài Khu phố để mang xe ra đường'
+                        : 'Đặt mẫu xe này ra trước cổng Mini Garage (tối đa 1 xe trên phố)'
+                    }
                   >
                     <Car className="w-3.5 h-3.5" />
-                    Mang Xe Ra Đường
+                    Mang xe ra đường
+                  </button>
+                </div>
+
+                {/* Live Garage Street Status + Cất xe button */}
+                <div
+                  className={`rounded-lg border p-2 flex flex-wrap items-center justify-between gap-2 text-xs ${
+                    hasDeployedVehicle
+                      ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                      : 'bg-slate-100 border-slate-300 text-slate-700'
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    {hasDeployedVehicle ? (
+                      <span>
+                        🛣️ Đang đỗ/chạy ngoài đường: <b>{deployedVehicleName}</b>
+                      </span>
+                    ) : (
+                      <span>🏠 Tất cả xe đang nằm trong Mini Garage.</span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!hasDeployedVehicle}
+                    onClick={handleStoreDeployed}
+                    className={`px-2.5 py-1 rounded-lg font-extrabold text-xs inline-flex items-center gap-1 border transition ${
+                      hasDeployedVehicle
+                        ? 'bg-rose-600 text-white border-rose-800 hover:bg-rose-700 cursor-pointer'
+                        : 'bg-slate-200 text-slate-400 border-slate-300 cursor-not-allowed'
+                    }`}
+                    title="Thu hồi xe đang ở ngoài phố trở lại Mini Garage dù xe đang ở đâu"
+                  >
+                    <Home className="w-3.5 h-3.5" />
+                    Cất xe
                   </button>
                 </div>
               </div>
@@ -717,14 +769,17 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
                 <div className="space-y-1.5">
                   {savedVehicles.map((veh) => {
                     const isEquipped = user.activeVehicleId === veh.id;
+                    const isOutOnStreet = deployedVehicleId === veh.id;
                     const vStats = getVehicleStats(veh);
                     return (
                       <div
                         key={veh.id}
                         className={`rounded-lg border p-2 flex items-center justify-between gap-2 ${
-                          isEquipped
-                            ? 'bg-blue-50 border-blue-400'
-                            : 'bg-slate-50 border-slate-200'
+                          isOutOnStreet
+                            ? 'bg-emerald-50 border-emerald-400'
+                            : isEquipped
+                              ? 'bg-blue-50 border-blue-400'
+                              : 'bg-slate-50 border-slate-200'
                         }`}
                       >
                         <button
@@ -741,11 +796,15 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
                             <span className="font-extrabold text-xs text-slate-900 truncate">
                               {veh.name}
                             </span>
-                            {isEquipped && (
-                              <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded bg-blue-600 text-white">
+                            {isOutOnStreet ? (
+                              <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded bg-emerald-600 text-white shrink-0">
+                                Ngoài phố
+                              </span>
+                            ) : isEquipped ? (
+                              <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded bg-blue-600 text-white shrink-0">
                                 Đang chọn
                               </span>
-                            )}
+                            ) : null}
                           </div>
                           <div className="text-[10px] text-slate-600 mt-0.5">
                             {vStats.wheelCount === 2 ? '🛵 2 bánh' : '🚗 4 bánh'} · ⚡ +{vStats.speedBonus} · 📏 {vStats.sizeTag}
@@ -753,12 +812,28 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
                         </button>
 
                         <div className="flex items-center gap-1 shrink-0">
+                          {isOutOnStreet ? (
+                            <button
+                              type="button"
+                              onClick={handleStoreDeployed}
+                              className="px-2 py-1 rounded-md bg-rose-600 text-white text-[11px] font-bold hover:bg-rose-700 cursor-pointer"
+                              title="Thu hồi xe về Garage"
+                            >
+                              🏠 Cất xe
+                            </button>
+                          ) : null}
                           <button
                             type="button"
-                            onClick={() => handleEquipAndDrive(veh.id)}
-                            className="px-2 py-1 rounded-md bg-emerald-600 text-white text-[11px] font-bold hover:bg-emerald-700 cursor-pointer"
+                            disabled={user.scene !== 'neighborhood'}
+                            onClick={() => handleDeploySaved(veh.id)}
+                            className={`px-2 py-1 rounded-md text-[11px] font-bold ${
+                              user.scene === 'neighborhood'
+                                ? 'bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer'
+                                : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                            }`}
+                            title="Mang chiếc xe này ra đường trước cổng Mini Garage"
                           >
-                            {user.scene === 'neighborhood' ? '🚗 Lái' : '✅ Chọn'}
+                            🚗 Mang xe ra đường
                           </button>
                           <button
                             type="button"
