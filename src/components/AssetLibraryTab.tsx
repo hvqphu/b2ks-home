@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bot,
   Building2,
+  Car,
   CheckCircle2,
   Copy,
   Eye,
@@ -20,6 +21,9 @@ import {
   B2KSBridge,
   BuildingShape,
   CustomLabItem,
+  GaragePartDef,
+  GaragePartSlot,
+  GarageVehicleConfig,
   LabItemSpec,
   Member,
   PetSpeciesDef,
@@ -29,6 +33,14 @@ import {
 } from '../types/b2ks';
 import {
   BUILDING_SHAPE_OPTIONS,
+  DECORATIVE_BUILDING_LIBRARY,
+  DECORATIVE_COLOR_PALETTES,
+  FACE_ACCESSORY_OPTIONS,
+  FACE_CHEEK_STYLES,
+  FACE_EYE_COLORS,
+  FACE_EYE_STYLES,
+  FACE_MOUTH_STYLES,
+  FACE_SKIN_TONES,
   formatFamilyBrand,
   HAIR_COLORS,
   HAIR_STYLES_VISUAL,
@@ -45,6 +57,13 @@ import {
   SHAPE_LIBRARY,
 } from '../game/inventionLab';
 import {
+  GARAGE_COLOR_PALETTE,
+  GARAGE_PARTS_CATALOG,
+  GARAGE_SLOT_META,
+  createStarterVehicleConfig,
+  resolveVehicleColors,
+} from '../game/garageSystem';
+import {
   getPetResolvedColors,
   renderPetArtSVG,
 } from '../game/petSystem';
@@ -52,20 +71,28 @@ import { ROBOT_SKIN_OPTIONS } from '../game/speakingAndAchievements';
 import {
   renderBuilding2DDataUrl,
   renderCharacter2DDataUrl,
+  renderDecorativeBuilding2DDataUrl,
+  renderGaragePart2DDataUrl,
+  renderGarageVehicle2DDataUrl,
   renderHelperRobotSVG,
   renderOutdoorLandmarkSVG,
+  renderTrafficVehicle2DDataUrl,
 } from '../game/assetLibraryPreviews';
 import { renderItemIllustrationSVG } from '../game/svgHelpers';
 import {
   buildCatalogItem3D,
   buildChibiCharacter3D,
+  buildCustomVehicle3D,
+  buildDecorativeBuilding3D,
   buildForeignNpc3D,
+  buildGaragePart3D,
   buildHelperRobot3D,
   buildOutdoorLandmark3D,
   buildPet3D,
   buildProceduralLabItem3D,
   buildShopBuilding3D,
   buildTownhouse3D,
+  buildVehicle3D,
   createMaterialCache,
   createProceduralTextures,
   detectSoftwareWebGL,
@@ -77,13 +104,14 @@ interface Props {
 
 type LibraryCategory =
   | 'all'
+  | 'garage'
+  | 'buildings'
+  | 'characters'
+  | 'robots'
   | 'catalog'
   | 'lab_shapes'
   | 'lab_crafted'
-  | 'pets'
-  | 'buildings'
-  | 'characters'
-  | 'robots';
+  | 'pets';
 type ReviewStatus = 'unreviewed' | 'approved' | 'needs_upgrade';
 
 interface AssetReviewRecord {
@@ -133,11 +161,13 @@ interface BuildingAssetEntry {
   key: string;
   kind: 'building';
   buildingId: string;
-  subkind: 'townhouse' | 'shop' | 'outdoor';
+  subkind: 'townhouse' | 'shop' | 'outdoor' | 'decor';
   name: string;
   groupLabel: string;
   desc: string;
   defaultShape: BuildingShape;
+  defaultPaletteId?: string;
+  defaultFloors?: number;
 }
 
 interface CharacterAssetEntry {
@@ -162,6 +192,35 @@ interface RobotAssetEntry {
   desc: string;
 }
 
+interface GarageVehicleAssetEntry {
+  key: string;
+  kind: 'garage_vehicle';
+  presetConfig: GarageVehicleConfig;
+  name: string;
+  groupLabel: string;
+  desc: string;
+}
+
+interface GaragePartAssetEntry {
+  key: string;
+  kind: 'garage_part';
+  part: GaragePartDef;
+  name: string;
+  groupLabel: string;
+  desc: string;
+  priceLabel: string;
+}
+
+interface TrafficVehicleAssetEntry {
+  key: string;
+  kind: 'traffic_vehicle';
+  vehicleKind: 'car' | 'bus' | 'truck' | 'moto' | 'bike';
+  defaultColor: string;
+  name: string;
+  groupLabel: string;
+  desc: string;
+}
+
 function normalizeHouseStyle(s?: string): 'warm' | 'modern' | 'pastel' {
   return s === 'modern' || s === 'pastel' ? s : 'warm';
 }
@@ -173,7 +232,10 @@ type AssetEntry =
   | PetAssetEntry
   | BuildingAssetEntry
   | CharacterAssetEntry
-  | RobotAssetEntry;
+  | RobotAssetEntry
+  | GarageVehicleAssetEntry
+  | GaragePartAssetEntry
+  | TrafficVehicleAssetEntry;
 
 const REVIEW_STORAGE_KEY = 'b2ks_admin_asset_reviews_v1';
 
@@ -414,6 +476,155 @@ const CHAR_ACCESSORY_OPTIONS = [
   { id: '🎒', label: '🎒 Ba lô' },
 ];
 
+const GARAGE_VEHICLE_PRESETS: Array<{
+  id: string;
+  name: string;
+  desc: string;
+  config: GarageVehicleConfig;
+}> = [
+  {
+    id: 'preset_scooter_city',
+    name: '🛵 Xe Scooter 2 Bánh Cổ Điển',
+    desc: 'Xe tay ga 2 bánh đặt thẳng hàng X=0, phuộc ống lồng, tay lái cong & hộp CVT chi tiết',
+    config: {
+      ...createStarterVehicleConfig('Scooter Thành Phố'),
+      chassisId: 'ch_scooter',
+      bodyId: 'bd_scooter',
+      wheelsId: 'wh_scooter',
+      engineId: 'eng_eco',
+      addonId: 'ad_none',
+      bodyColor: '#0EA5E9',
+      chassisColor: '#F8FAFC',
+      wheelsColor: '#CBD5E1',
+      engineColor: '#94A3B8',
+      addonColor: '#FACC15',
+    },
+  },
+  {
+    id: 'preset_scooter_cyber',
+    name: '⚡ Scooter Cyber Tên Lửa',
+    desc: 'Scooter 2 bánh phong cách Cyber với mâm Neon phát sáng, động cơ V8 & tên lửa đẩy kép',
+    config: {
+      ...createStarterVehicleConfig('Scooter Cyber'),
+      chassisId: 'ch_scooter',
+      bodyId: 'bd_cyber',
+      wheelsId: 'wh_neon',
+      engineId: 'eng_hyper',
+      addonId: 'ad_rocket',
+      bodyColor: '#1E293B',
+      chassisColor: '#06B6D4',
+      wheelsColor: '#22D3EE',
+      engineColor: '#E2E8F0',
+      addonColor: '#F97316',
+    },
+  },
+  {
+    id: 'preset_mini_hatch',
+    name: '🚗 Xe Mini Retro Cổ Điển',
+    desc: 'Ô tô Mini nhỏ gọn, đèn tròn cổ điển, mâm chụp Moon & giá nóc thể thao',
+    config: {
+      ...createStarterVehicleConfig('Mini Retro'),
+      chassisId: 'ch_mini',
+      bodyId: 'bd_hatch',
+      wheelsId: 'wh_classic',
+      engineId: 'eng_eco',
+      addonId: 'ad_none',
+      bodyColor: '#10B981',
+      chassisColor: '#F8FAFC',
+      wheelsColor: '#E2E8F0',
+      engineColor: '#94A3B8',
+      addonColor: '#FACC15',
+    },
+  },
+  {
+    id: 'preset_super_roadster',
+    name: '🏎️ Siêu Xe Mui Trần GT',
+    desc: 'Khung siêu xe gầm thấp có splitter trước, khung chống lật đôi, ống xả Turbo & cánh gió GT',
+    config: {
+      ...createStarterVehicleConfig('Roadster GT'),
+      chassisId: 'ch_super',
+      bodyId: 'bd_open',
+      wheelsId: 'wh_sport',
+      engineId: 'eng_turbo',
+      addonId: 'ad_spoiler',
+      bodyColor: '#EF4444',
+      chassisColor: '#0F172A',
+      wheelsColor: '#FACC15',
+      engineColor: '#CBD5E1',
+      addonColor: '#DC2626',
+    },
+  },
+  {
+    id: 'preset_offroad_pickup',
+    name: '🛻 Bán Tải Offroad Monster 4x4',
+    desc: 'Khung Offroad 4x4 nâng gầm, lò xo xoắn ốc vàng, bánh gai địa hình & cản trước Bull-bar',
+    config: {
+      ...createStarterVehicleConfig('Offroad Monster'),
+      chassisId: 'ch_offroad',
+      bodyId: 'bd_pickup',
+      wheelsId: 'wh_monster',
+      engineId: 'eng_hyper',
+      addonId: 'ad_bumper',
+      wheelScale: 1.15,
+      heightScale: 1.1,
+      bodyColor: '#F97316',
+      chassisColor: '#334155',
+      wheelsColor: '#EAB308',
+      engineColor: '#F8FAFC',
+      addonColor: '#475569',
+    },
+  },
+  {
+    id: 'preset_sedan_police',
+    name: '🚓 Sedan Tuần Tra Khu Phố',
+    desc: 'Khung Sedan 3 khoang cân đối, cabin hatchback, mâm thể thao chữ Y & còi đèn nhấp nháy',
+    config: {
+      ...createStarterVehicleConfig('Xe Tuần Tra'),
+      chassisId: 'ch_sedan',
+      bodyId: 'bd_hatch',
+      wheelsId: 'wh_sport',
+      engineId: 'eng_turbo',
+      addonId: 'ad_lightbar',
+      bodyColor: '#1E293B',
+      chassisColor: '#F8FAFC',
+      wheelsColor: '#94A3B8',
+      engineColor: '#CBD5E1',
+      addonColor: '#3B82F6',
+    },
+  },
+  {
+    id: 'preset_cyber_rocket',
+    name: '🛸 Siêu Xe Cyber Tên Lửa',
+    desc: 'Thân xe Cyber góc cạnh phát sáng cyan, siêu nạp V8 nhô nắp capo & cặp tên lửa đẩy',
+    config: {
+      ...createStarterVehicleConfig('Cyber Rocket'),
+      chassisId: 'ch_super',
+      bodyId: 'bd_cyber',
+      wheelsId: 'wh_neon',
+      engineId: 'eng_hyper',
+      addonId: 'ad_rocket',
+      bodyColor: '#7C3AED',
+      chassisColor: '#0F172A',
+      wheelsColor: '#22D3EE',
+      engineColor: '#F8FAFC',
+      addonColor: '#EC4899',
+    },
+  },
+];
+
+const TRAFFIC_VEHICLE_SPECS: Array<{
+  kind: 'car' | 'bus' | 'truck' | 'moto' | 'bike';
+  name: string;
+  defaultColor: string;
+  desc: string;
+}> = [
+  { kind: 'car', name: '🚙 Xe Con Khu Phố (Traffic)', defaultColor: '#3B82F6', desc: 'Xe ô tô dân sinh chạy tuần hoàn trên các tuyến đại lộ' },
+  { kind: 'bus', name: '🚌 Xe Buýt Mini (Traffic)', defaultColor: '#FACC15', desc: 'Xe buýt trường học màu vàng chạy dọc tuyến phố chính' },
+  { kind: 'truck', name: '🚚 Xe Tải Kem (Traffic)', defaultColor: '#EC4899', desc: 'Xe tải giao hàng thùng trắng kèm biểu tượng kem ngọt' },
+  { kind: 'moto', name: '🏍️ Xe Máy Gắn Máy (Traffic)', defaultColor: '#EF4444', desc: 'Xe máy 2 bánh có người đội mũ bảo hiểm vàng di chuyển nhanh' },
+  { kind: 'bike', name: '🚲 Xe Đạp Thể Thao (Traffic)', defaultColor: '#10B981', desc: 'Xe đạp thân thiện môi trường dạo quanh đường phố' },
+];
+
 function disposeObject3D(THREE: any, obj: any) {
   if (!obj) return;
   obj.traverse((child: any) => {
@@ -489,13 +700,27 @@ export const AssetLibraryTab: React.FC<Props> = ({ bridge }) => {
   // Building interactive preview overrides
   const [bldgShape, setBldgShape] = useState<BuildingShape>('classic');
   const [bldgHouseStyle, setBldgHouseStyle] = useState<'warm' | 'modern' | 'pastel'>('warm');
+  const [bldgPaletteId, setBldgPaletteId] = useState<string>('sky');
   const [bldgIsNight, setBldgIsNight] = useState<boolean>(false);
 
   // Character interactive preview overrides
   const [charHairStyle, setCharHairStyle] = useState<string>('');
   const [charHairColor, setCharHairColor] = useState<string>('');
   const [charAccessory, setCharAccessory] = useState<string>('__default__');
+  const [charSkinTone, setCharSkinTone] = useState<string>('#FFE0BD');
+  const [charEyeStyle, setCharEyeStyle] = useState<string>('classic');
+  const [charEyeColor, setCharEyeColor] = useState<string>('#1E293B');
+  const [charMouthStyle, setCharMouthStyle] = useState<string>('smile');
+  const [charCheekStyle, setCharCheekStyle] = useState<string>('blush');
+  const [charFaceAccessory, setCharFaceAccessory] = useState<string>('none');
   const [charWalking, setCharWalking] = useState<boolean>(true);
+
+  // Garage & Vehicle interactive preview overrides
+  const [garageDraft, setGarageDraft] = useState<GarageVehicleConfig>(() => GARAGE_VEHICLE_PRESETS[0].config);
+  const [garageColorSlot, setGarageColorSlot] = useState<'bodyColor' | 'chassisColor' | 'wheelsColor' | 'engineColor' | 'addonColor'>('bodyColor');
+  const [garagePartColor, setGaragePartColor] = useState<string>('#3B82F6');
+  const [trafficColor, setTrafficColor] = useState<string>('#3B82F6');
+  const [vehicleIsNight, setVehicleIsNight] = useState<boolean>(false);
 
   // Helper Robot interactive preview toggle
   const [robotFollowingMode, setRobotFollowingMode] = useState<boolean>(true);
@@ -681,6 +906,58 @@ export const AssetLibraryTab: React.FC<Props> = ({ bridge }) => {
       });
     });
 
+    // 5B. All 14 Decorative Buildings & Christmas Landmarks
+    DECORATIVE_BUILDING_LIBRARY.forEach((tmpl) => {
+      out.push({
+        key: `decor:${tmpl.id}`,
+        kind: 'building',
+        buildingId: tmpl.id,
+        subkind: 'decor',
+        name: `${tmpl.icon} ${tmpl.name}`,
+        groupLabel: 'Công trình Trang trí Khu phố',
+        desc: tmpl.desc,
+        defaultShape: 'classic',
+        defaultPaletteId: tmpl.defaultPaletteId,
+        defaultFloors: tmpl.defaultFloors,
+      });
+    });
+
+    // 5C. Mini Garage Complete Vehicles & Individual Parts + Street Traffic Vehicles
+    GARAGE_VEHICLE_PRESETS.forEach((preset) => {
+      out.push({
+        key: `garage_veh:${preset.id}`,
+        kind: 'garage_vehicle',
+        presetConfig: preset.config,
+        name: preset.name,
+        groupLabel: 'Xe lắp ghép Mini Garage',
+        desc: preset.desc,
+      });
+    });
+
+    GARAGE_PARTS_CATALOG.filter((p) => p.id !== 'ad_none').forEach((part) => {
+      out.push({
+        key: `garage_part:${part.id}`,
+        kind: 'garage_part',
+        part,
+        name: `${part.icon} ${part.name}`,
+        groupLabel: `Phụ tùng Garage · ${GARAGE_SLOT_META[part.slot].label}`,
+        desc: part.desc,
+        priceLabel: `${part.price}⭐`,
+      });
+    });
+
+    TRAFFIC_VEHICLE_SPECS.forEach((tv) => {
+      out.push({
+        key: `traffic_veh:${tv.kind}`,
+        kind: 'traffic_vehicle',
+        vehicleKind: tv.kind,
+        defaultColor: tv.defaultColor,
+        name: tv.name,
+        groupLabel: 'Phương tiện Giao thông Khu phố',
+        desc: tv.desc,
+      });
+    });
+
     // 6. Characters on the Map (Family members + Foreign Speaking NPCs)
     state.members.forEach((m) => {
       out.push({
@@ -760,6 +1037,7 @@ export const AssetLibraryTab: React.FC<Props> = ({ bridge }) => {
     const q = searchText.trim().toLowerCase();
     return allEntries.filter((entry) => {
       if (category !== 'all') {
+        if (category === 'garage' && entry.kind !== 'garage_vehicle' && entry.kind !== 'garage_part' && entry.kind !== 'traffic_vehicle') return false;
         if (category === 'catalog' && entry.kind !== 'catalog') return false;
         if (category === 'lab_shapes' && entry.kind !== 'lab_shape') return false;
         if (category === 'lab_crafted' && entry.kind !== 'lab_crafted') return false;
@@ -792,10 +1070,34 @@ export const AssetLibraryTab: React.FC<Props> = ({ bridge }) => {
     if (selectedEntry.kind === 'building') {
       setBldgShape(selectedEntry.defaultShape || 'classic');
       setBldgHouseStyle(normalizeHouseStyle(state.house?.style));
+      setBldgPaletteId(selectedEntry.defaultPaletteId || 'sky');
     } else if (selectedEntry.kind === 'character') {
       setCharHairStyle(selectedEntry.member.hairStyle || 'short');
       setCharHairColor(selectedEntry.member.hairColor || '#1A252F');
       setCharAccessory('__default__');
+      setCharSkinTone(selectedEntry.member.skinTone || '#FFE0BD');
+      setCharEyeStyle(selectedEntry.member.eyeStyle || 'classic');
+      setCharEyeColor(selectedEntry.member.eyeColor || '#1E293B');
+      setCharMouthStyle(selectedEntry.member.mouthStyle || 'smile');
+      setCharCheekStyle(selectedEntry.member.cheekStyle || 'blush');
+      setCharFaceAccessory(selectedEntry.member.faceAccessory || 'none');
+    } else if (selectedEntry.kind === 'garage_vehicle') {
+      setGarageDraft({ ...selectedEntry.presetConfig });
+    } else if (selectedEntry.kind === 'garage_part') {
+      const slot = selectedEntry.part.slot;
+      setGaragePartColor(
+        slot === 'chassis'
+          ? '#334155'
+          : slot === 'engine'
+            ? '#CBD5E1'
+            : slot === 'wheels'
+              ? '#F59E0B'
+              : slot === 'addon'
+                ? '#FACC15'
+                : '#3B82F6'
+      );
+    } else if (selectedEntry.kind === 'traffic_vehicle') {
+      setTrafficColor(selectedEntry.defaultColor || '#3B82F6');
     }
   }, [selectedEntry?.key]);
 
@@ -846,6 +1148,13 @@ export const AssetLibraryTab: React.FC<Props> = ({ bridge }) => {
               38
             ),
           });
+        } else if (entry.subkind === 'decor') {
+          const pal =
+            DECORATIVE_COLOR_PALETTES.find((p) => p.id === entry.defaultPaletteId) || DECORATIVE_COLOR_PALETTES[0];
+          map.set(entry.key, {
+            type: 'img',
+            content: renderDecorativeBuilding2DDataUrl(entry.buildingId, pal, false, entry.name),
+          });
         } else {
           map.set(entry.key, {
             type: 'img',
@@ -856,6 +1165,31 @@ export const AssetLibraryTab: React.FC<Props> = ({ bridge }) => {
         map.set(entry.key, {
           type: 'img',
           content: renderCharacter2DDataUrl(entry.member),
+        });
+      } else if (entry.kind === 'garage_vehicle') {
+        map.set(entry.key, {
+          type: 'img',
+          content: renderGarageVehicle2DDataUrl(entry.presetConfig),
+        });
+      } else if (entry.kind === 'garage_part') {
+        const defCol =
+          entry.part.slot === 'chassis'
+            ? '#334155'
+            : entry.part.slot === 'engine'
+              ? '#CBD5E1'
+              : entry.part.slot === 'wheels'
+                ? '#F59E0B'
+                : entry.part.slot === 'addon'
+                  ? '#FACC15'
+                  : '#3B82F6';
+        map.set(entry.key, {
+          type: 'img',
+          content: renderGaragePart2DDataUrl(entry.part, defCol),
+        });
+      } else if (entry.kind === 'traffic_vehicle') {
+        map.set(entry.key, {
+          type: 'img',
+          content: renderTrafficVehicle2DDataUrl(entry.vehicleKind, entry.defaultColor, false),
         });
       }
     });
@@ -887,7 +1221,7 @@ export const AssetLibraryTab: React.FC<Props> = ({ bridge }) => {
     return null;
   }, [selectedEntry, labMaterialIdx, labTraits]);
 
-  // Effective character object combining member + live hair/accessory overrides
+  // Effective character object combining member + live hair/face/accessory overrides
   const activeCharacterPreview = useMemo(() => {
     if (!selectedEntry || selectedEntry.kind !== 'character') return null;
     const base = selectedEntry.member;
@@ -896,8 +1230,30 @@ export const AssetLibraryTab: React.FC<Props> = ({ bridge }) => {
       hairStyle: charHairStyle || base.hairStyle || 'short',
       hairColor: charHairColor || base.hairColor || '#1A252F',
       outfit: charAccessory === '__default__' ? base.outfit || '' : charAccessory,
+      skinTone: (charSkinTone || base.skinTone || '#FFE0BD') as Member['skinTone'],
+      eyeStyle: (charEyeStyle || base.eyeStyle || 'classic') as Member['eyeStyle'],
+      eyeColor: (charEyeColor || base.eyeColor || '#1E293B') as Member['eyeColor'],
+      mouthStyle: (charMouthStyle || base.mouthStyle || 'smile') as Member['mouthStyle'],
+      cheekStyle: (charCheekStyle || base.cheekStyle || 'blush') as Member['cheekStyle'],
+      faceAccessory: (charFaceAccessory || base.faceAccessory || 'none') as Member['faceAccessory'],
     };
-  }, [selectedEntry, charHairStyle, charHairColor, charAccessory]);
+  }, [
+    selectedEntry,
+    charHairStyle,
+    charHairColor,
+    charAccessory,
+    charSkinTone,
+    charEyeStyle,
+    charEyeColor,
+    charMouthStyle,
+    charCheekStyle,
+    charFaceAccessory,
+  ]);
+
+  const activeDecorPalette = useMemo(
+    () => DECORATIVE_COLOR_PALETTES.find((p) => p.id === bldgPaletteId) || DECORATIVE_COLOR_PALETTES[0],
+    [bldgPaletteId]
+  );
 
   // Build 2D Visual (SVG string or Canvas data URL) for selected entry
   const preview2D = useMemo<{ type: 'svg' | 'img'; content: string; label2D: string }>(() => {
@@ -951,6 +1307,18 @@ export const AssetLibraryTab: React.FC<Props> = ({ bridge }) => {
           label2D: 'Khu vực 2D SVG',
         };
       }
+      if (selectedEntry.subkind === 'decor') {
+        return {
+          type: 'img',
+          content: renderDecorativeBuilding2DDataUrl(
+            selectedEntry.buildingId,
+            activeDecorPalette,
+            bldgIsNight,
+            selectedEntry.name
+          ),
+          label2D: bldgIsNight ? 'Trang trí 2D (Đêm)' : 'Trang trí 2D (Ngày)',
+        };
+      }
       return {
         type: 'img',
         content: renderBuilding2DDataUrl(
@@ -970,6 +1338,27 @@ export const AssetLibraryTab: React.FC<Props> = ({ bridge }) => {
         label2D: 'Chibi 2D Canvas',
       };
     }
+    if (selectedEntry.kind === 'garage_vehicle') {
+      return {
+        type: 'img',
+        content: renderGarageVehicle2DDataUrl(garageDraft),
+        label2D: 'Garage 2D Canvas',
+      };
+    }
+    if (selectedEntry.kind === 'garage_part') {
+      return {
+        type: 'img',
+        content: renderGaragePart2DDataUrl(selectedEntry.part, garagePartColor),
+        label2D: 'Phụ tùng 2D',
+      };
+    }
+    if (selectedEntry.kind === 'traffic_vehicle') {
+      return {
+        type: 'img',
+        content: renderTrafficVehicle2DDataUrl(selectedEntry.vehicleKind, trafficColor, vehicleIsNight),
+        label2D: vehicleIsNight ? 'Xe 2D (Đêm)' : 'Xe 2D (Ngày)',
+      };
+    }
     return { type: 'svg', content: '', label2D: '148×148' };
   }, [
     selectedEntry,
@@ -980,8 +1369,13 @@ export const AssetLibraryTab: React.FC<Props> = ({ bridge }) => {
     bldgShape,
     bldgHouseStyle,
     bldgIsNight,
+    activeDecorPalette,
     brand,
     activeCharacterPreview,
+    garageDraft,
+    garagePartColor,
+    trafficColor,
+    vehicleIsNight,
     bridge,
   ]);
 
@@ -1001,6 +1395,7 @@ export const AssetLibraryTab: React.FC<Props> = ({ bridge }) => {
     charGroup: any;
     robotGroup: any;
     bldgGroup: any;
+    vehGroup: any;
     robotBannerTex: any;
     camBaseDist: number;
     camTargetY: number;
@@ -1104,6 +1499,7 @@ export const AssetLibraryTab: React.FC<Props> = ({ bridge }) => {
           charGroup: null,
           robotGroup: null,
           bldgGroup: null,
+          vehGroup: null,
           robotBannerTex: null,
           camBaseDist: 4.5,
           camTargetY: 0.7,
@@ -1249,6 +1645,20 @@ export const AssetLibraryTab: React.FC<Props> = ({ bridge }) => {
             rud.rightArmPivot.rotation.x = THREE.MathUtils.damp(rud.rightArmPivot.rotation.x, targetArmX, 12, dt);
           }
 
+          if (ctx.vehGroup && ctx.vehGroup.userData) {
+            const vud = ctx.vehGroup.userData;
+            if (Array.isArray(vud.wheels)) {
+              vud.wheels.forEach((wg: any) => {
+                wg.rotation.x += dt * 3.2;
+              });
+            }
+            if (vud.lightbarL && vud.lightbarR) {
+              const flash = Math.floor(now / 240) % 2 === 0;
+              vud.lightbarL.visible = flash;
+              vud.lightbarR.visible = !flash;
+            }
+          }
+
           const dist = ctx.camBaseDist / Math.max(0.45, Math.min(2.6, zoomFactorRef.current));
           const cosP = Math.cos(orb.pitch);
           camera.position.set(
@@ -1323,13 +1733,19 @@ export const AssetLibraryTab: React.FC<Props> = ({ bridge }) => {
       ctx.charGroup = null;
       ctx.robotGroup = null;
       ctx.bldgGroup = null;
+      ctx.vehGroup = null;
     }
     if (ctx.robotBannerTex) {
       ctx.robotBannerTex.dispose();
       ctx.robotBannerTex = null;
     }
 
-    const nightMode = selectedEntry.kind === 'building' && bldgIsNight;
+    const nightMode =
+      (selectedEntry.kind === 'building' && bldgIsNight) ||
+      ((selectedEntry.kind === 'garage_vehicle' ||
+        selectedEntry.kind === 'garage_part' ||
+        selectedEntry.kind === 'traffic_vehicle') &&
+        vehicleIsNight);
     scene.background = new THREE.Color(nightMode ? '#0F172A' : '#EEF6FF');
     disc.visible = selectedEntry.kind !== 'building';
     ring.visible = selectedEntry.kind !== 'building';
@@ -1370,12 +1786,40 @@ export const AssetLibraryTab: React.FC<Props> = ({ bridge }) => {
         built = buildTownhouse3D(THREE, mats, 0, 0, bldgHouseStyle, bldgShape, bldgIsNight);
       } else if (selectedEntry.subkind === 'shop') {
         built = buildShopBuilding3D(THREE, mats, 0, 0, selectedEntry.buildingId, bldgShape, bldgIsNight);
+      } else if (selectedEntry.subkind === 'decor') {
+        built = buildDecorativeBuilding3D(
+          THREE,
+          mats,
+          {
+            x: 0,
+            y: 0,
+            rotY: 0,
+            variant: selectedEntry.buildingId,
+            palette: activeDecorPalette,
+            floors: selectedEntry.defaultFloors || 2,
+            seed: 101,
+          },
+          bldgIsNight
+        );
       } else {
         built = buildOutdoorLandmark3D(THREE, mats, selectedEntry.buildingId, 0, 0);
       }
       ctx.bldgGroup = built;
     } else if (selectedEntry.kind === 'character' && activeCharacterPreview) {
-      if (selectedEntry.isNpc && charHairStyle === (selectedEntry.member.hairStyle || '') && charHairColor === (selectedEntry.member.hairColor || '') && charAccessory === '__default__') {
+      const hasDefaultFace =
+        charSkinTone === (selectedEntry.member.skinTone || '#FFE0BD') &&
+        charEyeStyle === (selectedEntry.member.eyeStyle || 'classic') &&
+        charEyeColor === (selectedEntry.member.eyeColor || '#1E293B') &&
+        charMouthStyle === (selectedEntry.member.mouthStyle || 'smile') &&
+        charCheekStyle === (selectedEntry.member.cheekStyle || 'blush') &&
+        charFaceAccessory === (selectedEntry.member.faceAccessory || 'none');
+      if (
+        selectedEntry.isNpc &&
+        charHairStyle === (selectedEntry.member.hairStyle || '') &&
+        charHairColor === (selectedEntry.member.hairColor || '') &&
+        charAccessory === '__default__' &&
+        hasDefaultFace
+      ) {
         built = buildForeignNpc3D(THREE, mats, textures.shadowTex, {
           id: selectedEntry.member.id,
           name: selectedEntry.member.name,
@@ -1390,6 +1834,15 @@ export const AssetLibraryTab: React.FC<Props> = ({ bridge }) => {
       ctx.robotBannerTex = bTex;
       built = buildHelperRobot3D(THREE, mats, textures.shadowTex, selectedEntry.skin, bTex);
       ctx.robotGroup = built;
+    } else if (selectedEntry.kind === 'garage_vehicle') {
+      built = buildCustomVehicle3D(THREE, mats, textures.shadowTex, garageDraft, vehicleIsNight);
+      ctx.vehGroup = built;
+    } else if (selectedEntry.kind === 'garage_part') {
+      built = buildGaragePart3D(THREE, mats, selectedEntry.part, garagePartColor, vehicleIsNight);
+      ctx.vehGroup = built;
+    } else if (selectedEntry.kind === 'traffic_vehicle') {
+      built = buildVehicle3D(THREE, mats, { kind: selectedEntry.vehicleKind, color: trafficColor }, vehicleIsNight);
+      ctx.vehGroup = built;
     }
 
     if (built) {
@@ -1424,10 +1877,21 @@ export const AssetLibraryTab: React.FC<Props> = ({ bridge }) => {
     bldgShape,
     bldgHouseStyle,
     bldgIsNight,
+    activeDecorPalette,
     activeCharacterPreview,
     charHairStyle,
     charHairColor,
     charAccessory,
+    charSkinTone,
+    charEyeStyle,
+    charEyeColor,
+    charMouthStyle,
+    charCheekStyle,
+    charFaceAccessory,
+    garageDraft,
+    garagePartColor,
+    trafficColor,
+    vehicleIsNight,
     webglStatus,
     bridge,
   ]);
@@ -1570,7 +2034,8 @@ export const AssetLibraryTab: React.FC<Props> = ({ bridge }) => {
         <div className="flex flex-wrap gap-1.5 flex-1">
           {[
             { id: 'all', label: 'Tất cả', icon: <Eye className="w-3.5 h-3.5" /> },
-            { id: 'buildings', label: 'Building & Khu phố', icon: <Building2 className="w-3.5 h-3.5" /> },
+            { id: 'garage', label: 'Xe & Phụ tùng Garage', icon: <Car className="w-3.5 h-3.5" /> },
+            { id: 'buildings', label: 'Building & Trang trí', icon: <Building2 className="w-3.5 h-3.5" /> },
             { id: 'characters', label: 'Nhân vật bản đồ', icon: <Users className="w-3.5 h-3.5" /> },
             { id: 'robots', label: 'Robot nhắc nhở', icon: <Bot className="w-3.5 h-3.5" /> },
             { id: 'catalog', label: 'Vật phẩm & Đồ dùng', icon: <Package className="w-3.5 h-3.5" /> },
@@ -1773,6 +2238,9 @@ export const AssetLibraryTab: React.FC<Props> = ({ bridge }) => {
                     {selectedEntry.kind === 'building' && selectedEntry.desc}
                     {selectedEntry.kind === 'character' && selectedEntry.desc}
                     {selectedEntry.kind === 'robot' && selectedEntry.desc}
+                    {selectedEntry.kind === 'garage_vehicle' && selectedEntry.desc}
+                    {selectedEntry.kind === 'garage_part' && selectedEntry.desc}
+                    {selectedEntry.kind === 'traffic_vehicle' && selectedEntry.desc}
                   </div>
                 </div>
 
@@ -1965,7 +2433,7 @@ export const AssetLibraryTab: React.FC<Props> = ({ bridge }) => {
 
               {selectedEntry.kind === 'building' && (
                 <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-2.5 space-y-2 text-[11px]">
-                  {selectedEntry.subkind !== 'outdoor' && (
+                  {selectedEntry.subkind !== 'outdoor' && selectedEntry.subkind !== 'decor' && (
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-extrabold text-indigo-950">
                         {selectedEntry.buildingId === 'church' ? '⛪ Thiết kế Nhà Thờ Tin Lành:' : '🏛️ Kiểu kiến trúc:'}
@@ -2016,6 +2484,29 @@ export const AssetLibraryTab: React.FC<Props> = ({ bridge }) => {
                       >
                         ✨ Áp dụng lên bản đồ
                       </button>
+                    </div>
+                  )}
+                  {selectedEntry.subkind === 'decor' && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-extrabold text-indigo-950">🎨 Bảng màu công trình:</span>
+                      {DECORATIVE_COLOR_PALETTES.map((pal) => (
+                        <button
+                          key={pal.id}
+                          type="button"
+                          onClick={() => setBldgPaletteId(pal.id)}
+                          className={`px-2 py-0.5 rounded-md border font-bold flex items-center gap-1 cursor-pointer ${
+                            bldgPaletteId === pal.id
+                              ? 'bg-indigo-600 text-white border-indigo-800'
+                              : 'bg-white text-slate-700 border-slate-300'
+                          }`}
+                        >
+                          <span
+                            className="w-2.5 h-2.5 rounded-full border border-black/20 inline-block"
+                            style={{ backgroundColor: pal.accent }}
+                          />
+                          <span>{pal.label}</span>
+                        </button>
+                      ))}
                     </div>
                   )}
                   <div className="flex flex-wrap items-center gap-3">
@@ -2121,6 +2612,267 @@ export const AssetLibraryTab: React.FC<Props> = ({ bridge }) => {
                       />
                     ))}
                   </div>
+                  <div className="border-t border-rose-200 pt-1.5 flex flex-wrap items-center gap-2">
+                    <span className="font-extrabold text-rose-950">😊 Khuôn mặt:</span>
+                    <div className="flex items-center gap-1">
+                      {FACE_SKIN_TONES.map((st) => (
+                        <button
+                          key={st.id}
+                          type="button"
+                          title={st.label}
+                          onClick={() => setCharSkinTone(st.id)}
+                          className={`w-4 h-4 rounded-full border-2 cursor-pointer ${
+                            charSkinTone === st.id ? 'border-[#0F172A] scale-115' : 'border-white'
+                          }`}
+                          style={{ backgroundColor: st.id }}
+                        />
+                      ))}
+                    </div>
+                    <select
+                      value={charEyeStyle}
+                      onChange={(e) => setCharEyeStyle(e.target.value)}
+                      className="px-1.5 py-0.5 rounded border border-slate-300 bg-white font-bold"
+                    >
+                      {FACE_EYE_STYLES.map((es) => (
+                        <option key={es.id} value={es.id}>
+                          {es.icon} {es.label}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={charEyeColor}
+                      onChange={(e) => setCharEyeColor(e.target.value)}
+                      className="px-1.5 py-0.5 rounded border border-slate-300 bg-white font-bold"
+                    >
+                      {FACE_EYE_COLORS.map((ec) => (
+                        <option key={ec.id} value={ec.id}>
+                          Màu mắt: {ec.label}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={charMouthStyle}
+                      onChange={(e) => setCharMouthStyle(e.target.value)}
+                      className="px-1.5 py-0.5 rounded border border-slate-300 bg-white font-bold"
+                    >
+                      {FACE_MOUTH_STYLES.map((ms) => (
+                        <option key={ms.id} value={ms.id}>
+                          {ms.icon} {ms.label}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={charCheekStyle}
+                      onChange={(e) => setCharCheekStyle(e.target.value)}
+                      className="px-1.5 py-0.5 rounded border border-slate-300 bg-white font-bold"
+                    >
+                      {FACE_CHEEK_STYLES.map((cs) => (
+                        <option key={cs.id} value={cs.id}>
+                          {cs.icon} {cs.label}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={charFaceAccessory}
+                      onChange={(e) => setCharFaceAccessory(e.target.value)}
+                      className="px-1.5 py-0.5 rounded border border-slate-300 bg-white font-bold"
+                    >
+                      {FACE_ACCESSORY_OPTIONS.map((fa) => (
+                        <option key={fa.id} value={fa.id}>
+                          {fa.icon} {fa.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              {selectedEntry.kind === 'garage_vehicle' && (
+                <div className="rounded-xl border border-amber-300 bg-amber-50/70 p-2.5 space-y-2 text-[11px]">
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                    {(['chassis', 'body', 'wheels', 'engine', 'addon'] as GaragePartSlot[]).map((slot) => {
+                      const opts = GARAGE_PARTS_CATALOG.filter((p) => p.slot === slot);
+                      const val =
+                        slot === 'chassis'
+                          ? garageDraft.chassisId
+                          : slot === 'body'
+                            ? garageDraft.bodyId
+                            : slot === 'wheels'
+                              ? garageDraft.wheelsId
+                              : slot === 'engine'
+                                ? garageDraft.engineId
+                                : garageDraft.addonId;
+                      return (
+                        <label key={slot} className="font-bold text-amber-950">
+                          <div className="text-[10px] text-amber-800 mb-0.5">
+                            {GARAGE_SLOT_META[slot].icon} {GARAGE_SLOT_META[slot].label}
+                          </div>
+                          <select
+                            value={val}
+                            onChange={(e) => {
+                              const nextVal = e.target.value;
+                              setGarageDraft((prev) => ({
+                                ...prev,
+                                ...(slot === 'chassis' ? { chassisId: nextVal } : {}),
+                                ...(slot === 'body' ? { bodyId: nextVal } : {}),
+                                ...(slot === 'wheels' ? { wheelsId: nextVal } : {}),
+                                ...(slot === 'engine' ? { engineId: nextVal } : {}),
+                                ...(slot === 'addon' ? { addonId: nextVal } : {}),
+                              }));
+                            }}
+                            className="w-full px-1.5 py-0.5 rounded border border-slate-300 bg-white text-[10.5px] font-bold"
+                          >
+                            {opts.map((o) => (
+                              <option key={o.id} value={o.id}>
+                                {o.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-extrabold text-amber-950">🎨 Sơn từng bộ phận:</span>
+                    {(
+                      [
+                        { k: 'bodyColor', l: 'Thân' },
+                        { k: 'chassisColor', l: 'Khung' },
+                        { k: 'wheelsColor', l: 'Mâm' },
+                        { k: 'engineColor', l: 'Máy' },
+                        { k: 'addonColor', l: 'Phụ kiện' },
+                      ] as const
+                    ).map((cs) => (
+                      <button
+                        key={cs.k}
+                        type="button"
+                        onClick={() => setGarageColorSlot(cs.k)}
+                        className={`px-2 py-0.5 rounded border font-bold cursor-pointer ${
+                          garageColorSlot === cs.k
+                            ? 'bg-slate-900 text-white border-slate-900'
+                            : 'bg-white text-slate-700 border-slate-300'
+                        }`}
+                      >
+                        {cs.l}
+                      </button>
+                    ))}
+                    <div className="flex flex-wrap items-center gap-1">
+                      {GARAGE_COLOR_PALETTE.map((hex) => {
+                        const resolved = resolveVehicleColors(garageDraft);
+                        const active = resolved[garageColorSlot] === hex;
+                        return (
+                          <button
+                            key={hex}
+                            type="button"
+                            title={hex}
+                            onClick={() => setGarageDraft((prev) => ({ ...prev, [garageColorSlot]: hex }))}
+                            className={`w-4 h-4 rounded-full border-2 cursor-pointer ${
+                              active ? 'border-[#0F172A] scale-115' : 'border-white'
+                            }`}
+                            style={{ backgroundColor: hex }}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className="flex items-center gap-1.5 font-bold text-amber-950">
+                      <span>↔️ Dài {Math.round(garageDraft.lengthScale * 100)}%</span>
+                      <input
+                        type="range"
+                        min={0.8}
+                        max={1.4}
+                        step={0.05}
+                        value={garageDraft.lengthScale}
+                        onChange={(e) => setGarageDraft((p) => ({ ...p, lengthScale: Number(e.target.value) }))}
+                      />
+                    </label>
+                    <label className="flex items-center gap-1.5 font-bold text-amber-950">
+                      <span>↕️ Cao {Math.round(garageDraft.heightScale * 100)}%</span>
+                      <input
+                        type="range"
+                        min={0.85}
+                        max={1.45}
+                        step={0.05}
+                        value={garageDraft.heightScale}
+                        onChange={(e) => setGarageDraft((p) => ({ ...p, heightScale: Number(e.target.value) }))}
+                      />
+                    </label>
+                    <label className="flex items-center gap-1.5 font-bold text-amber-950">
+                      <span>🛞 Bánh {Math.round(garageDraft.wheelScale * 100)}%</span>
+                      <input
+                        type="range"
+                        min={0.75}
+                        max={1.45}
+                        step={0.05}
+                        value={garageDraft.wheelScale}
+                        onChange={(e) => setGarageDraft((p) => ({ ...p, wheelScale: Number(e.target.value) }))}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setVehicleIsNight((v) => !v)}
+                      className={`ml-auto px-2 py-0.5 rounded border font-bold cursor-pointer ${
+                        vehicleIsNight ? 'bg-slate-800 text-white border-slate-950' : 'bg-white text-slate-700 border-slate-300'
+                      }`}
+                    >
+                      {vehicleIsNight ? '🌙 Đêm (Đèn pha)' : '☀️ Ban ngày'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {selectedEntry.kind === 'garage_part' && (
+                <div className="rounded-xl border border-amber-300 bg-amber-50/70 p-2.5 flex flex-wrap items-center gap-2 text-[11px]">
+                  <span className="font-extrabold text-amber-950">🎨 Thử màu phụ tùng:</span>
+                  {GARAGE_COLOR_PALETTE.map((hex) => (
+                    <button
+                      key={hex}
+                      type="button"
+                      title={hex}
+                      onClick={() => setGaragePartColor(hex)}
+                      className={`w-5 h-5 rounded-full border-2 cursor-pointer ${
+                        garagePartColor === hex ? 'border-[#0F172A] scale-115' : 'border-white'
+                      }`}
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setVehicleIsNight((v) => !v)}
+                    className={`ml-auto px-2 py-0.5 rounded border font-bold cursor-pointer ${
+                      vehicleIsNight ? 'bg-slate-800 text-white border-slate-950' : 'bg-white text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    {vehicleIsNight ? '🌙 Đêm' : '☀️ Ngày'}
+                  </button>
+                </div>
+              )}
+
+              {selectedEntry.kind === 'traffic_vehicle' && (
+                <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-2.5 flex flex-wrap items-center gap-2 text-[11px]">
+                  <span className="font-extrabold text-sky-950">🎨 Màu sơn xe:</span>
+                  {GARAGE_COLOR_PALETTE.map((hex) => (
+                    <button
+                      key={hex}
+                      type="button"
+                      title={hex}
+                      onClick={() => setTrafficColor(hex)}
+                      className={`w-5 h-5 rounded-full border-2 cursor-pointer ${
+                        trafficColor === hex ? 'border-[#0F172A] scale-115' : 'border-white'
+                      }`}
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setVehicleIsNight((v) => !v)}
+                    className={`ml-auto px-2 py-0.5 rounded border font-bold cursor-pointer ${
+                      vehicleIsNight ? 'bg-slate-800 text-white border-slate-950' : 'bg-white text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    {vehicleIsNight ? '🌙 Đêm (Đèn pha)' : '☀️ Ban ngày'}
+                  </button>
                 </div>
               )}
 

@@ -1,5 +1,6 @@
-import { BuildingShape, Member, RobotSkinId } from '../types/b2ks';
+import { BuildingShape, GaragePartDef, GarageVehicleConfig, Member, RobotSkinId } from '../types/b2ks';
 import { formatFamilyBrand } from './constants';
+import { drawGaragePart2D, drawVehicleSidePreview2D } from './garageSystem';
 import {
   drawDetailedChibiOnContext,
   drawProtestantChurch2D,
@@ -489,4 +490,607 @@ export function renderOutdoorLandmarkSVG(
     <circle cx="60" cy="60" r="8" fill="#FFFFFF" stroke="#0F172A" stroke-width="2"/>
     <polygon points="60,55 63.5,58 62,62 58,62 56.5,58" fill="#0F172A"/>
   </svg>`;
+}
+
+export function renderDecorativeBuilding2DDataUrl(
+  variant: string,
+  palette: { wall: string; accent: string; roof: string },
+  isNight: boolean,
+  _label = ''
+): string {
+  if (typeof document === 'undefined') return '';
+  const canvas = document.createElement('canvas');
+  canvas.width = 280;
+  canvas.height = 260;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+
+  // Backdrop sky & turf
+  const sky = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  if (isNight) {
+    sky.addColorStop(0, '#0F172A');
+    sky.addColorStop(0.7, '#1E293B');
+    sky.addColorStop(0.71, '#14532D');
+    sky.addColorStop(1, '#064E3B');
+  } else {
+    sky.addColorStop(0, '#BAE6FD');
+    sky.addColorStop(0.7, '#E0F2FE');
+    sky.addColorStop(0.71, '#86EFAC');
+    sky.addColorStop(1, '#4ADE80');
+  }
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  if (isNight) {
+    ctx.fillStyle = '#FEF08A';
+    [[32, 24], [84, 42], [210, 22], [248, 52], [150, 18]].forEach(([sx, sy]) => {
+      ctx.beginPath();
+      ctx.arc(sx, sy, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+
+  // Stone base pad
+  ctx.fillStyle = '#E2E8F0';
+  ctx.strokeStyle = '#475569';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(36, 196, 208, 22, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  const winColor = isNight ? '#FEF08A' : '#7DD3FC';
+  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = '#1E293B';
+
+  if (variant === 'xmas_tree') {
+    // Festive plinth + Giant tiered Christmas tree + glow ornaments + star + gifts
+    ctx.fillStyle = '#B91C1C';
+    ctx.beginPath();
+    ctx.ellipse(140, 206, 62, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#78350F';
+    ctx.fillRect(128, 174, 24, 30);
+    ctx.strokeRect(128, 174, 24, 30);
+
+    const tiers = [
+      { y: 142, w: 136, h: 48, col: '#166534' },
+      { y: 110, w: 110, h: 44, col: '#15803D' },
+      { y: 80, w: 82, h: 40, col: '#166534' },
+      { y: 52, w: 54, h: 36, col: '#15803D' },
+    ];
+    tiers.forEach((t, ti) => {
+      ctx.fillStyle = t.col;
+      ctx.beginPath();
+      ctx.moveTo(140, t.y - t.h * 0.55);
+      ctx.lineTo(140 - t.w / 2, t.y + t.h * 0.45);
+      ctx.lineTo(140 + t.w / 2, t.y + t.h * 0.45);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Snow frost hem
+      ctx.fillStyle = '#F8FAFC';
+      ctx.beginPath();
+      ctx.ellipse(140, t.y + t.h * 0.43, t.w * 0.48, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Ornaments
+      const orbs = ['#FACC15', '#EF4444', '#38BDF8', '#EC4899'];
+      for (let oi = -1; oi <= 1; oi++) {
+        ctx.fillStyle = orbs[(ti + oi + 3) % orbs.length];
+        ctx.beginPath();
+        ctx.arc(140 + oi * (t.w * 0.22), t.y + 8, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    });
+    // Star on top
+    ctx.fillStyle = '#FACC15';
+    ctx.beginPath();
+    for (let si = 0; si < 10; si++) {
+      const ang = -Math.PI / 2 + (si * Math.PI) / 5;
+      const rad = si % 2 === 0 ? 15 : 6.5;
+      const px = 140 + Math.cos(ang) * rad;
+      const py = 24 + Math.sin(ang) * rad;
+      if (si === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Gifts
+    [
+      { x: 92, w: 22, h: 18, c: '#EF4444' },
+      { x: 168, w: 24, h: 20, c: '#2563EB' },
+      { x: 118, w: 18, h: 15, c: '#FACC15' },
+    ].forEach((gf) => {
+      ctx.fillStyle = gf.c;
+      ctx.fillRect(gf.x, 196 - gf.h, gf.w, gf.h);
+      ctx.strokeRect(gf.x, 196 - gf.h, gf.w, gf.h);
+      ctx.fillStyle = '#FACC15';
+      ctx.fillRect(gf.x + gf.w / 2 - 2, 196 - gf.h, 4, gf.h);
+    });
+  } else if (variant === 'xmas_snowman') {
+    // Giant Snowman + top hat + red scarf + lantern
+    ctx.fillStyle = '#FFFFFF';
+    [
+      { y: 170, r: 36 },
+      { y: 122, r: 27 },
+      { y: 82, r: 21 },
+    ].forEach((b) => {
+      ctx.beginPath();
+      ctx.arc(140, b.y, b.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+    // Scarf
+    ctx.fillStyle = '#DC2626';
+    ctx.beginPath();
+    ctx.roundRect(118, 98, 44, 11, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.roundRect(148, 105, 13, 30, 4);
+    ctx.fill();
+    ctx.stroke();
+    // Top Hat
+    ctx.fillStyle = '#0F172A';
+    ctx.beginPath();
+    ctx.roundRect(116, 59, 48, 7, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillRect(123, 33, 34, 26);
+    ctx.strokeRect(123, 33, 34, 26);
+    ctx.fillStyle = '#DC2626';
+    ctx.fillRect(123, 52, 34, 6);
+    // Carrot nose + eyes + buttons
+    ctx.fillStyle = '#F97316';
+    ctx.beginPath();
+    ctx.moveTo(140, 82);
+    ctx.lineTo(157, 86);
+    ctx.lineTo(140, 90);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#0F172A';
+    [-7, 7].forEach((ex) => {
+      ctx.beginPath();
+      ctx.arc(140 + ex, 75, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    [118, 132, 146].forEach((by) => {
+      ctx.beginPath();
+      ctx.arc(140, by, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    // Vintage Lantern on left
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(74, 200);
+    ctx.lineTo(74, 120);
+    ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.fillStyle = isNight ? '#FDE047' : '#FEF08A';
+    ctx.fillRect(66, 104, 16, 20);
+    ctx.strokeRect(66, 104, 16, 20);
+  } else if (variant === 'xmas_sleigh') {
+    // Crimson & Gold Sleigh + Gifts + Rudolph Reindeer
+    ctx.strokeStyle = '#D97706';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(46, 194);
+    ctx.lineTo(136, 194);
+    ctx.quadraticCurveTo(150, 194, 152, 180);
+    ctx.stroke();
+    ctx.strokeStyle = '#1E293B';
+    ctx.lineWidth = 2.2;
+    ctx.fillStyle = '#DC2626';
+    ctx.beginPath();
+    ctx.roundRect(54, 142, 84, 42, [10, 10, 14, 14]);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(54, 140, 84, 7);
+    ctx.strokeRect(54, 140, 84, 7);
+    // Gift boxes
+    [
+      { x: 64, y: 120, s: 22, c: '#2563EB' },
+      { x: 92, y: 124, s: 18, c: '#10B981' },
+      { x: 78, y: 104, s: 18, c: '#EC4899' },
+    ].forEach((gBox) => {
+      ctx.fillStyle = gBox.c;
+      ctx.fillRect(gBox.x, gBox.y, gBox.s, gBox.s);
+      ctx.strokeRect(gBox.x, gBox.y, gBox.s, gBox.s);
+    });
+    // Reindeer
+    ctx.fillStyle = '#92400E';
+    ctx.beginPath();
+    ctx.roundRect(172, 148, 46, 24, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillRect(204, 126, 12, 26);
+    ctx.strokeRect(204, 126, 12, 26);
+    ctx.beginPath();
+    ctx.roundRect(202, 114, 24, 16, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#EF4444';
+    ctx.beginPath();
+    ctx.arc(228, 122, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    [176, 188, 204, 214].forEach((lx) => {
+      ctx.fillStyle = '#92400E';
+      ctx.fillRect(lx, 172, 5, 22);
+      ctx.strokeRect(lx, 172, 5, 22);
+    });
+    // Harness line
+    ctx.strokeStyle = '#FACC15';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(138, 158);
+    ctx.lineTo(174, 158);
+    ctx.stroke();
+  } else if (variant === 'clock_tower') {
+    ctx.fillStyle = palette.wall;
+    ctx.fillRect(102, 74, 76, 124);
+    ctx.strokeRect(102, 74, 76, 124);
+    ctx.fillStyle = palette.accent;
+    ctx.fillRect(102, 74, 76, 16);
+    ctx.fillStyle = palette.roof;
+    ctx.beginPath();
+    ctx.moveTo(140, 22);
+    ctx.lineTo(94, 74);
+    ctx.lineTo(186, 74);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FEF9C3';
+    ctx.beginPath();
+    ctx.arc(140, 112, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(140, 112);
+    ctx.lineTo(140, 98);
+    ctx.moveTo(140, 112);
+    ctx.lineTo(152, 116);
+    ctx.stroke();
+    ctx.fillStyle = '#78350F';
+    ctx.beginPath();
+    ctx.roundRect(126, 160, 28, 38, [12, 12, 0, 0]);
+    ctx.fill();
+    ctx.stroke();
+  } else if (variant === 'lotus_pond') {
+    ctx.fillStyle = '#94A3B8';
+    ctx.beginPath();
+    ctx.ellipse(140, 176, 94, 34, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = isNight ? '#0284C7' : '#38BDF8';
+    ctx.beginPath();
+    ctx.ellipse(140, 176, 84, 27, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#9A3412';
+    ctx.fillRect(124, 144, 32, 62);
+    ctx.strokeRect(124, 144, 32, 62);
+    [
+      [88, 174], [192, 172], [102, 188], [182, 188],
+    ].forEach(([lx, ly], idx) => {
+      ctx.fillStyle = '#16A34A';
+      ctx.beginPath();
+      ctx.ellipse(lx, ly, 14, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (idx % 2 === 0) {
+        ctx.fillStyle = '#F472B6';
+        ctx.beginPath();
+        ctx.arc(lx, ly - 5, 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+  } else if (variant === 'playground') {
+    ctx.fillStyle = '#4ADE80';
+    ctx.beginPath();
+    ctx.roundRect(48, 178, 184, 24, 8);
+    ctx.fill();
+    ctx.stroke();
+    // Slide tower + slide + swing
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(68, 108, 44, 74);
+    ctx.strokeRect(68, 108, 44, 74);
+    ctx.fillStyle = '#EF4444';
+    ctx.beginPath();
+    ctx.moveTo(112, 126);
+    ctx.lineTo(156, 182);
+    ctx.lineTo(140, 182);
+    ctx.lineTo(100, 134);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = palette.roof;
+    ctx.beginPath();
+    ctx.moveTo(90, 72);
+    ctx.lineTo(60, 108);
+    ctx.lineTo(120, 108);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Swing frame
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(164, 182);
+    ctx.lineTo(176, 106);
+    ctx.lineTo(222, 106);
+    ctx.lineTo(232, 182);
+    ctx.stroke();
+    ctx.fillStyle = '#38BDF8';
+    ctx.fillRect(190, 152, 20, 6);
+  } else if (variant === 'gazebo') {
+    ctx.fillStyle = palette.wall;
+    ctx.fillRect(72, 184, 136, 14);
+    ctx.strokeRect(72, 184, 136, 14);
+    [82, 137, 192].forEach((px) => {
+      ctx.fillStyle = '#78350F';
+      ctx.fillRect(px, 114, 9, 70);
+      ctx.strokeRect(px, 114, 9, 70);
+    });
+    ctx.fillStyle = palette.roof;
+    ctx.beginPath();
+    ctx.moveTo(140, 56);
+    ctx.lineTo(58, 114);
+    ctx.lineTo(222, 114);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#F59E0B';
+    ctx.beginPath();
+    ctx.arc(140, 128, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (variant === 'apt_tall' || variant === 'studio_glass') {
+    const isGlass = variant === 'studio_glass';
+    ctx.fillStyle = isGlass ? '#38BDF8' : palette.wall;
+    ctx.fillRect(76, 46, 128, 152);
+    ctx.strokeRect(76, 46, 128, 152);
+    ctx.fillStyle = palette.accent;
+    ctx.fillRect(76, 46, 128, 18);
+    ctx.strokeRect(76, 46, 128, 18);
+    for (let row = 0; row < 4; row++) {
+      for (let col = 0; col < 3; col++) {
+        ctx.fillStyle = winColor;
+        ctx.fillRect(92 + col * 36, 76 + row * 28, 24, 18);
+        ctx.strokeRect(92 + col * 36, 76 + row * 28, 24, 18);
+      }
+    }
+    ctx.fillStyle = palette.roof;
+    ctx.fillRect(70, 36, 140, 12);
+    ctx.strokeRect(70, 36, 140, 12);
+  } else {
+    // Cozy shop / cafe / bakery / cottage / flower_shop / market_corner
+    const h = variant === 'cottage' || variant === 'flower_shop' ? 76 : 102;
+    const topY = 198 - h;
+    ctx.fillStyle = palette.wall;
+    ctx.fillRect(68, topY, 144, h);
+    ctx.strokeRect(68, topY, 144, h);
+    // Pitched roof
+    ctx.fillStyle = variant === 'flower_shop' ? '#6EE7B7' : palette.roof;
+    ctx.beginPath();
+    ctx.moveTo(140, topY - 46);
+    ctx.lineTo(54, topY);
+    ctx.lineTo(226, topY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Striped awning for cafe / bakery / market
+    if (variant === 'cafe' || variant === 'bakery_shop' || variant === 'market_corner') {
+      for (let si = 0; si < 6; si++) {
+        ctx.fillStyle = si % 2 === 0 ? palette.accent : '#FFFFFF';
+        ctx.fillRect(74 + si * 22, topY + h * 0.36, 22, 16);
+        ctx.strokeRect(74 + si * 22, topY + h * 0.36, 22, 16);
+      }
+    }
+    // Door + windows
+    ctx.fillStyle = '#78350F';
+    ctx.fillRect(126, 152, 28, 46);
+    ctx.strokeRect(126, 152, 28, 46);
+    ctx.fillStyle = winColor;
+    ctx.fillRect(82, 154, 30, 26);
+    ctx.strokeRect(82, 154, 30, 26);
+    ctx.fillRect(168, 154, 30, 26);
+    ctx.strokeRect(168, 154, 30, 26);
+  }
+
+  return canvas.toDataURL('image/png');
+}
+
+export function renderTrafficVehicle2DDataUrl(
+  kind: 'car' | 'bus' | 'truck' | 'moto' | 'bike',
+  colorHex: string,
+  isNight: boolean
+): string {
+  if (typeof document === 'undefined') return '';
+  const canvas = document.createElement('canvas');
+  canvas.width = 280;
+  canvas.height = 170;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+
+  const bg = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  if (isNight) {
+    bg.addColorStop(0, '#0F172A');
+    bg.addColorStop(0.75, '#1E293B');
+    bg.addColorStop(1, '#334155');
+  } else {
+    bg.addColorStop(0, '#E0F2FE');
+    bg.addColorStop(0.75, '#F0F9FF');
+    bg.addColorStop(1, '#CBD5E1');
+  }
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Road deck
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(0, 126, canvas.width, 44);
+  ctx.fillStyle = '#FACC15';
+  for (let dx = 14; dx < canvas.width; dx += 48) {
+    ctx.fillRect(dx, 146, 26, 4);
+  }
+
+  ctx.save();
+  ctx.translate(140, 114);
+  ctx.scale(1.6, 1.6);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#0F172A';
+  let headX = 32;
+
+  if (kind === 'moto') {
+    headX = 24;
+    ctx.fillStyle = '#0F172A';
+    ctx.beginPath();
+    ctx.arc(-18, 8, 9, 0, Math.PI * 2);
+    ctx.arc(18, 8, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#CBD5E1';
+    ctx.beginPath();
+    ctx.arc(-18, 8, 4.5, 0, Math.PI * 2);
+    ctx.arc(18, 8, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = colorHex;
+    ctx.beginPath();
+    ctx.roundRect(-22, -6, 44, 13, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#1E293B';
+    ctx.fillRect(-16, -9, 16, 5);
+    ctx.fillStyle = '#FACC15';
+    ctx.beginPath();
+    ctx.arc(0, -24, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (kind === 'bike') {
+    headX = 22;
+    ctx.strokeStyle = '#1E293B';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(-16, 8, 8.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(16, 8, 8.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = colorHex;
+    ctx.beginPath();
+    ctx.moveTo(-16, 8);
+    ctx.lineTo(-2, -6);
+    ctx.lineTo(12, -6);
+    ctx.lineTo(16, 8);
+    ctx.moveTo(-2, -6);
+    ctx.lineTo(2, 8);
+    ctx.stroke();
+    ctx.fillStyle = colorHex;
+    ctx.beginPath();
+    ctx.roundRect(-6, -20, 10, 13, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FFE0BD';
+    ctx.beginPath();
+    ctx.arc(0, -25, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (kind === 'bus') {
+    headX = 46;
+    ctx.fillStyle = colorHex;
+    ctx.beginPath();
+    ctx.roundRect(-46, -26, 92, 35, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = isNight ? '#FEF08A' : '#BAE6FD';
+    for (let wx = -38; wx <= 22; wx += 20) {
+      ctx.fillRect(wx, -21, 15, 13);
+      ctx.strokeRect(wx, -21, 15, 13);
+    }
+    ctx.fillStyle = '#0F172A';
+    ctx.beginPath();
+    ctx.arc(-28, 10, 8.5, 0, Math.PI * 2);
+    ctx.arc(28, 10, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(42, -8, 5, 7);
+  } else if (kind === 'truck') {
+    headX = 40;
+    ctx.fillStyle = '#F8FAFC';
+    ctx.beginPath();
+    ctx.roundRect(-40, -26, 50, 34, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = colorHex;
+    ctx.beginPath();
+    ctx.roundRect(10, -18, 28, 26, [4, 9, 4, 4]);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#BAE6FD';
+    ctx.fillRect(16, -14, 16, 11);
+    ctx.strokeRect(16, -14, 16, 11);
+    ctx.fillStyle = '#0F172A';
+    ctx.beginPath();
+    ctx.arc(-24, 9, 8, 0, Math.PI * 2);
+    ctx.arc(24, 9, 8, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = colorHex;
+    ctx.beginPath();
+    ctx.roundRect(-34, -15, 68, 24, 7);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = isNight ? '#FEF08A' : '#BAE6FD';
+    ctx.beginPath();
+    ctx.roundRect(-18, -26, 36, 13, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#0F172A';
+    ctx.beginPath();
+    ctx.arc(-20, 10, 8, 0, Math.PI * 2);
+    ctx.arc(20, 10, 8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  if (isNight) {
+    const beam = ctx.createLinearGradient(headX, -5, headX + 75, -5);
+    beam.addColorStop(0, 'rgba(255, 243, 176, 0.52)');
+    beam.addColorStop(1, 'rgba(255, 243, 176, 0)');
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(headX, -8);
+    ctx.lineTo(headX + 75, -24);
+    ctx.lineTo(headX + 75, 18);
+    ctx.lineTo(headX, 2);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+  return canvas.toDataURL('image/png');
+}
+
+export function renderGarageVehicle2DDataUrl(vehicle: GarageVehicleConfig): string {
+  if (typeof document === 'undefined') return '';
+  const canvas = document.createElement('canvas');
+  canvas.width = 320;
+  canvas.height = 190;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+  drawVehicleSidePreview2D(ctx, canvas.width, canvas.height, vehicle, 0.35);
+  return canvas.toDataURL('image/png');
+}
+
+export function renderGaragePart2DDataUrl(part: GaragePartDef, colorHex?: string): string {
+  if (typeof document === 'undefined') return '';
+  const canvas = document.createElement('canvas');
+  canvas.width = 240;
+  canvas.height = 160;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+  drawGaragePart2D(ctx, canvas.width, canvas.height, part, colorHex, 0.45);
+  return canvas.toDataURL('image/png');
 }

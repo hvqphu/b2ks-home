@@ -23,12 +23,19 @@ import {
   GARAGE_SIZE_PRESETS,
   GARAGE_SLOT_META,
   createStarterVehicleConfig,
+  drawGaragePart2D,
   drawVehicleSidePreview2D,
   getVehicleStats,
   isScooterVehicle,
   isVehicleCompleteWithInventory,
   resolveVehicleColors
 } from '../game/garageSystem';
+import {
+  buildCustomVehicle3D,
+  createMaterialCache,
+  createProceduralTextures,
+  detectSoftwareWebGL
+} from '../game/scene3d.js';
 
 interface Props {
   bridge: B2KSBridge;
@@ -45,9 +52,243 @@ const COLOR_SLOTS: Array<{ key: 'bodyColor' | 'chassisColor' | 'wheelsColor' | '
   { key: 'addonColor', label: 'Phụ kiện', icon: '🚨' }
 ];
 
+const PartThumb2D: React.FC<{
+  part: (typeof GARAGE_PARTS_CATALOG)[number];
+  colorHex?: string;
+  width?: number;
+  height?: number;
+  className?: string;
+}> = ({ part, colorHex, width = 76, height = 52, className = '' }) => {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    const cvs = ref.current;
+    if (!cvs) return;
+    const ctx = cvs.getContext('2d');
+    if (!ctx) return;
+    drawGaragePart2D(ctx, cvs.width, cvs.height, part, colorHex, 0.4);
+  }, [part, colorHex]);
+
+  return (
+    <canvas
+      ref={ref}
+      width={width}
+      height={height}
+      className={`rounded-lg border border-slate-700 bg-slate-900 shrink-0 block ${className}`}
+    />
+  );
+};
+
+const VehiclePreview3DCanvas: React.FC<{ vehicle: GarageVehicleConfig }> = ({ vehicle }) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const orbitRef = useRef({ yaw: 0.72, pitch: 0.34, dragging: false, lastX: 0, lastY: 0 });
+  const sceneRef = useRef<{
+    THREE: any;
+    renderer: any;
+    scene: any;
+    camera: any;
+    mats: any;
+    textures: any;
+    holder: any;
+    vehMesh: any;
+  } | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let disposed = false;
+    let rafId = 0;
+
+    const init = async () => {
+      try {
+        const wAny = window as any;
+        const THREE = wAny.THREE || (wAny.__THREE_READY__ ? await wAny.__THREE_READY__ : null);
+        if (!THREE || disposed || !canvasRef.current) {
+          if (!disposed) setStatus('error');
+          return;
+        }
+        const isSw = detectSoftwareWebGL();
+        const renderer = new THREE.WebGLRenderer({
+          canvas: canvasRef.current,
+          antialias: !isSw,
+          alpha: true,
+          powerPreference: 'high-performance',
+        });
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.05;
+        renderer.setPixelRatio(isSw ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(340, 196, false);
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color('#0F172A');
+        let envTexture: any = null;
+        if (wAny.THREE_ROOM_ENV) {
+          const pmrem = new THREE.PMREMGenerator(renderer);
+          envTexture = pmrem.fromScene(new wAny.THREE_ROOM_ENV(), 0.04).texture;
+          scene.environment = envTexture;
+          pmrem.dispose();
+        }
+        const camera = new THREE.PerspectiveCamera(36, 340 / 196, 0.05, 80);
+        scene.add(new THREE.HemisphereLight('#FFFFFF', '#334155', 0.95));
+        const keyLight = new THREE.DirectionalLight('#FFFBEB', 1.55);
+        keyLight.position.set(4.5, 6.5, 5.2);
+        scene.add(keyLight);
+        const rimLight = new THREE.DirectionalLight('#38BDF8', 0.85);
+        rimLight.position.set(-4.5, 3.0, -4.0);
+        scene.add(rimLight);
+
+        const disc = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.95, 2.08, 0.14, 36),
+          new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.42, metalness: 0.35 })
+        );
+        disc.position.y = -0.07;
+        scene.add(disc);
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(1.86, 1.94, 36),
+          new THREE.MeshBasicMaterial({ color: '#38BDF8', side: THREE.DoubleSide })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = 0.005;
+        scene.add(ring);
+
+        const mats = createMaterialCache(THREE);
+        const textures = createProceduralTextures(THREE, 1);
+        const holder = new THREE.Group();
+        scene.add(holder);
+
+        sceneRef.current = { THREE, renderer, scene, camera, mats, textures, holder, vehMesh: null };
+        setStatus('ready');
+
+        let lastNow = performance.now();
+        const tick = (now: number) => {
+          if (disposed) return;
+          rafId = window.requestAnimationFrame(tick);
+          const ctx = sceneRef.current;
+          if (!ctx) return;
+          const dt = Math.min(0.05, (now - lastNow) / 1000);
+          lastNow = now;
+          const orb = orbitRef.current;
+          if (!orb.dragging) orb.yaw += dt * 0.55;
+
+          const vud = ctx.vehMesh?.userData;
+          if (vud?.wheels) {
+            vud.wheels.forEach((w: any) => {
+              w.rotation.x += dt * 3.4;
+            });
+          }
+          if (vud?.lightbarL && vud?.lightbarR) {
+            const flash = Math.floor(now / 240) % 2 === 0;
+            vud.lightbarL.visible = flash;
+            vud.lightbarR.visible = !flash;
+          }
+          const dist = 4.5;
+          camera.position.set(
+            Math.cos(orb.pitch) * Math.sin(orb.yaw) * dist,
+            Math.max(0.28, Math.sin(orb.pitch) * dist + 0.52),
+            Math.cos(orb.pitch) * Math.cos(orb.yaw) * dist
+          );
+          camera.lookAt(0, 0.52, 0);
+          renderer.render(scene, camera);
+        };
+        rafId = window.requestAnimationFrame(tick);
+
+        return () => {
+          if (envTexture) envTexture.dispose();
+        };
+      } catch {
+        if (!disposed) setStatus('error');
+      }
+    };
+
+    init();
+    return () => {
+      disposed = true;
+      if (rafId) window.cancelAnimationFrame(rafId);
+      const ctx = sceneRef.current;
+      if (ctx) {
+        ctx.mats?.disposeAll?.();
+        ctx.renderer?.dispose?.();
+        sceneRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const ctx = sceneRef.current;
+    if (!ctx || status !== 'ready') return;
+    if (ctx.vehMesh) {
+      ctx.holder.remove(ctx.vehMesh);
+      ctx.vehMesh.traverse((obj: any) => {
+        if (obj.geometry) obj.geometry.dispose();
+      });
+      ctx.vehMesh = null;
+    }
+    const vm = buildCustomVehicle3D(ctx.THREE, ctx.mats, ctx.textures?.shadowTex || null, vehicle, false);
+    const box = new ctx.THREE.Box3().setFromObject(vm);
+    if (!box.isEmpty()) {
+      const sz = new ctx.THREE.Vector3();
+      const center = new ctx.THREE.Vector3();
+      box.getSize(sz);
+      box.getCenter(center);
+      const maxDim = Math.max(sz.x, sz.y, sz.z, 0.1);
+      const fitScale = 2.65 / maxDim;
+      vm.scale.multiplyScalar(fitScale);
+      vm.position.set(-center.x * fitScale, -box.min.y * fitScale, -center.z * fitScale);
+    }
+    ctx.holder.add(vm);
+    ctx.vehMesh = vm;
+  }, [vehicle, status]);
+
+  return (
+    <div className="relative w-full h-[196px] bg-slate-900 select-none">
+      <canvas
+        ref={canvasRef}
+        width={340}
+        height={196}
+        className="w-full h-full block cursor-grab active:cursor-grabbing"
+        onPointerDown={(e) => {
+          orbitRef.current.dragging = true;
+          orbitRef.current.lastX = e.clientX;
+          orbitRef.current.lastY = e.clientY;
+        }}
+        onPointerMove={(e) => {
+          if (!orbitRef.current.dragging) return;
+          const dx = e.clientX - orbitRef.current.lastX;
+          const dy = e.clientY - orbitRef.current.lastY;
+          orbitRef.current.lastX = e.clientX;
+          orbitRef.current.lastY = e.clientY;
+          orbitRef.current.yaw -= dx * 0.012;
+          orbitRef.current.pitch = Math.max(0.08, Math.min(1.15, orbitRef.current.pitch + dy * 0.01));
+        }}
+        onPointerUp={() => {
+          orbitRef.current.dragging = false;
+        }}
+        onPointerLeave={() => {
+          orbitRef.current.dragging = false;
+        }}
+      />
+      {status === 'loading' && (
+        <div className="absolute inset-0 flex items-center justify-center text-xs font-bold text-sky-200 bg-slate-900/90">
+          Đang tải mô hình 3D...
+        </div>
+      )}
+      {status === 'error' && (
+        <div className="absolute inset-0 flex items-center justify-center text-xs font-bold text-rose-300 bg-slate-900/95 px-3 text-center">
+          Không thể khởi tạo WebGL 3D. Vui lòng chuyển về chế độ 2D!
+        </div>
+      )}
+      <div className="pointer-events-none absolute bottom-1.5 right-2 rounded px-1.5 py-0.5 text-[10px] font-bold bg-slate-950/75 text-sky-200 border border-sky-500/40">
+        Kéo chuột để xoay 360°
+      </div>
+    </div>
+  );
+};
+
 export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
   const [, setTick] = useState(0);
   const [tab, setTab] = useState<'shop' | 'workshop'>('shop');
+  const [previewMode, setPreviewMode] = useState<'2d' | '3d'>('2d');
   const [shopSlotFilter, setShopSlotFilter] = useState<'all' | GaragePartSlot>('all');
   const [activeColorSlot, setActiveColorSlot] = useState<'bodyColor' | 'chassisColor' | 'wheelsColor' | 'engineColor' | 'addonColor'>('bodyColor');
   const [banner, setBanner] = useState<{ ok: boolean; msg: string } | null>(null);
@@ -71,6 +312,7 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
   }, [bridge]);
 
   useEffect(() => {
+    if (previewMode !== '2d') return;
     let rafId = 0;
     const start = performance.now();
     const render = (now: number) => {
@@ -86,7 +328,7 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
     };
     rafId = window.requestAnimationFrame(render);
     return () => window.cancelAnimationFrame(rafId);
-  }, [draft]);
+  }, [draft, previewMode]);
 
   const ownedSet = useMemo(() => new Set(ownedParts), [ownedParts]);
   const stats = useMemo(() => getVehicleStats(draft), [draft]);
@@ -303,26 +545,52 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-extrabold uppercase tracking-wide text-slate-600 flex items-center gap-1.5">
                   <Car className="w-4 h-4 text-blue-600" />
-                  Xem Trước Xe Đang Ghép
+                  Xem Trước Xe
                 </span>
-                {isCompleteOwned && !missingAddonPart ? (
-                  <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
-                    ✅ Đủ đồ chạy đường
-                  </span>
-                ) : (
-                  <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
-                    👀 Đang xem thử
-                  </span>
-                )}
+                <div className="flex items-center gap-1.5">
+                  <div className="inline-flex rounded-lg border border-slate-300 bg-slate-100 p-0.5 text-[10px] font-extrabold">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewMode('2d')}
+                      className={`px-2 py-0.5 rounded-md cursor-pointer transition ${
+                        previewMode === '2d' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      🖼️ 2D
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewMode('3d')}
+                      className={`px-2 py-0.5 rounded-md cursor-pointer transition ${
+                        previewMode === '3d' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      🧊 3D
+                    </button>
+                  </div>
+                  {isCompleteOwned && !missingAddonPart ? (
+                    <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
+                      ✅ Đủ đồ
+                    </span>
+                  ) : (
+                    <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+                      👀 Thử
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div className="rounded-xl overflow-hidden border-2 border-slate-800 bg-slate-900">
-                <canvas
-                  ref={canvasRef}
-                  width={340}
-                  height={196}
-                  className="w-full h-auto block"
-                />
+                {previewMode === '3d' ? (
+                  <VehiclePreview3DCanvas vehicle={draft} />
+                ) : (
+                  <canvas
+                    ref={canvasRef}
+                    width={340}
+                    height={196}
+                    className="w-full h-auto block"
+                  />
+                )}
               </div>
 
               {/* Stats row */}
@@ -602,10 +870,25 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
                         >
                           <div>
                             <div className="flex items-start justify-between gap-2">
-                              <div className="flex items-center gap-2">
-                                <span className="text-2xl leading-none">{part.icon}</span>
-                                <div>
-                                  <div className="font-extrabold text-sm text-slate-900">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <PartThumb2D
+                                  part={part}
+                                  colorHex={
+                                    part.slot === 'chassis'
+                                      ? resolvedColors.chassisColor
+                                      : part.slot === 'body'
+                                        ? resolvedColors.bodyColor
+                                        : part.slot === 'wheels'
+                                          ? resolvedColors.wheelsColor
+                                          : part.slot === 'engine'
+                                            ? resolvedColors.engineColor
+                                            : resolvedColors.addonColor
+                                  }
+                                  width={72}
+                                  height={48}
+                                />
+                                <div className="min-w-0">
+                                  <div className="font-extrabold text-sm text-slate-900 truncate">
                                     {part.name}
                                   </div>
                                   <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
@@ -693,7 +976,7 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
                                   key={part.id}
                                   type="button"
                                   onClick={() => updateDraftSlot(slot, part.id)}
-                                  className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border flex items-center gap-1.5 cursor-pointer transition ${
+                                  className={`px-2 py-1 rounded-lg text-xs font-bold border flex items-center gap-1.5 cursor-pointer transition ${
                                     active
                                       ? 'bg-blue-600 text-white border-blue-800 shadow-sm'
                                       : owned
@@ -701,7 +984,22 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
                                         : 'bg-slate-100 text-slate-400 border-dashed border-slate-300 hover:text-slate-600'
                                   }`}
                                 >
-                                  <span>{part.icon}</span>
+                                  <PartThumb2D
+                                    part={part}
+                                    colorHex={
+                                      slot === 'chassis'
+                                        ? resolvedColors.chassisColor
+                                        : slot === 'body'
+                                          ? resolvedColors.bodyColor
+                                          : slot === 'wheels'
+                                            ? resolvedColors.wheelsColor
+                                            : slot === 'engine'
+                                              ? resolvedColors.engineColor
+                                              : resolvedColors.addonColor
+                                    }
+                                    width={42}
+                                    height={28}
+                                  />
                                   <span>{part.name}</span>
                                   {!owned && (
                                     <span className="text-[10px] px-1 rounded bg-amber-100 text-amber-800">
