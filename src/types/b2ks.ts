@@ -630,6 +630,7 @@ export interface DeployedGarageVehicle {
   deployedAt: number;
   parkedLotId?: string | null;
   parkedSlotIndex?: number | null;
+  speechBubble?: { text: string; expiresAt: number } | null;
 }
 
 export type DrivingViewMode = 'third_person' | 'first_person';
@@ -650,6 +651,9 @@ export interface DrivingHudSnapshot {
   throttlePct: number;
   speedKmh: number;
   isScooter: boolean;
+  hitCount?: number;
+  peopleHitCount?: number;
+  vehicleHitCount?: number;
 }
 
 export interface Member {

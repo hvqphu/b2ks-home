@@ -11384,13 +11384,23 @@ export async function createScene3D(canvasEl) {
         pvud.lightbarL.visible = true;
         pvud.lightbarR.visible = false;
       }
+      const baseLabelY = Math.max(2.35, (pvud.roofTopY || 1.4) + 0.78);
       dynamicLabels.push({
         x: pvm.position.x,
-        y: Math.max(2.35, (pvud.roofTopY || 1.4) + 0.78),
+        y: baseLabelY,
         z: pvm.position.z,
         text: `${pvud.isScooter ? '🛵' : '🚗'} ${dv.config.name}${typeof dv.parkedSlotIndex === 'number' ? ` (Ô ${dv.parkedSlotIndex + 1})` : ''}`,
         kind: dv.ownerMemberId === me.id ? 'name-me' : 'name',
       });
+      if (dv.speechBubble && nowMs < dv.speechBubble.expiresAt) {
+        dynamicLabels.push({
+          x: pvm.position.x,
+          y: baseLabelY + 0.72,
+          z: pvm.position.z,
+          text: dv.speechBubble.text,
+          kind: 'speech-veh',
+        });
+      }
     });
 
     // 5. Tap-to-move visual marker animation
@@ -11697,13 +11707,15 @@ export async function createScene3D(canvasEl) {
                   ? 'world-float-label world-name-pill'
                   : lbl.kind === 'speech-eng'
                     ? 'world-float-label world-speech-bubble eng'
-                    : lbl.kind === 'speech'
-                      ? 'world-float-label world-speech-bubble'
-                      : lbl.kind === 'live'
-                        ? 'world-float-label world-live-banner'
-                        : lbl.kind === 'lobby'
-                          ? 'world-float-label world-live-banner lobby'
-                          : 'world-float-label world-building-sign';
+                    : lbl.kind === 'speech-veh'
+                      ? 'world-float-label world-speech-bubble veh'
+                      : lbl.kind === 'speech'
+                        ? 'world-float-label world-speech-bubble'
+                        : lbl.kind === 'live'
+                          ? 'world-float-label world-live-banner'
+                          : lbl.kind === 'lobby'
+                            ? 'world-float-label world-live-banner lobby'
+                            : 'world-float-label world-building-sign';
         if (el.className !== cls) el.className = cls;
       }
     }

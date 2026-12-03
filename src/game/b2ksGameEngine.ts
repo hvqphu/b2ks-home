@@ -632,6 +632,13 @@ export function initB2KSGameEngine() {
   let fpGasHold = false;
   let fpBrakeHold = false;
   let lastSidewalkToastAt = 0;
+  let drivingHitCount = 0;
+  let drivingPeopleHitCount = 0;
+  let drivingVehicleHitCount = 0;
+  let drivingBoardedAtPerf = 0;
+  const drivingHitLastAt = new Map<string, number>();
+  const drivingHitPrevOverlap = new Set<string>();
+  const drivingHitCurOverlapTmp = new Set<string>();
 
   function resetDrivingTelemetry() {
     fpSpeedPx = 0;
@@ -640,6 +647,11 @@ export function initB2KSGameEngine() {
     fpSteerHold = 0;
     fpGasHold = false;
     fpBrakeHold = false;
+    drivingHitCount = 0;
+    drivingPeopleHitCount = 0;
+    drivingVehicleHitCount = 0;
+    drivingHitLastAt.clear();
+    drivingHitPrevOverlap.clear();
   }
 
   function setDrivingViewModeRuntime(mode: DrivingViewMode) {
@@ -753,7 +765,10 @@ export function initB2KSGameEngine() {
       viewMode: isDriving ? drivingViewMode : 'third_person',
       throttlePct: Math.round(fpThrottlePct),
       speedKmh: isDriving ? Math.round(Math.abs(fpSpeedPx) * 8.5) : 0,
-      isScooter: isScooterVehicle(sampleVeh)
+      isScooter: isScooterVehicle(sampleVeh),
+      hitCount: isDriving ? drivingHitCount : 0,
+      peopleHitCount: isDriving ? drivingPeopleHitCount : 0,
+      vehicleHitCount: isDriving ? drivingVehicleHitCount : 0
     };
   }
 
@@ -921,6 +936,8 @@ export function initB2KSGameEngine() {
     const vehIconEl = document.getElementById('fp-veh-icon');
     const vehNameEl = document.getElementById('fp-veh-name');
     const speedEl = document.getElementById('fp-speed-kmh');
+    const fpHitsBadgeEl = document.getElementById('fp-veh-hits-badge');
+    const fpHitsCountEl = document.getElementById('fp-veh-hits-count');
     const throttleLbl = document.getElementById('fp-throttle-label');
     const throttlePctEl = document.getElementById('fp-throttle-pct');
     const sliderEl = document.getElementById('fp-throttle-slider') as HTMLInputElement | null;
@@ -934,6 +951,12 @@ export function initB2KSGameEngine() {
     if (vehIconEl) vehIconEl.textContent = snap.isScooter ? '🛵' : '🚗';
     if (vehNameEl) vehNameEl.textContent = snap.deployedVehicleName || 'Xe tự chế';
     if (speedEl) speedEl.textContent = String(snap.speedKmh);
+    const hitsTotal = snap.hitCount ?? drivingHitCount;
+    if (fpHitsCountEl) fpHitsCountEl.textContent = String(hitsTotal);
+    if (fpHitsBadgeEl) {
+      fpHitsBadgeEl.classList.toggle('is-danger', hitsTotal > 5);
+      fpHitsBadgeEl.title = `Đụng: ${hitsTotal} lần (Người: ${snap.peopleHitCount ?? drivingPeopleHitCount} · Xe: ${snap.vehicleHitCount ?? drivingVehicleHitCount})`;
+    }
     if (throttleLbl) {
       throttleLbl.innerHTML = `${snap.isScooter ? '🛵 Ga' : '🦶 Ga'} <b id="fp-throttle-pct">${Math.round(fpThrottlePct)}%</b>`;
     } else if (throttlePctEl) {
@@ -4208,6 +4231,8 @@ export function initB2KSGameEngine() {
     const subRow = document.getElementById('hud-driving-subrow');
     const viewSwitchBtn = document.getElementById('hud-view-switch-btn');
     const honkBtn = document.getElementById('hud-honk-btn');
+    const hitsPill = document.getElementById('hud-veh-hits-pill');
+    const hitsCountEl = document.getElementById('hud-veh-hits-count');
     const showVehicleBar =
       isGameUnlocked &&
       user.scene === 'neighborhood' &&
@@ -4236,10 +4261,17 @@ export function initB2KSGameEngine() {
     if (honkBtn) {
       honkBtn.style.display = isGameUnlocked && vSnap.isDriving ? 'inline-flex' : 'none';
     }
+    if (hitsPill) {
+      const hitTotal = vSnap.hitCount ?? 0;
+      hitsPill.style.display = isGameUnlocked && vSnap.isDriving ? 'inline-flex' : 'none';
+      hitsPill.classList.toggle('is-danger', hitTotal > 5);
+      hitsPill.title = `Đụng: ${hitTotal} lần (Người: ${vSnap.peopleHitCount ?? 0} · Xe: ${vSnap.vehicleHitCount ?? 0})`;
+      if (hitsCountEl) hitsCountEl.textContent = String(hitTotal);
+    }
     syncFpCockpitLiveUI(user);
 
     const petSummary = getMemberPetBonuses(user);
-    const sig = `${brand}|${visiting ? visitingWorld?.visitSlug : ''}|${user.id}|${user.name}|${user.role}|${user.age || ''}|${user.outfit}|${user.points}|${lighting.label}|${currentWeather?.condition || ''}|${currentWeather?.tempC || ''}|${currentWeather?.locationLabel || ''}|${locText}|${deviceConfig.isLockedToMember}|${unreadCount}|${pendingTasksCount}|${overdueTasksCount}|${pendingCWCount}|${petSummary.pet?.id || ''}|${petSummary.pet?.stage || 0}|${activeNavTargetId || ''}|${showAdminAnnBtn}|${globalAdminAnnouncement.updatedAt}|${hasUnreadAnn}|${vSnap.deployedVehicleId || ''}|${vSnap.isDriving}|${vSnap.isNearDeployedVehicle}|${vSnap.viewMode}`;
+    const sig = `${brand}|${visiting ? visitingWorld?.visitSlug : ''}|${user.id}|${user.name}|${user.role}|${user.age || ''}|${user.outfit}|${user.points}|${lighting.label}|${currentWeather?.condition || ''}|${currentWeather?.tempC || ''}|${currentWeather?.locationLabel || ''}|${locText}|${deviceConfig.isLockedToMember}|${unreadCount}|${pendingTasksCount}|${overdueTasksCount}|${pendingCWCount}|${petSummary.pet?.id || ''}|${petSummary.pet?.stage || 0}|${activeNavTargetId || ''}|${showAdminAnnBtn}|${globalAdminAnnouncement.updatedAt}|${hasUnreadAnn}|${vSnap.deployedVehicleId || ''}|${vSnap.isDriving}|${vSnap.isNearDeployedVehicle}|${vSnap.viewMode}|${vSnap.hitCount ?? 0}`;
     if (sig === lastHudSignature) return;
     lastHudSignature = sig;
 
@@ -10081,7 +10113,10 @@ export function initB2KSGameEngine() {
       if (me.isDrivingVehicle) {
         const curVeh = getActiveMemberVehicle(me);
         const parkYaw = drivingViewMode === 'first_person' ? fpHeadingYaw : (Math.PI / 2 - smoothPlayerWorldAngle);
+        const rideHitCount = drivingHitCount;
+        const shouldRemindDriving = rideHitCount > 5;
         let parkedSlotMsg = '';
+        let depRecRef: DeployedGarageVehicle | null = null;
         if (curVeh) {
           let depRec = deployedVehicles.find((dv) => dv.vehicleId === curVeh.id);
           if (!depRec) {
@@ -10096,6 +10131,7 @@ export function initB2KSGameEngine() {
             };
             deployedVehicles.push(depRec);
           }
+          depRecRef = depRec;
 
           // Check if stopped inside a Parking Lot (4 slots), avoiding slot already occupied by another car
           let matchedSlot = findParkingSlotAtPoint(me.x, me.y, activeLocs);
@@ -10135,13 +10171,31 @@ export function initB2KSGameEngine() {
             depRec.parkedSlotIndex = null;
             if (me.parkedVehicleSlots) delete me.parkedVehicleSlots[curVeh.id];
           }
+
+          if (shouldRemindDriving) {
+            depRec.speechBubble = {
+              text: 'Bạn hãy học lái xe thêm nha!',
+              expiresAt: Date.now() + 9500
+            };
+          } else {
+            depRec.speechBubble = null;
+          }
         }
         const exitSpot = findStepOutSpotFromVehicle(me.x, me.y, parkYaw, curTheme);
         me.x = exitSpot.x;
         me.y = exitSpot.y;
         exitVehicleOnSceneOrMemberChange(me);
-        AudioEngine.playClick();
-        showToast(parkedSlotMsg || `🚶 Đã xuống xe "${curVeh?.name || 'tự chế'}" (xe đang đỗ trên đường).`);
+        if (shouldRemindDriving) {
+          AudioEngine.playError();
+          showToast(
+            depRecRef
+              ? `💬 Xe nhắn nhủ (${rideHitCount} lần đụng): "Bạn hãy học lái xe thêm nha!"`
+              : `🚗 Bạn đã đụng ${rideHitCount} lần! Bạn hãy học lái xe thêm nha!`
+          );
+        } else {
+          AudioEngine.playClick();
+          showToast(parkedSlotMsg || `🚶 Đã xuống xe "${curVeh?.name || 'tự chế'}" (xe đang đỗ trên đường).`);
+        }
       } else {
         const nearestAny = getNearestDeployedVehicleFor(me, false);
         if (!nearestAny || nearestAny.dist > VEHICLE_BOARD_RADIUS) {
@@ -10160,11 +10214,13 @@ export function initB2KSGameEngine() {
         me.y = targetDv.y;
         targetDv.parkedLotId = null;
         targetDv.parkedSlotIndex = null;
+        targetDv.speechBubble = null;
         if (me.parkedVehicleSlots) delete me.parkedVehicleSlots[targetDv.vehicleId];
         fpHeadingYaw = targetDv.yaw;
         playerWorldAngle = Math.PI / 2 - fpHeadingYaw;
         smoothPlayerWorldAngle = playerWorldAngle;
         resetDrivingTelemetry();
+        drivingBoardedAtPerf = performance.now();
         controller3d?.clearTapTarget?.();
         me.isDrivingVehicle = true;
         AudioEngine.playHorn();
@@ -14162,6 +14218,61 @@ export function initB2KSGameEngine() {
     ensureSyncedThemeEntities(activeWorldState.mapTheme);
     const resolvedLocs = resolveNeighborhoodLocations(getActiveWorldLocationsState());
     const remoteActors = me.scene === 'neighborhood' ? computeRemoteNeighborhoodActors() : [];
+
+    // Track collisions against other people and other vehicles while riding
+    if (isDrivingNow && activeVehSpeed) {
+      drivingHitCurOverlapTmp.clear();
+      const myHitR = isScooterVehicle(activeVehSpeed) ? 24 : 33;
+      const inGrace = nowPerf - drivingBoardedAtPerf < 700;
+
+      const checkHitTarget = (targetId: string, tx: number, ty: number, targetR: number, isPerson: boolean, label: string) => {
+        const dist = Math.hypot(me.x - tx, me.y - ty);
+        if (dist <= myHitR + targetR) {
+          drivingHitCurOverlapTmp.add(targetId);
+          if (!inGrace && !drivingHitPrevOverlap.has(targetId)) {
+            const lastT = drivingHitLastAt.get(targetId) || 0;
+            if (nowPerf - lastT >= 1500) {
+              drivingHitLastAt.set(targetId, nowPerf);
+              drivingHitCount += 1;
+              if (isPerson) drivingPeopleHitCount += 1;
+              else drivingVehicleHitCount += 1;
+              AudioEngine.playTone(135, 'triangle', 0.14, 0.14);
+              lastHudSignature = '';
+              if (drivingHitCount === 6) {
+                showToast(`⚠️ Bạn đã đụng ${drivingHitCount} lần (${label})! Lái cẩn thận nhé!`);
+              }
+            }
+          }
+        }
+      };
+
+      if (!visiting) {
+        state.members.forEach((other) => {
+          if (other.id === me.id || other.scene !== 'neighborhood') return;
+          const otherIsCar = Boolean(other.isDrivingVehicle && getActiveMemberVehicle(other));
+          checkHitTarget(`member_${other.id}`, other.x, other.y, otherIsCar ? 32 : 16, !otherIsCar, other.name);
+        });
+        foreignNpcStates.forEach((npc) => {
+          checkHitTarget(`npc_${npc.id}`, npc.x, npc.y, 16, true, npc.name);
+        });
+      }
+      remoteActors.forEach((ra) => {
+        const raIsCar = Boolean(ra.isDrivingVehicle);
+        checkHitTarget(`remote_${ra.sessionId}`, ra.x, ra.y, raIsCar ? 32 : 16, !raIsCar, ra.displayName);
+      });
+      streetCars.forEach((sc, idx) => {
+        const scR = sc.kind === 'bus' || sc.kind === 'truck' ? 40 : sc.kind === 'car' ? 32 : 22;
+        checkHitTarget(`street_${idx}`, sc.x, sc.y, scR, false, 'xe trên phố');
+      });
+      deployedVehicles.forEach((dv) => {
+        if (!dv || dv.vehicleId === me.activeVehicleId) return;
+        const dvR = isScooterVehicle(dv.config) ? 22 : 32;
+        checkHitTarget(`parked_${dv.vehicleId}`, dv.x, dv.y, dvR, false, dv.config?.name || 'xe đang đỗ');
+      });
+
+      drivingHitPrevOverlap.clear();
+      drivingHitCurOverlapTmp.forEach((id) => drivingHitPrevOverlap.add(id));
+    }
 
     // Build multi-page Global Leader Board across all neighborhoods (strictly excluding DEMO)
     const mapMemberToLeaderRow = (m: any) => ({

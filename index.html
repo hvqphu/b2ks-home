@@ -388,6 +388,25 @@
             border-color: #15803D;
         }
 
+        .world-speech-bubble.veh {
+            background: #FEF3C7;
+            color: #92400E;
+            border: 2px solid #D97706;
+            box-shadow: 0 3px 0 #92400E;
+            font-weight: 800;
+        }
+
+        .world-speech-bubble.veh::after {
+            content: '';
+            position: absolute;
+            left: 50%;
+            bottom: -7px;
+            transform: translateX(-50%);
+            border-width: 7px 6px 0 6px;
+            border-style: solid;
+            border-color: #D97706 transparent transparent transparent;
+        }
+
         #rpg-chat-bar {
             position: fixed;
             bottom: 78px;
@@ -534,6 +553,28 @@
             color: #FFFFFF;
         }
 
+        .hud-vehicle-hits-pill {
+            border-radius: 999px;
+            padding: 5px 10px;
+            font-size: 11.5px;
+            font-weight: 800;
+            background: #FFFBEB;
+            color: #92400E;
+            border: 2px solid #F59E0B;
+            box-shadow: 0 3px 0 #0F172A;
+            display: none;
+            align-items: center;
+            gap: 4px;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .hud-vehicle-hits-pill.is-danger {
+            background: #FEE2E2;
+            color: #991B1B;
+            border-color: #DC2626;
+        }
+
         #fp-driving-hud {
             position: fixed;
             inset: 0;
@@ -591,6 +632,24 @@
             font-size: 11px;
             font-weight: 800;
             font-variant-numeric: tabular-nums;
+        }
+
+        .fp-hits-badge {
+            background: rgba(120, 53, 15, 0.88);
+            color: #FDE68A;
+            border: 1.5px solid #F59E0B;
+            border-radius: 999px;
+            padding: 1px 7px;
+            font-size: 11px;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+        }
+
+        .fp-hits-badge.is-danger {
+            background: rgba(153, 27, 27, 0.92);
+            color: #FEE2E2;
+            border-color: #F87171;
         }
 
         .fp-hud-quick-actions {
@@ -810,7 +869,7 @@
                 gap: 6px;
             }
             #fp-veh-name {
-                max-width: 96px;
+                max-width: 72px;
             }
             .fp-steer-group {
                 left: 10px;
@@ -1810,13 +1869,16 @@
         <button type="button" class="hud-vehicle-btn" id="hud-drive-btn" onclick="window.B2KS?.toggleDrivingVehicle?.()" title="Lên/xuống xe tự chế (phím V)">
             🚗 Lên xe
         </button>
-        <div id="hud-driving-subrow" style="display:none; gap:6px; flex-wrap:wrap;">
+        <div id="hud-driving-subrow" style="display:none; gap:6px; flex-wrap:wrap; align-items:center;">
             <button type="button" class="hud-vehicle-view-btn" id="hud-view-switch-btn" onclick="window.B2KS?.toggleDrivingViewMode?.()" title="Chuyển góc nhìn 1P / 3P khi lái xe (phím C)">
                 🎥 Góc nhìn 1P
             </button>
             <button type="button" class="hud-vehicle-honk-btn" id="hud-honk-btn" onclick="window.B2KS?.honkVehicleHorn?.()" title="Bấm còi xe">
                 📯 Bấm còi
             </button>
+            <span class="hud-vehicle-hits-pill" id="hud-veh-hits-pill" title="Số lần đụng người khác hoặc xe khác trong chuyến đi này">
+                💥 Đụng: <b id="hud-veh-hits-count">0</b>
+            </span>
         </div>
     </div>
 
@@ -1827,6 +1889,7 @@
                 <span id="fp-veh-icon">🚗</span>
                 <span id="fp-veh-name">Xe tự chế</span>
                 <span class="fp-speed-badge"><b id="fp-speed-kmh">0</b> km/h</span>
+                <span class="fp-hits-badge" id="fp-veh-hits-badge" title="Số lần đụng người khác hoặc xe khác">💥 <b id="fp-veh-hits-count">0</b></span>
             </div>
             <div class="fp-hud-quick-actions">
                 <button type="button" class="fp-quick-btn" onclick="window.B2KS?.honkVehicleHorn?.()" title="Bấm còi">📯</button>
