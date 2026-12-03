@@ -17,6 +17,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -24,8 +25,34 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+      - name: Cache Bun packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock', 'package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
       - name: Install dependencies
-        run: npm install --legacy-peer-deps
+        env:
+          NODE_OPTIONS: '--dns-result-order=ipv4first'
+        run: |
+          for i in 1 2 3; do
+            echo "Attempt $i: installing with bun..."
+            if bun install --frozen-lockfile; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Retrying unlocked bun install or hardened npm fallback..."
+          bun install || (
+            npm config set fetch-retries 5 &&
+            npm config set fetch-retry-mintimeout 20000 &&
+            npm config set fetch-retry-maxtimeout 120000 &&
+            npm config set maxsockets 4 &&
+            npm install --legacy-peer-deps --no-audit --no-fund
+          )
       - name: Build Vite + PWA
         run: npm run build
       - name: Support legacy /docs/ URL redirect
