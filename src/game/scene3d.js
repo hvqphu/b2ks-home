@@ -3359,60 +3359,62 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
 
     let lightbarL = null;
     let lightbarR = null;
-    if (adTag === 'bumper') {
-      const crashBar = makeTubeCurve3D(
-        THREE,
-        [
-          [-0.27, deckY + 0.18 * htScale, wheelZ * 0.48],
-          [-0.30, deckY + 0.22 * htScale, wheelZ + 0.12],
-          [0, deckY + 0.24 * htScale, wheelZ + 0.19],
-          [0.30, deckY + 0.22 * htScale, wheelZ + 0.12],
-          [0.27, deckY + 0.18 * htScale, wheelZ * 0.48],
-        ],
-        0.028,
-        16,
-        8,
-        adMat
-      );
-      g.add(crashBar);
-    } else if (adTag === 'spoiler') {
-      const wing = makeBox(THREE, 0.68, 0.05, 0.19, adMat);
-      wing.rotation.x = 0.15;
-      wing.position.set(0, seatY + 0.16, -wheelZ - 0.16);
-      [-0.22, 0.22].forEach((sx) => {
-        const pylon = makeBox(THREE, 0.04, 0.14, 0.12, darkMetal);
-        pylon.position.set(sx, seatY + 0.09, -wheelZ - 0.14);
-        g.add(pylon);
-      });
-      g.add(wing);
-    } else if (adTag === 'lightbar') {
-      const pod = makeBox(THREE, 0.44, 0.05, 0.16, darkMetal);
-      pod.position.set(0, seatY + 0.14, -wheelZ - 0.06);
-      lightbarL = makeBox(THREE, 0.18, 0.12, 0.14, mats.get('#EF4444', { emissive: '#EF4444', emissiveIntensity: 1.5 }), false, false);
-      lightbarL.position.set(-0.11, seatY + 0.22, -wheelZ - 0.06);
-      lightbarR = makeBox(THREE, 0.18, 0.12, 0.14, mats.get('#3B82F6', { emissive: '#3B82F6', emissiveIntensity: 1.5 }), false, false);
-      lightbarR.position.set(0.11, seatY + 0.22, -wheelZ - 0.06);
-      g.add(pod, lightbarL, lightbarR);
-    } else if (adTag === 'rocket') {
-      [-0.19, 0.19].forEach((rx) => {
-        const nozzle = makeLatheProfile3D(
+    if (hasAd) {
+      if (adTag === 'bumper') {
+        const crashBar = makeTubeCurve3D(
           THREE,
           [
-            [0.09, 0.24],
-            [0.10, 0.06],
-            [0.05, -0.04],
-            [0.11, -0.22],
+            [-0.27, deckY + 0.18 * htScale, wheelZ * 0.48],
+            [-0.30, deckY + 0.22 * htScale, wheelZ + 0.12],
+            [0, deckY + 0.24 * htScale, wheelZ + 0.19],
+            [0.30, deckY + 0.22 * htScale, wheelZ + 0.12],
+            [0.27, deckY + 0.18 * htScale, wheelZ * 0.48],
           ],
-          14,
+          0.028,
+          16,
+          8,
           adMat
         );
-        nozzle.rotation.x = Math.PI / 2;
-        nozzle.position.set(rx, deckY + 0.28, -wheelZ - 0.24);
-        const flame = makeCone(THREE, 0.08, 0.30, 8, mats.get('#F97316', { emissive: '#FB923C', emissiveIntensity: 2.2 }), false, false);
-        flame.rotation.x = -Math.PI / 2;
-        flame.position.set(rx, deckY + 0.28, -wheelZ - 0.56);
-        g.add(nozzle, flame);
-      });
+        g.add(crashBar);
+      } else if (adTag === 'spoiler') {
+        const wing = makeBox(THREE, 0.68, 0.05, 0.19, adMat);
+        wing.rotation.x = 0.15;
+        wing.position.set(0, seatY + 0.16, -wheelZ - 0.16);
+        [-0.22, 0.22].forEach((sx) => {
+          const pylon = makeBox(THREE, 0.04, 0.14, 0.12, darkMetal);
+          pylon.position.set(sx, seatY + 0.09, -wheelZ - 0.14);
+          g.add(pylon);
+        });
+        g.add(wing);
+      } else if (adTag === 'lightbar') {
+        const pod = makeBox(THREE, 0.44, 0.05, 0.16, darkMetal);
+        pod.position.set(0, seatY + 0.14, -wheelZ - 0.06);
+        lightbarL = makeBox(THREE, 0.18, 0.12, 0.14, mats.get('#EF4444', { emissive: '#EF4444', emissiveIntensity: 1.5 }), false, false);
+        lightbarL.position.set(-0.11, seatY + 0.22, -wheelZ - 0.06);
+        lightbarR = makeBox(THREE, 0.18, 0.12, 0.14, mats.get('#3B82F6', { emissive: '#3B82F6', emissiveIntensity: 1.5 }), false, false);
+        lightbarR.position.set(0.11, seatY + 0.22, -wheelZ - 0.06);
+        g.add(pod, lightbarL, lightbarR);
+      } else if (adTag === 'rocket') {
+        [-0.19, 0.19].forEach((rx) => {
+          const nozzle = makeLatheProfile3D(
+            THREE,
+            [
+              [0.09, 0.24],
+              [0.10, 0.06],
+              [0.05, -0.04],
+              [0.11, -0.22],
+            ],
+            14,
+            adMat
+          );
+          nozzle.rotation.x = Math.PI / 2;
+          nozzle.position.set(rx, deckY + 0.28, -wheelZ - 0.24);
+          const flame = makeCone(THREE, 0.08, 0.30, 8, mats.get('#F97316', { emissive: '#FB923C', emissiveIntensity: 2.2 }), false, false);
+          flame.rotation.x = -Math.PI / 2;
+          flame.position.set(rx, deckY + 0.28, -wheelZ - 0.56);
+          g.add(nozzle, flame);
+        });
+      }
     }
 
     g.userData = {
@@ -3464,7 +3466,7 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
   const hasOpenCockpit = isSuper || bdTag === 'open';
   const cabinRearZ = -hullLen * 0.21;
   const cabinFrontZ = hullLen * 0.19;
-  const seatZ = -hullLen * 0.06;
+  const seatZ = bdTag === 'pickup' ? hullLen * 0.06 : -hullLen * 0.06;
   const tubFloorY = hullBaseY + 0.12 * htScale;
 
   if (hasBd) {
@@ -3725,6 +3727,7 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
         ? deckTopY - 0.40
         : deckTopY - 0.36;
 
+  let steerWheelInner = null;
   if (hasBd) {
     const interiorBaseY = hasOpenCockpit ? tubFloorY : deckTopY;
     const centerConsole = makeBox(THREE, 0.16, 0.22 * htScale, hullLen * 0.36, gunMetal);
@@ -3761,7 +3764,7 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
     const steerWheelCol = new THREE.Group();
     steerWheelCol.position.set(0, dashY + 0.16 * htScale, seatZ + 0.22);
     steerWheelCol.rotation.x = Math.PI / 3;
-    const steerWheelInner = new THREE.Group();
+    steerWheelInner = new THREE.Group();
     const steerWheel = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.024, 6, 16), darkMetal);
     const steerHub = makeCyl(THREE, 0.038, 0.038, 0.03, 8, chromeMat);
     steerHub.rotation.x = Math.PI / 2;
@@ -4002,122 +4005,124 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
   // Phụ kiện (adMat)
   let lightbarL = null;
   let lightbarR = null;
-  if (hasAd && adTag === 'bumper') {
-    const bullBar = makeTubeCurve3D(
-      THREE,
-      [
-        [-hullW * 0.42, hullBaseY + 0.10, frontZ + 0.06],
-        [-hullW * 0.38, hullCenterY + 0.18 * htScale, frontZ + 0.18],
-        [0, hullCenterY + 0.20 * htScale, frontZ + 0.21],
-        [hullW * 0.38, hullCenterY + 0.18 * htScale, frontZ + 0.18],
-        [hullW * 0.42, hullBaseY + 0.10, frontZ + 0.06],
-      ],
-      0.045,
-      18,
-      8,
-      adMat
-    );
-    const crossBeam = makeBox(THREE, hullW * 0.78, 0.06, 0.06, adMat);
-    crossBeam.position.set(0, hullCenterY + 0.02, frontZ + 0.18);
-    [-0.22, 0.22].forEach((fx) => {
-      const fog = makeCyl(THREE, 0.075, 0.075, 0.06, 10, headMat, false, false);
-      fog.rotation.x = Math.PI / 2;
-      fog.position.set(fx, hullCenterY + 0.07, frontZ + 0.21);
-      g.add(fog);
-    });
-    g.add(bullBar, crossBeam);
-  } else if (adTag === 'spoiler') {
-    [-hullW * 0.34, hullW * 0.34].forEach((sx) => {
-      const strut = makeExtrudeZShapeToX(
+  if (hasAd) {
+    if (adTag === 'bumper') {
+      const bullBar = makeTubeCurve3D(
         THREE,
         [
-          [rearZ + 0.18, deckTopY - 0.02],
-          [rearZ + 0.32, deckTopY - 0.02],
-          [rearZ + 0.16, deckTopY + 0.36 * htScale],
-          [rearZ + 0.06, deckTopY + 0.36 * htScale],
+          [-hullW * 0.42, hullBaseY + 0.10, frontZ + 0.06],
+          [-hullW * 0.38, hullCenterY + 0.18 * htScale, frontZ + 0.18],
+          [0, hullCenterY + 0.20 * htScale, frontZ + 0.21],
+          [hullW * 0.38, hullCenterY + 0.18 * htScale, frontZ + 0.18],
+          [hullW * 0.42, hullBaseY + 0.10, frontZ + 0.06],
         ],
-        0.07,
-        0.01,
-        0.01,
-        darkMetal
-      );
-      strut.position.x = sx;
-      g.add(strut);
-    });
-    const wing = makeBox(THREE, hullW * 1.04, 0.07, 0.32, adMat);
-    wing.rotation.x = 0.16;
-    wing.position.set(0, deckTopY + 0.38 * htScale, rearZ + 0.10);
-    [-hullW * 0.52, hullW * 0.52].forEach((ex) => {
-      const plate = makeBox(THREE, 0.04, 0.19 * htScale, 0.36, adMat);
-      plate.position.set(ex, deckTopY + 0.37 * htScale, rearZ + 0.10);
-      g.add(plate);
-    });
-    g.add(wing);
-  } else if (adTag === 'lightbar') {
-    const barBaseY = bdTag === 'open' ? deckTopY + 0.48 * htScale : roofTopY + 0.08;
-    const barZ = bdTag === 'open' ? -hullLen * 0.24 : 0;
-    const mount = makeBox(THREE, 0.78, 0.055, 0.22, darkMetal);
-    mount.position.set(0, barBaseY - 0.05, barZ);
-    lightbarL = makeBox(
-      THREE,
-      0.34,
-      0.15,
-      0.22,
-      mats.get('#EF4444', { emissive: '#EF4444', emissiveIntensity: 1.5 }),
-      false,
-      false
-    );
-    lightbarL.position.set(-0.20, barBaseY, barZ);
-    lightbarR = makeBox(
-      THREE,
-      0.34,
-      0.15,
-      0.22,
-      mats.get('#3B82F6', { emissive: '#3B82F6', emissiveIntensity: 1.5 }),
-      false,
-      false
-    );
-    lightbarR.position.set(0.20, barBaseY, barZ);
-    g.add(mount, lightbarL, lightbarR);
-  } else if (adTag === 'rocket') {
-    [-0.26, 0.26].forEach((rx) => {
-      const pod = makeLatheProfile3D(
-        THREE,
-        [
-          [0.14, 0.40],
-          [0.15, 0.06],
-          [0.08, -0.05],
-          [0.16, -0.26],
-        ],
-        16,
+        0.045,
+        18,
+        8,
         adMat
       );
-      pod.rotation.x = Math.PI / 2;
-      pod.position.set(rx, deckTopY + 0.12, rearZ - 0.14);
-      const flameOuter = makeCone(
+      const crossBeam = makeBox(THREE, hullW * 0.78, 0.06, 0.06, adMat);
+      crossBeam.position.set(0, hullCenterY + 0.02, frontZ + 0.18);
+      [-0.22, 0.22].forEach((fx) => {
+        const fog = makeCyl(THREE, 0.075, 0.075, 0.06, 10, headMat, false, false);
+        fog.rotation.x = Math.PI / 2;
+        fog.position.set(fx, hullCenterY + 0.07, frontZ + 0.21);
+        g.add(fog);
+      });
+      g.add(bullBar, crossBeam);
+    } else if (adTag === 'spoiler') {
+      [-hullW * 0.34, hullW * 0.34].forEach((sx) => {
+        const strut = makeExtrudeZShapeToX(
+          THREE,
+          [
+            [rearZ + 0.18, deckTopY - 0.02],
+            [rearZ + 0.32, deckTopY - 0.02],
+            [rearZ + 0.16, deckTopY + 0.36 * htScale],
+            [rearZ + 0.06, deckTopY + 0.36 * htScale],
+          ],
+          0.07,
+          0.01,
+          0.01,
+          darkMetal
+        );
+        strut.position.x = sx;
+        g.add(strut);
+      });
+      const wing = makeBox(THREE, hullW * 1.04, 0.07, 0.32, adMat);
+      wing.rotation.x = 0.16;
+      wing.position.set(0, deckTopY + 0.38 * htScale, rearZ + 0.10);
+      [-hullW * 0.52, hullW * 0.52].forEach((ex) => {
+        const plate = makeBox(THREE, 0.04, 0.19 * htScale, 0.36, adMat);
+        plate.position.set(ex, deckTopY + 0.37 * htScale, rearZ + 0.10);
+        g.add(plate);
+      });
+      g.add(wing);
+    } else if (adTag === 'lightbar') {
+      const barBaseY = bdTag === 'open' ? deckTopY + 0.48 * htScale : roofTopY + 0.08;
+      const barZ = bdTag === 'open' ? -hullLen * 0.24 : 0;
+      const mount = makeBox(THREE, 0.78, 0.055, 0.22, darkMetal);
+      mount.position.set(0, barBaseY - 0.05, barZ);
+      lightbarL = makeBox(
         THREE,
-        0.13,
-        0.40,
-        10,
-        mats.get('#F97316', { emissive: '#FB923C', emissiveIntensity: 2.0 }),
+        0.34,
+        0.15,
+        0.22,
+        mats.get('#EF4444', { emissive: '#EF4444', emissiveIntensity: 1.5 }),
         false,
         false
       );
-      flameOuter.rotation.x = -Math.PI / 2;
-      flameOuter.position.set(rx, deckTopY + 0.12, rearZ - 0.56);
-      const flameCore = makeCone(
+      lightbarL.position.set(-0.20, barBaseY, barZ);
+      lightbarR = makeBox(
         THREE,
-        0.07,
-        0.24,
-        8,
-        mats.get('#FEF08A', { emissive: '#FDE047', emissiveIntensity: 2.6 }),
+        0.34,
+        0.15,
+        0.22,
+        mats.get('#3B82F6', { emissive: '#3B82F6', emissiveIntensity: 1.5 }),
         false,
         false
       );
-      flameCore.rotation.x = -Math.PI / 2;
-      flameCore.position.set(rx, deckTopY + 0.12, rearZ - 0.48);
-      g.add(pod, flameOuter, flameCore);
-    });
+      lightbarR.position.set(0.20, barBaseY, barZ);
+      g.add(mount, lightbarL, lightbarR);
+    } else if (adTag === 'rocket') {
+      [-0.26, 0.26].forEach((rx) => {
+        const pod = makeLatheProfile3D(
+          THREE,
+          [
+            [0.14, 0.40],
+            [0.15, 0.06],
+            [0.08, -0.05],
+            [0.16, -0.26],
+          ],
+          16,
+          adMat
+        );
+        pod.rotation.x = Math.PI / 2;
+        pod.position.set(rx, deckTopY + 0.12, rearZ - 0.14);
+        const flameOuter = makeCone(
+          THREE,
+          0.13,
+          0.40,
+          10,
+          mats.get('#F97316', { emissive: '#FB923C', emissiveIntensity: 2.0 }),
+          false,
+          false
+        );
+        flameOuter.rotation.x = -Math.PI / 2;
+        flameOuter.position.set(rx, deckTopY + 0.12, rearZ - 0.56);
+        const flameCore = makeCone(
+          THREE,
+          0.07,
+          0.24,
+          8,
+          mats.get('#FEF08A', { emissive: '#FDE047', emissiveIntensity: 2.6 }),
+          false,
+          false
+        );
+        flameCore.rotation.x = -Math.PI / 2;
+        flameCore.position.set(rx, deckTopY + 0.12, rearZ - 0.48);
+        g.add(pod, flameOuter, flameCore);
+      });
+    }
   }
 
   g.userData = {
