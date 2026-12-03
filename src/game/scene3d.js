@@ -15,6 +15,8 @@ import { buildCatalogItem3D, buildProceduralLabItem3D } from './itemModels3d';
 import {
   MAP_FENCE_Y,
   STREET_WORLD,
+  getParkingLotAccessRoadRects,
+  getParkingLotSlots,
   getRiverCenterYAtX,
   getTerrainLayoutConfig,
   isPointInBlockedWater,
@@ -2332,6 +2334,81 @@ function buildOutdoorLandmark3D(THREE, mats, type, x, z, isNight = false, rotY =
     const outerGlowRing = new THREE.Mesh(new THREE.TorusGeometry(2.15, 0.08, 8, 28), crystalMat);
     outerGlowRing.position.set(0, 2.75, 0);
     g.add(outerGlowRing);
+  } else if (type === 'parking_lot') {
+    const lotW = 290 * WORLD_SCALE;
+    const lotD = 190 * WORLD_SCALE;
+    const tarmacMat = mats.get('#334155', { roughness: 0.88 });
+    const curbMat = mats.get('#CBD5E1', { roughness: 0.72 });
+    const yellowMat = mats.get('#FACC15', { roughness: 0.45 });
+    const darkStopMat = mats.get('#1E293B', { roughness: 0.65 });
+    const pylonMat = mats.get('#0EA5E9', { roughness: 0.35, metalness: 0.35 });
+    const signBoardMat = mats.get('#1E3A8A', {
+      roughness: 0.3,
+      emissive: '#1D4ED8',
+      emissiveIntensity: isNight ? 0.9 : 0.2,
+    });
+    const lampMat = mats.get('#FEF08A', {
+      emissive: '#FDE047',
+      emissiveIntensity: isNight ? 2.6 : 0.35,
+    });
+
+    const pad = makeBox(THREE, lotW, 0.16, lotD, tarmacMat, false, true);
+    pad.position.set(0, 0.08, 0);
+    g.add(pad);
+
+    // Concrete curbs (north back wall, west/east sides, south side with central entry gap)
+    const curbBack = makeBox(THREE, lotW + 0.5, 0.30, 0.42, curbMat, true, true);
+    curbBack.position.set(0, 0.16, -lotD * 0.5 - 0.12);
+    const curbLeft = makeBox(THREE, 0.42, 0.30, lotD + 0.5, curbMat, true, true);
+    curbLeft.position.set(-lotW * 0.5 - 0.12, 0.16, 0);
+    const curbRight = curbLeft.clone();
+    curbRight.position.x = lotW * 0.5 + 0.12;
+    const wingW = (lotW - 3.6) * 0.5;
+    const curbFrontL = makeBox(THREE, wingW, 0.30, 0.42, curbMat, true, true);
+    curbFrontL.position.set(-lotW * 0.5 + wingW * 0.5, 0.16, lotD * 0.5 + 0.12);
+    const curbFrontR = curbFrontL.clone();
+    curbFrontR.position.x = lotW * 0.5 - wingW * 0.5;
+    g.add(curbBack, curbLeft, curbRight, curbFrontL, curbFrontR);
+
+    // 4 marked parking bays (-96, -32, +32, +96 world-px offsets = -4.8, -1.6, +1.6, +4.8 3D units)
+    const bayWidth = 3.2;
+    const bayDepth = 5.4;
+    const bayStartZ = -lotD * 0.5 + 0.55;
+    [-6.4, -3.2, 0, 3.2, 6.4].forEach((lx) => {
+      const divider = makeBox(THREE, 0.13, 0.03, bayDepth, yellowMat, false, false);
+      divider.position.set(lx, 0.175, bayStartZ + bayDepth * 0.5);
+      g.add(divider);
+    });
+    [-4.8, -1.6, 1.6, 4.8].forEach((bx, bayIdx) => {
+      const wStop = makeBox(THREE, 1.95, 0.18, 0.32, bayIdx % 2 === 0 ? yellowMat : darkStopMat, true, false);
+      wStop.position.set(bx, 0.22, bayStartZ + 0.55);
+      const backMarker = makeBox(THREE, 1.25, 0.03, 0.42, yellowMat, false, false);
+      backMarker.position.set(bx, 0.172, bayStartZ + bayDepth - 0.45);
+      g.add(wStop, backMarker);
+    });
+
+    // Overhead Parking Gantry Arch at south entrance
+    [-2.05, 2.05].forEach((px) => {
+      const post = makeCyl(THREE, 0.16, 0.19, 3.6, 8, pylonMat);
+      post.position.set(px, 1.8, lotD * 0.5 - 0.15);
+      const bulb = makeSphere(THREE, 0.2, 8, 6, lampMat, false, false);
+      bulb.position.set(px, 3.7, lotD * 0.5 - 0.15);
+      g.add(post, bulb);
+    });
+    const header = makeBox(THREE, 4.8, 0.85, 0.42, signBoardMat, true, false);
+    header.position.set(0, 3.45, lotD * 0.5 - 0.15);
+    const pBadge = makeBox(THREE, 0.9, 0.65, 0.48, yellowMat, false, false);
+    pBadge.position.set(-1.65, 3.45, lotD * 0.5 - 0.15);
+    g.add(header, pBadge);
+
+    // Compact parking ticket / booth kiosk on right apron
+    const kiosk = makeBox(THREE, 1.45, 2.1, 1.45, mats.get('#F8FAFC', { roughness: 0.55 }), true, true);
+    kiosk.position.set(lotW * 0.5 - 1.15, 1.05, lotD * 0.5 - 1.25);
+    const kioskRoof = makeBox(THREE, 1.75, 0.28, 1.75, pylonMat, true, false);
+    kioskRoof.position.set(lotW * 0.5 - 1.15, 2.22, lotD * 0.5 - 1.25);
+    const kioskGlass = makeBox(THREE, 1.5, 0.72, 1.05, mats.get(isNight ? '#FEF08A' : '#7DD3FC', { emissive: isNight ? '#FBBF24' : null, emissiveIntensity: 0.8 }), false, false);
+    kioskGlass.position.set(lotW * 0.5 - 1.15, 1.45, lotD * 0.5 - 1.25);
+    g.add(kiosk, kioskRoof, kioskGlass);
   }
 
   return g;
@@ -2782,15 +2859,39 @@ function makeDetailedWheel3D(THREE, mats, radius, width, whTag, wheelColMat, dar
  * Dựng xe tự lắp ghép từ Mini Garage theo tham số (+Z là mũi xe để khớp hướng nhân vật)
  * - Scooter: đúng 2 bánh đặt thẳng hàng X = 0, phuộc ống lồng, tay lái cong, hộp CVT, pô vát nhiệt, lò xo xoắn
  * - 4 dòng Ô tô: vỏ điêu khắc ExtrudeGeometry bo cạnh theo từng dòng khung & mui, nội thất ghế + vô lăng qua kính trong
+ * @param {any} THREE
+ * @param {any} mats
+ * @param {any} shadowTex
+ * @param {any} vehicleCfg
+ * @param {boolean} [isNight]
+ * @param {{ isDraft?: boolean; unownedSlots?: Partial<Record<string, boolean>> } | null} [previewOpts]
  */
-function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = false) {
+function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = false, previewOpts = null) {
   const g = new THREE.Group();
+  const isDraft = Boolean(previewOpts?.isDraft);
+  const unownedSlots = previewOpts?.unownedSlots || {};
   const ch = getGaragePart(vehicleCfg.chassisId);
   const bd = getGaragePart(vehicleCfg.bodyId);
   const wh = getGaragePart(vehicleCfg.wheelsId);
   const eng = getGaragePart(vehicleCfg.engineId);
   const ad = getGaragePart(vehicleCfg.addonId);
   const colors = resolveVehicleColors(vehicleCfg);
+
+  const hasCh = isDraft ? Boolean(ch && ch.slot === 'chassis') : true;
+  const hasBd = isDraft ? Boolean(bd && bd.slot === 'body') : true;
+  const hasWh = isDraft ? Boolean(wh && wh.slot === 'wheels') : true;
+  const hasEng = isDraft ? Boolean(eng && eng.slot === 'engine') : true;
+  const hasAd = isDraft ? Boolean(ad && ad.slot === 'addon' && ad.styleTag !== 'none') : true;
+
+  if (isDraft && !hasCh && !hasBd && !hasWh && !hasEng && !hasAd) {
+    // Clean empty drafting platform wireframe for blank workshop start
+    const platMat = mats.get('#38BDF8', { transparent: true, opacity: 0.25, roughness: 0.6 });
+    const plat = makeBox(THREE, 2.2, 0.05, 3.2, platMat, false, false);
+    plat.position.y = 0.04;
+    g.add(plat);
+    g.userData = { wheels: [], frontKnuckles: [], isDraftBlank: true };
+    return g;
+  }
 
   const lenScale = (ch?.lengthFactor || 1.0) * (vehicleCfg.lengthScale || 1.0);
   const htScale = vehicleCfg.heightScale || 1.0;
@@ -2802,28 +2903,42 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
   const adTag = ad?.styleTag || 'none';
   const isScooter = isScooterVehicle(vehicleCfg);
 
-  const chMat = mats.get(colors.chassisColor, { roughness: 0.38, metalness: 0.42 });
-  const bdMat = mats.get(colors.bodyColor, { roughness: 0.16, metalness: 0.36 });
-  const whMat = mats.get(colors.wheelsColor, { roughness: 0.22, metalness: 0.60 });
-  const engMat = mats.get(colors.engineColor, { roughness: 0.20, metalness: 0.78 });
-  const adMat = mats.get(colors.addonColor, { roughness: 0.28, metalness: 0.35 });
+  const makeSlotMat = (slot, hex, opts) => {
+    if (unownedSlots[slot]) {
+      return mats.get('#64748B', {
+        roughness: 0.85,
+        metalness: 0.1,
+        transparent: true,
+        opacity: 0.45,
+      });
+    }
+    return mats.get(hex, opts);
+  };
+
+  const chMat = makeSlotMat('chassis', colors.chassisColor, { roughness: 0.38, metalness: 0.42 });
+  const bdMat = makeSlotMat('body', colors.bodyColor, { roughness: 0.16, metalness: 0.36 });
+  const whMat = makeSlotMat('wheels', colors.wheelsColor, { roughness: 0.22, metalness: 0.60 });
+  const engMat = makeSlotMat('engine', colors.engineColor, { roughness: 0.20, metalness: 0.78 });
+  const adMat = makeSlotMat('addon', colors.addonColor, { roughness: 0.28, metalness: 0.35 });
 
   const darkMetal = mats.get('#1E293B', { roughness: 0.58, metalness: 0.32 });
   const gunMetal = mats.get('#334155', { roughness: 0.42, metalness: 0.56 });
   const chromeMat = mats.get('#F1F5F9', { roughness: 0.14, metalness: 0.88 });
-  const tireMat = mats.get('#0F172A', { roughness: 0.88 });
+  const tireMat = unownedSlots.wheels
+    ? mats.get('#475569', { roughness: 0.9, transparent: true, opacity: 0.48 })
+    : mats.get('#0F172A', { roughness: 0.88 });
   const leatherMat = mats.get('#1F2937', { roughness: 0.74 });
   const glassMat = mats.get(isNight ? '#FEF3C7' : '#BAE6FD', {
     roughness: 0.08,
     metalness: 0.22,
     transparent: true,
-    opacity: 0.32,
+    opacity: unownedSlots.body ? 0.22 : 0.32,
   });
   const headMat = mats.get(bdTag === 'cyber' ? '#67E8F9' : '#FEF9C3', {
     emissive: bdTag === 'cyber' ? '#06B6D4' : '#FDE047',
-    emissiveIntensity: isNight ? 2.8 : 0.9,
+    emissiveIntensity: unownedSlots.body ? 0.15 : isNight ? 2.8 : 0.9,
   });
-  const tailMat = mats.get('#EF4444', { emissive: '#DC2626', emissiveIntensity: isNight ? 2.2 : 0.65 });
+  const tailMat = mats.get('#EF4444', { emissive: '#DC2626', emissiveIntensity: unownedSlots.body ? 0.15 : isNight ? 2.2 : 0.65 });
 
   const addGroundShadow = (sw, sl) => {
     if (shadowTex) {
@@ -2849,16 +2964,19 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
 
     addGroundShadow(0.95, bikeLen * 1.15);
 
-    // Đúng 2 bánh đặt thẳng hàng X = 0 (bọc bánh trước trong steerKnuckle để xoay khi rẽ)
-    const frontWheelPivot = new THREE.Group();
-    frontWheelPivot.position.set(0, wheelR, wheelZ);
-    const frontWheel = makeDetailedWheel3D(THREE, mats, wheelR, wheelW, whTag, whMat, darkMetal, tireMat, isNight);
-    frontWheelPivot.add(frontWheel);
-    const rearWheel = makeDetailedWheel3D(THREE, mats, wheelR, wheelW, whTag, whMat, darkMetal, tireMat, isNight);
-    rearWheel.position.set(0, wheelR, -wheelZ);
-    g.add(frontWheelPivot, rearWheel);
-    const wheels = [frontWheel, rearWheel];
-    const frontKnuckles = [frontWheelPivot];
+    const wheels = [];
+    const frontKnuckles = [];
+    if (hasWh) {
+      const frontWheelPivot = new THREE.Group();
+      frontWheelPivot.position.set(0, wheelR, wheelZ);
+      const frontWheel = makeDetailedWheel3D(THREE, mats, wheelR, wheelW, whTag, whMat, darkMetal, tireMat, isNight);
+      frontWheelPivot.add(frontWheel);
+      const rearWheel = makeDetailedWheel3D(THREE, mats, wheelR, wheelW, whTag, whMat, darkMetal, tireMat, isNight);
+      rearWheel.position.set(0, wheelR, -wheelZ);
+      g.add(frontWheelPivot, rearWheel);
+      wheels.push(frontWheel, rearWheel);
+      frontKnuckles.push(frontWheelPivot);
+    }
 
     // Sàn để chân điêu khắc (step-through monocoque floorboard) + gờ chống trượt
     const floorProfile = [
@@ -3304,74 +3422,114 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
   rearBumper.position.z = rearZ - 0.03;
   g.add(underFrame, frontBumper, rearBumper);
 
-  // Thân xe điêu khắc ExtrudeGeometry khác biệt hoàn toàn giữa 4 dòng khung
-  let hullProfileZY;
-  if (isSuper) {
-    // Siêu xe mũi vát nêm thấp, vè sau nhô cơ bắp
-    hullProfileZY = [
-      [rearZ, hullBaseY + 0.04],
-      [frontZ * 0.86, hullBaseY + 0.02],
-      [frontZ * 1.03, hullBaseY + 0.12 * htScale],
-      [frontZ * 0.88, hullBaseY + hullH * 0.72],
-      [frontZ * 0.38, deckTopY],
-      [-frontZ * 0.45, deckTopY + 0.05 * htScale],
-      [rearZ * 0.96, deckTopY + 0.03 * htScale],
-      [rearZ * 1.02, hullBaseY + hullH * 0.65],
-    ];
-  } else if (isMini) {
-    // Mini nhỏ gọn bo tròn mũi và đuôi
-    hullProfileZY = [
-      [rearZ * 0.92, hullBaseY + 0.04],
-      [frontZ * 0.88, hullBaseY + 0.04],
-      [frontZ * 1.02, hullBaseY + hullH * 0.44],
-      [frontZ * 0.92, hullBaseY + hullH * 0.88],
-      [frontZ * 0.46, deckTopY],
-      [rearZ * 0.64, deckTopY],
-      [rearZ * 0.98, hullBaseY + hullH * 0.76],
-    ];
-  } else if (isSedan) {
-    // Sedan 3 khoang: nắp capo dài, hông thẳng, cốp sau cân đối
-    hullProfileZY = [
-      [rearZ * 0.96, hullBaseY + 0.05],
-      [frontZ * 0.94, hullBaseY + 0.04],
-      [frontZ * 1.02, hullBaseY + hullH * 0.56],
-      [frontZ * 0.92, hullBaseY + hullH * 0.88],
-      [frontZ * 0.36, deckTopY],
-      [rearZ * 0.68, deckTopY],
-      [rearZ * 0.98, hullBaseY + hullH * 0.88],
-      [rearZ * 1.02, hullBaseY + hullH * 0.45],
-    ];
-  } else {
-    // Offroad 4x4 góc cạnh gầm cao
-    hullProfileZY = [
-      [rearZ * 0.96, hullBaseY + 0.06],
-      [frontZ * 0.92, hullBaseY + 0.06],
-      [frontZ * 1.01, hullBaseY + hullH * 0.45],
-      [frontZ * 0.95, deckTopY - 0.02],
-      [rearZ * 0.96, deckTopY],
-      [rearZ * 1.01, hullBaseY + hullH * 0.6],
-    ];
-  }
-  const mainHull = makeExtrudeZShapeToX(THREE, hullProfileZY, hullW, 0.04, 0.03, bdMat);
-  g.add(mainHull);
+  // Thân xe điêu khắc ExtrudeGeometry — khoét khoang lái chìm rõ ràng cho siêu xe thấp & mui trần!
+  const hasOpenCockpit = isSuper || bdTag === 'open';
+  const cabinRearZ = -hullLen * 0.21;
+  const cabinFrontZ = hullLen * 0.19;
+  const seatZ = -hullLen * 0.06;
+  const tubFloorY = hullBaseY + 0.12 * htScale;
 
-  // Nẹp hông thân xe theo màu Khung + Lưới tản nhiệt nan dọc/ngang
-  const beltStrip = makeBox(THREE, hullW + 0.035, Math.max(0.065, 0.09 * htScale), hullLen * 0.86, chMat);
-  beltStrip.position.y = hullCenterY - hullH * 0.05;
-  const grilleW = hullW * (isSuper ? 0.58 : isMini ? 0.44 : 0.52);
-  const grille = makeBox(THREE, grilleW, hullH * 0.42, 0.06, darkMetal);
-  grille.position.set(0, hullCenterY - hullH * 0.08, frontZ + 0.01);
-  g.add(beltStrip, grille);
-  // 4 nan tản nhiệt crom
-  for (let gi = -1.5; gi <= 1.5; gi += 1) {
-    const slat = makeBox(THREE, grilleW * 0.88, 0.022, 0.075, chromeMat, false, false);
-    slat.position.set(0, hullCenterY - hullH * 0.08 + gi * 0.048 * htScale, frontZ + 0.015);
-    g.add(slat);
+  if (hasBd) {
+    if (hasOpenCockpit) {
+      // 1) Mũi xe trước khoang lái (từ cabinFrontZ -> frontZ)
+      const nosePts = isSuper
+        ? [
+            [cabinFrontZ, hullBaseY + 0.02],
+            [frontZ * 0.86, hullBaseY + 0.02],
+            [frontZ * 1.03, hullBaseY + 0.13 * htScale],
+            [frontZ * 0.88, hullBaseY + hullH * 0.72],
+            [frontZ * 0.38, deckTopY],
+            [cabinFrontZ, deckTopY + 0.02],
+          ]
+        : [
+            [cabinFrontZ, hullBaseY + 0.04],
+            [frontZ * 0.90, hullBaseY + 0.04],
+            [frontZ * 1.02, hullBaseY + hullH * 0.55],
+            [frontZ * 0.90, deckTopY * 0.96],
+            [cabinFrontZ, deckTopY],
+          ];
+      const noseHull = makeExtrudeZShapeToX(THREE, nosePts, hullW, 0.035, 0.025, bdMat);
+
+      // 2) Đuôi xe / nắp máy sau khoang lái (từ rearZ -> cabinRearZ)
+      const tailPts = isSuper
+        ? [
+            [rearZ, hullBaseY + 0.04],
+            [cabinRearZ, hullBaseY + 0.04],
+            [cabinRearZ, deckTopY + 0.08 * htScale],
+            [rearZ * 0.96, deckTopY + 0.04 * htScale],
+            [rearZ * 1.02, hullBaseY + hullH * 0.65],
+          ]
+        : [
+            [rearZ * 0.96, hullBaseY + 0.05],
+            [cabinRearZ, hullBaseY + 0.05],
+            [cabinRearZ, deckTopY + 0.04],
+            [rearZ * 0.98, deckTopY * 0.97],
+            [rearZ * 1.02, hullBaseY + hullH * 0.5],
+          ];
+      const tailHull = makeExtrudeZShapeToX(THREE, tailPts, hullW, 0.035, 0.025, bdMat);
+
+      // 3) Sàn khoang lái hạ thấp + 2 thành cửa hông nhô cao bao quanh người lái!
+      const floorPan = makeBox(THREE, hullW * 0.94, 0.11 * htScale, cabinFrontZ - cabinRearZ + 0.08, darkMetal);
+      floorPan.position.set(0, hullBaseY + 0.06 * htScale, (cabinFrontZ + cabinRearZ) * 0.5);
+      const sillH = hullH + 0.12 * htScale;
+      const sideSillL = makeBox(THREE, 0.21, sillH, cabinFrontZ - cabinRearZ + 0.08, bdMat);
+      sideSillL.position.set(-hullW * 0.5 + 0.10, hullBaseY + sillH * 0.5, (cabinFrontZ + cabinRearZ) * 0.5);
+      const sideSillR = sideSillL.clone();
+      sideSillR.position.x = hullW * 0.5 - 0.10;
+      g.add(noseHull, tailHull, floorPan, sideSillL, sideSillR);
+    } else {
+      let hullProfileZY;
+      if (isMini) {
+        hullProfileZY = [
+          [rearZ * 0.92, hullBaseY + 0.04],
+          [frontZ * 0.88, hullBaseY + 0.04],
+          [frontZ * 1.02, hullBaseY + hullH * 0.44],
+          [frontZ * 0.92, hullBaseY + hullH * 0.88],
+          [frontZ * 0.46, deckTopY],
+          [rearZ * 0.64, deckTopY],
+          [rearZ * 0.98, hullBaseY + hullH * 0.76],
+        ];
+      } else if (isSedan) {
+        hullProfileZY = [
+          [rearZ * 0.96, hullBaseY + 0.05],
+          [frontZ * 0.94, hullBaseY + 0.04],
+          [frontZ * 1.02, hullBaseY + hullH * 0.56],
+          [frontZ * 0.92, hullBaseY + hullH * 0.88],
+          [frontZ * 0.36, deckTopY],
+          [rearZ * 0.68, deckTopY],
+          [rearZ * 0.98, hullBaseY + hullH * 0.88],
+          [rearZ * 1.02, hullBaseY + hullH * 0.45],
+        ];
+      } else {
+        hullProfileZY = [
+          [rearZ * 0.96, hullBaseY + 0.06],
+          [frontZ * 0.92, hullBaseY + 0.06],
+          [frontZ * 1.01, hullBaseY + hullH * 0.45],
+          [frontZ * 0.95, deckTopY - 0.02],
+          [rearZ * 0.96, deckTopY],
+          [rearZ * 1.01, hullBaseY + hullH * 0.6],
+        ];
+      }
+      const mainHull = makeExtrudeZShapeToX(THREE, hullProfileZY, hullW, 0.04, 0.03, bdMat);
+      g.add(mainHull);
+    }
+
+    // Nẹp hông thân xe theo màu Khung + Lưới tản nhiệt nan dọc/ngang
+    const beltStrip = makeBox(THREE, hullW + 0.035, Math.max(0.065, 0.09 * htScale), hullLen * 0.86, chMat);
+    beltStrip.position.y = hullCenterY - hullH * 0.05;
+    const grilleW = hullW * (isSuper ? 0.58 : isMini ? 0.44 : 0.52);
+    const grille = makeBox(THREE, grilleW, hullH * 0.42, 0.06, darkMetal);
+    grille.position.set(0, hullCenterY - hullH * 0.08, frontZ + 0.01);
+    g.add(beltStrip, grille);
+    for (let gi = -1.5; gi <= 1.5; gi += 1) {
+      const slat = makeBox(THREE, grilleW * 0.88, 0.022, 0.075, chromeMat, false, false);
+      slat.position.set(0, hullCenterY - hullH * 0.08 + gi * 0.048 * htScale, frontZ + 0.015);
+      g.add(slat);
+    }
   }
 
   // Phụ kiện đặc trưng riêng theo từng khung xe
-  if (isSuper) {
-    // Cánh chia gió trước (splitter), vây canard hông mũi, ốp sườn, cánh khuếch tán gió sau (diffuser)
+  if (hasCh && isSuper) {
     const splitter = makeBox(THREE, hullW * 1.09, 0.045, 0.30, darkMetal);
     splitter.position.set(0, hullBaseY + 0.02, frontZ + 0.08);
     g.add(splitter);
@@ -3388,8 +3546,7 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
       fin.position.set(fi * (hullW * 0.18), hullBaseY + 0.08, rearZ - 0.04);
       g.add(fin);
     }
-  } else if (isOffroad) {
-    // Thanh bậc bước chân rock-slider bằng ống thép + tấm chắn bùn gầm trước
+  } else if (hasCh && isOffroad) {
     const skidPlate = makeBox(THREE, hullW * 0.64, 0.06, 0.24, chromeMat);
     skidPlate.rotation.x = -0.35;
     skidPlate.position.set(0, hullBaseY + 0.04, frontZ + 0.04);
@@ -3410,7 +3567,7 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
       );
       g.add(slider);
     });
-    if (bdTag !== 'pickup') {
+    if (bdTag !== 'pickup' && hasWh) {
       const spare = makeDetailedWheel3D(THREE, mats, wheelR * 0.68, 0.22, whTag, whMat, darkMetal, tireMat, isNight);
       spare.rotation.y = Math.PI / 2;
       spare.position.set(0, deckTopY - 0.04, rearZ - 0.13);
@@ -3425,30 +3582,33 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
   const wheelZ = hullLen * (isMini ? 0.32 : 0.33);
   [-wheelZ, wheelZ].forEach((wz) => {
     [-wheelX, wheelX].forEach((wx) => {
-      const knuckle = new THREE.Group();
-      knuckle.position.set(wx, wheelR, wz);
-      const wg = makeDetailedWheel3D(THREE, mats, wheelR, wheelW, whTag, whMat, darkMetal, tireMat, isNight);
-      knuckle.add(wg);
-      g.add(knuckle);
-      wheels.push(wg);
-      if (wz > 0) frontKnuckles.push(knuckle);
+      if (hasWh) {
+        const knuckle = new THREE.Group();
+        knuckle.position.set(wx, wheelR, wz);
+        const wg = makeDetailedWheel3D(THREE, mats, wheelR, wheelW, whTag, whMat, darkMetal, tireMat, isNight);
+        knuckle.add(wg);
+        g.add(knuckle);
+        wheels.push(wg);
+        if (wz > 0) frontKnuckles.push(knuckle);
+      }
 
-      // Vòm vè bánh xe cong 3 đoạn thay cho khối hộp đơn
-      const archPts = [
-        [wz - wheelR * 1.1, wheelR * 1.25],
-        [wz - wheelR * 0.62, wheelR * 1.88 + rideLift * 0.38],
-        [wz + wheelR * 0.62, wheelR * 1.88 + rideLift * 0.38],
-        [wz + wheelR * 1.1, wheelR * 1.25],
-        [wz + wheelR * 0.85, wheelR * 1.18],
-        [wz + wheelR * 0.52, wheelR * 1.72 + rideLift * 0.36],
-        [wz - wheelR * 0.52, wheelR * 1.72 + rideLift * 0.36],
-        [wz - wheelR * 0.85, wheelR * 1.18],
-      ];
-      const archMesh = makeExtrudeZShapeToX(THREE, archPts, 0.20, 0.015, 0.012, isOffroad ? chMat : bdMat);
-      archMesh.position.x = wx * 0.94;
-      g.add(archMesh);
+      if (hasBd) {
+        const archPts = [
+          [wz - wheelR * 1.1, wheelR * 1.25],
+          [wz - wheelR * 0.62, wheelR * 1.88 + rideLift * 0.38],
+          [wz + wheelR * 0.62, wheelR * 1.88 + rideLift * 0.38],
+          [wz + wheelR * 1.1, wheelR * 1.25],
+          [wz + wheelR * 0.85, wheelR * 1.18],
+          [wz + wheelR * 0.52, wheelR * 1.72 + rideLift * 0.36],
+          [wz - wheelR * 0.52, wheelR * 1.72 + rideLift * 0.36],
+          [wz - wheelR * 0.85, wheelR * 1.18],
+        ];
+        const archMesh = makeExtrudeZShapeToX(THREE, archPts, 0.20, 0.015, 0.012, isOffroad ? chMat : bdMat);
+        archMesh.position.x = wx * 0.94;
+        g.add(archMesh);
+      }
 
-      if (isOffroad) {
+      if (hasCh && isOffroad) {
         const coil = makeHelixSpring3D(THREE, 0.055, rideLift + 0.24, 5, 0.016, mats.get('#F59E0B', { roughness: 0.28, metalness: 0.3 }));
         coil.position.set(wx * 0.74, wheelR + rideLift * 0.45, wz);
         const shockCore = makeCyl(THREE, 0.025, 0.025, rideLift + 0.28, 8, chromeMat);
@@ -3459,50 +3619,50 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
   });
 
   // Đèn pha & Đèn hậu
-  if (bdTag === 'cyber') {
-    const frontBar = makeBox(THREE, hullW * 0.90, 0.09 * htScale, 0.08, headMat, false, false);
-    frontBar.position.set(0, hullCenterY + 0.06, frontZ + 0.03);
-    const rearBar = makeBox(THREE, hullW * 0.90, 0.09 * htScale, 0.08, tailMat, false, false);
-    rearBar.position.set(0, hullCenterY + 0.06, rearZ - 0.03);
-    g.add(frontBar, rearBar);
-  } else {
-    [-hullW * 0.36, hullW * 0.36].forEach((lx) => {
-      const hl = isMini
-        ? makeSphere(THREE, 0.115, 10, 8, headMat, false, false)
-        : makeBox(THREE, 0.26, 0.14 * htScale, 0.08, headMat, false, false);
-      hl.position.set(lx, hullCenterY + 0.05, frontZ + 0.02);
-      if (isMini) hl.scale.set(1, 1, 0.55);
-      const tl = makeBox(THREE, 0.26, 0.14 * htScale, 0.08, tailMat, false, false);
-      tl.position.set(lx, hullCenterY + 0.05, rearZ - 0.02);
-      g.add(hl, tl);
-    });
+  if (hasBd) {
+    if (bdTag === 'cyber') {
+      const frontBar = makeBox(THREE, hullW * 0.90, 0.09 * htScale, 0.08, headMat, false, false);
+      frontBar.position.set(0, hullCenterY + 0.06, frontZ + 0.03);
+      const rearBar = makeBox(THREE, hullW * 0.90, 0.09 * htScale, 0.08, tailMat, false, false);
+      rearBar.position.set(0, hullCenterY + 0.06, rearZ - 0.03);
+      g.add(frontBar, rearBar);
+    } else {
+      [-hullW * 0.36, hullW * 0.36].forEach((lx) => {
+        const hl = isMini
+          ? makeSphere(THREE, 0.115, 10, 8, headMat, false, false)
+          : makeBox(THREE, 0.26, 0.14 * htScale, 0.08, headMat, false, false);
+        hl.position.set(lx, hullCenterY + 0.05, frontZ + 0.02);
+        if (isMini) hl.scale.set(1, 1, 0.55);
+        const tl = makeBox(THREE, 0.26, 0.14 * htScale, 0.08, tailMat, false, false);
+        tl.position.set(lx, hullCenterY + 0.05, rearZ - 0.02);
+        g.add(hl, tl);
+      });
+    }
+
+    if (isNight && !unownedSlots.body) {
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: 0xfef08a,
+        transparent: true,
+        opacity: 0.24,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      [-hullW * 0.32, hullW * 0.32].forEach((bx) => {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.64, 3.7, 8, 1, true), beamMat);
+        cone.rotation.x = -Math.PI / 2;
+        cone.scale.set(1, 1, 0.25);
+        cone.position.set(bx, Math.max(0.22, hullCenterY - 0.15), frontZ + 1.85);
+        g.add(cone);
+      });
+    }
   }
 
-  if (isNight) {
-    const beamMat = new THREE.MeshBasicMaterial({
-      color: 0xfef08a,
-      transparent: true,
-      opacity: 0.24,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    [-hullW * 0.32, hullW * 0.32].forEach((bx) => {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.64, 3.7, 8, 1, true), beamMat);
-      cone.rotation.x = -Math.PI / 2;
-      cone.scale.set(1, 1, 0.25);
-      cone.position.set(bx, Math.max(0.22, hullCenterY - 0.15), frontZ + 1.85);
-      g.add(cone);
-    });
-  }
-
-  // Cabin điêu khắc theo từng Body + Nội thất 2 ghế thể thao + Bảng táp lô + Vô lăng 3 chấu nhìn xuyên qua kính
+  // Cabin điêu khắc + Nội thất khoét sâu 2 ghế ôm người (Visible Bucket Seats + Center Console + Vô lăng)
   const cabH = (isSuper ? 0.58 : isMini ? 0.78 : 0.72) * htScale;
   let roofTopY = deckTopY + 0.45;
-  let seatY = deckTopY - 0.16;
-  let seatZ = -hullLen * 0.04;
+  let finalSeatZ = seatZ;
 
-  // Nội thất buồng lái chi tiết
   const poseStyle = bdTag === 'open'
     ? 'open'
     : chTag === 'super' || bdTag === 'sport' || bdTag === 'cyber'
@@ -3510,70 +3670,97 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
       : chTag === 'offroad' || bdTag === 'pickup'
         ? 'truck'
         : 'sedan';
-  seatY = poseStyle === 'truck' ? deckTopY - 0.28 : poseStyle === 'sport' ? deckTopY - 0.42 : deckTopY - 0.36;
+  // Recessed driver seating height so Chibi pelvis & legs rest INSIDE the cockpit & bucket seat!
+  const seatY = hasOpenCockpit
+    ? tubFloorY - 0.28
+    : poseStyle === 'truck'
+      ? deckTopY - 0.28
+      : poseStyle === 'sport'
+        ? deckTopY - 0.40
+        : deckTopY - 0.36;
 
-  const cockpitWell = makeBox(THREE, hullW * 0.72, 0.08, hullLen * 0.42, darkMetal);
-  cockpitWell.position.set(0, deckTopY + 0.03, seatZ);
-  g.add(cockpitWell);
-  [-0.26, 0.26].forEach((sx) => {
-    const seatBack = makeBox(THREE, 0.28, 0.38 * htScale, 0.10, leatherMat);
-    seatBack.rotation.x = 0.22;
-    seatBack.position.set(sx, deckTopY + 0.22 * htScale, seatZ - 0.10);
-    const seatHead = makeBox(THREE, 0.18, 0.13 * htScale, 0.08, chMat);
-    seatHead.position.set(sx, deckTopY + 0.44 * htScale, seatZ - 0.15);
-    g.add(seatBack, seatHead);
-  });
-  const dash = makeBox(THREE, hullW * 0.74, 0.14 * htScale, 0.20, darkMetal);
-  dash.position.set(0, deckTopY + 0.16 * htScale, seatZ + 0.34);
-  const steerWheelCol = new THREE.Group();
-  steerWheelCol.position.set(0, deckTopY + 0.33 * htScale, seatZ + 0.26);
-  steerWheelCol.rotation.x = Math.PI / 3;
-  const steerWheelInner = new THREE.Group();
-  const steerWheel = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.024, 6, 16), darkMetal);
-  const steerHub = makeCyl(THREE, 0.038, 0.038, 0.03, 8, chromeMat);
-  steerHub.rotation.x = Math.PI / 2;
-  const steerSpokeH = makeBox(THREE, 0.26, 0.022, 0.018, chromeMat, false, false);
-  const steerSpokeV = makeBox(THREE, 0.022, 0.13, 0.018, chromeMat, false, false);
-  steerSpokeV.position.y = -0.065;
-  steerWheelInner.add(steerWheel, steerHub, steerSpokeH, steerSpokeV);
-  steerWheelCol.add(steerWheelInner);
-  g.add(dash, steerWheelCol);
+  if (hasBd) {
+    const interiorBaseY = hasOpenCockpit ? tubFloorY : deckTopY;
+    const centerConsole = makeBox(THREE, 0.16, 0.22 * htScale, hullLen * 0.36, gunMetal);
+    centerConsole.position.set(0, interiorBaseY + 0.11 * htScale, seatZ + 0.08);
+    const gearStick = makeCyl(THREE, 0.02, 0.028, 0.16, 8, chromeMat);
+    gearStick.position.set(0, interiorBaseY + 0.25 * htScale, seatZ + 0.12);
+    g.add(centerConsole, gearStick);
 
-  if (bdTag === 'open') {
-    const windshield = makeBox(THREE, hullW * 0.84, 0.46 * htScale, 0.05, glassMat);
-    windshield.position.set(0, deckTopY + 0.22 * htScale, hullLen * 0.20);
-    windshield.rotation.x = -0.44;
-    const wFrame = makeTubeCurve3D(
-      THREE,
-      [
-        [-hullW * 0.42, deckTopY, hullLen * 0.28],
-        [-hullW * 0.40, deckTopY + 0.41 * htScale, hullLen * 0.10],
-        [hullW * 0.40, deckTopY + 0.41 * htScale, hullLen * 0.10],
-        [hullW * 0.42, deckTopY, hullLen * 0.28],
-      ],
-      0.03,
-      14,
-      6,
-      chromeMat
-    );
-    // Cặp thanh chống lật đôi bằng ống thép crom phía sau 2 ghế
-    [-0.25, 0.25].forEach((rx) => {
-      const hoop = makeTubeCurve3D(
+    // Sculpted Two-Tone Bucket Seats (Base cushion + Backrest + Side Bolsters + Racing Headrest)
+    const seatSpacing = hullW >= 1.5 ? 0.30 : 0.25;
+    [-seatSpacing, seatSpacing].forEach((sx, sIdx) => {
+      const seatBase = makeBox(THREE, 0.34, 0.09 * htScale, 0.36, leatherMat);
+      seatBase.position.set(sx, interiorBaseY + 0.055 * htScale, seatZ + 0.04);
+      const seatTrim = makeBox(THREE, 0.35, 0.04, 0.34, chMat);
+      seatTrim.position.set(sx, interiorBaseY + 0.095 * htScale, seatZ + 0.04);
+      const seatBack = makeBox(THREE, 0.32, 0.42 * htScale, 0.10, leatherMat);
+      seatBack.rotation.x = 0.26;
+      seatBack.position.set(sx, interiorBaseY + 0.26 * htScale, seatZ - 0.15);
+      // Raised side bolsters on driver/passenger bucket seats
+      [-0.145, 0.145].forEach((bx) => {
+        const bolster = makeBox(THREE, 0.06, 0.34 * htScale, 0.14, chMat);
+        bolster.rotation.x = 0.24;
+        bolster.position.set(sx + bx, interiorBaseY + 0.22 * htScale, seatZ - 0.11);
+        g.add(bolster);
+      });
+      const seatHead = makeBox(THREE, 0.21, 0.15 * htScale, 0.09, sIdx === 0 ? adMat : chMat);
+      seatHead.position.set(sx, interiorBaseY + 0.50 * htScale, seatZ - 0.22);
+      g.add(seatBase, seatTrim, seatBack, seatHead);
+    });
+
+    const dashY = interiorBaseY + 0.25 * htScale;
+    const dash = makeBox(THREE, hullW * 0.78, 0.18 * htScale, 0.24, darkMetal);
+    dash.position.set(0, dashY, seatZ + 0.34);
+    const steerWheelCol = new THREE.Group();
+    steerWheelCol.position.set(0, dashY + 0.16 * htScale, seatZ + 0.22);
+    steerWheelCol.rotation.x = Math.PI / 3;
+    const steerWheelInner = new THREE.Group();
+    const steerWheel = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.024, 6, 16), darkMetal);
+    const steerHub = makeCyl(THREE, 0.038, 0.038, 0.03, 8, chromeMat);
+    steerHub.rotation.x = Math.PI / 2;
+    const steerSpokeH = makeBox(THREE, 0.26, 0.022, 0.018, chromeMat, false, false);
+    const steerSpokeV = makeBox(THREE, 0.022, 0.13, 0.018, chromeMat, false, false);
+    steerSpokeV.position.y = -0.065;
+    steerWheelInner.add(steerWheel, steerHub, steerSpokeH, steerSpokeV);
+    steerWheelCol.add(steerWheelInner);
+    g.add(dash, steerWheelCol);
+
+    if (bdTag === 'open') {
+      const windshield = makeBox(THREE, hullW * 0.86, 0.48 * htScale, 0.05, glassMat);
+      windshield.position.set(0, deckTopY + 0.23 * htScale, cabinFrontZ - 0.02);
+      windshield.rotation.x = -0.48;
+      const wFrame = makeTubeCurve3D(
         THREE,
         [
-          [rx - 0.12, deckTopY, -hullLen * 0.24],
-          [rx, deckTopY + 0.44 * htScale, -hullLen * 0.24],
-          [rx + 0.12, deckTopY, -hullLen * 0.24],
+          [-hullW * 0.43, deckTopY + 0.02, cabinFrontZ + 0.08],
+          [-hullW * 0.41, deckTopY + 0.44 * htScale, cabinFrontZ - 0.10],
+          [hullW * 0.41, deckTopY + 0.44 * htScale, cabinFrontZ - 0.10],
+          [hullW * 0.43, deckTopY + 0.02, cabinFrontZ + 0.08],
         ],
-        0.028,
-        12,
+        0.03,
+        14,
         6,
         chromeMat
       );
-      g.add(hoop);
-    });
-    g.add(windshield, wFrame);
-    roofTopY = deckTopY + 0.54 * htScale;
+      [-seatSpacing, seatSpacing].forEach((rx) => {
+        const hoop = makeTubeCurve3D(
+          THREE,
+          [
+            [rx - 0.12, deckTopY + 0.02, cabinRearZ - 0.06],
+            [rx, deckTopY + 0.44 * htScale, cabinRearZ - 0.06],
+            [rx + 0.12, deckTopY + 0.02, cabinRearZ - 0.06],
+          ],
+          0.028,
+          12,
+          6,
+          chromeMat
+        );
+        g.add(hoop);
+      });
+      g.add(windshield, wFrame);
+      roofTopY = deckTopY + 0.56 * htScale;
+    } else if (bdTag === 'pickup') {
   } else if (bdTag === 'pickup') {
     const cabPts = [
       [-hullLen * 0.08, deckTopY - 0.02],
@@ -3584,7 +3771,6 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
     const cabShell = makeExtrudeZShapeToX(THREE, cabPts, hullW * 0.86, 0.03, 0.025, bdMat);
     const cabGlass = makeBox(THREE, hullW * 0.89, cabH * 0.56, hullLen * 0.28, glassMat);
     cabGlass.position.set(0, deckTopY + cabH * 0.52, hullLen * 0.10);
-    // Thành thùng sau + khung thể thao ống thép + cặp đèn nóc Offroad
     const bedWallL = makeBox(THREE, 0.11, 0.36 * htScale, hullLen * 0.43, bdMat);
     bedWallL.position.set(-hullW * 0.43, deckTopY + 0.18 * htScale, -hullLen * 0.27);
     const bedWallR = bedWallL.clone();
@@ -3612,7 +3798,7 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
     });
     g.add(cabShell, cabGlass, bedWallL, bedWallR, bedTail, rollBar);
     roofTopY = deckTopY + cabH;
-    seatZ = hullLen * 0.06;
+    finalSeatZ = hullLen * 0.06;
   } else if (bdTag === 'cyber') {
     const cyberPts = [
       [-hullLen * 0.42, deckTopY - 0.02],
@@ -3670,7 +3856,6 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
     g.add(sportRoof, sportGlass);
     roofTopY = deckTopY + cabH * 0.86;
   } else {
-    // Hatch / Family Cabin điêu khắc dốc mũi A-pillar và trụ C-pillar + giá nóc 2 thanh dọc ngang
     const cabBackZ = isSedan ? -hullLen * 0.34 : -hullLen * 0.41;
     const cabFrontZ = isSedan ? hullLen * 0.22 : hullLen * 0.27;
     const hatchPts = [
@@ -3702,23 +3887,24 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
     roofTopY = deckTopY + cabH;
   }
 
-  // Cặp gương chiếu hậu khí động học có gọng nối
-  [-1, 1].forEach((side) => {
-    const mx = side * hullW * 0.51;
-    const stalk = makeBox(THREE, 0.09, 0.03, 0.04, darkMetal);
-    stalk.position.set(mx * 0.94, deckTopY + 0.18 * htScale, hullLen * 0.14);
-    const mirror = makeBox(THREE, 0.12, 0.08, 0.11, chMat);
-    mirror.position.set(mx, deckTopY + 0.21 * htScale, hullLen * 0.13);
-    g.add(stalk, mirror);
-  });
+    // Cặp gương chiếu hậu khí động học
+    [-1, 1].forEach((side) => {
+      const mx = side * hullW * 0.51;
+      const stalk = makeBox(THREE, 0.09, 0.03, 0.04, darkMetal);
+      stalk.position.set(mx * 0.94, deckTopY + 0.18 * htScale, hullLen * 0.14);
+      const mirror = makeBox(THREE, 0.12, 0.08, 0.11, chMat);
+      mirror.position.set(mx, deckTopY + 0.21 * htScale, hullLen * 0.13);
+      g.add(stalk, mirror);
+    });
+  }
 
   // Động cơ (engMat)
-  if (engTag === 'eco') {
+  if (hasEng && engTag === 'eco') {
     const singlePipe = makeCyl(THREE, 0.055, 0.065, 0.28, 10, engMat);
     singlePipe.rotation.x = Math.PI / 2;
     singlePipe.position.set(-0.28, hullBaseY + 0.12, rearZ - 0.11);
     g.add(singlePipe);
-  } else {
+  } else if (hasEng) {
     const pipes = engTag === 'turbo' ? [-0.20, 0.20] : [-0.32, -0.18, 0.18, 0.32];
     pipes.forEach((ex) => {
       const pipe = makeCyl(THREE, 0.062, 0.072, 0.38, 10, engMat);
@@ -3745,8 +3931,7 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
       g.add(intercooler, hoodVent);
     }
   }
-  if (engTag === 'hyper') {
-    // Khối máy V8 siêu nạp nhô cao khỏi nắp capo + 3 loa kèn nạp gió LatheGeometry
+  if (hasEng && engTag === 'hyper') {
     const blower = makeBox(THREE, 0.48, 0.26 * htScale, 0.48, engMat);
     blower.position.set(0, deckTopY + 0.13 * htScale, frontZ - 0.42);
     const hat = makeBox(THREE, 0.40, 0.11, 0.24, mats.get('#EF4444', { roughness: 0.32 }));
@@ -3772,7 +3957,7 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
   // Phụ kiện (adMat)
   let lightbarL = null;
   let lightbarR = null;
-  if (adTag === 'bumper') {
+  if (hasAd && adTag === 'bumper') {
     const bullBar = makeTubeCurve3D(
       THREE,
       [
@@ -8524,7 +8709,7 @@ export async function createScene3D(canvasEl) {
   const foreignNpcMeshes = new Map();
   const helperRobotMeshes = new Map();
   const robotBannerCache = new Map();
-  let parkedVehicleEntry = null;
+  const parkedVehicleEntries = new Map();
   const animatedProps = [];
   const labelTargets = []; // Objects to project into floating 2D HTML tags
 
@@ -8919,7 +9104,7 @@ export async function createScene3D(canvasEl) {
 
     // Extended pasture perimeter
     const outerGrass = new THREE.Mesh(
-      new THREE.PlaneGeometry(480, 400),
+      new THREE.PlaneGeometry(540, 440),
       new THREE.MeshStandardMaterial({
         map: textures.grassTex,
         color: new THREE.Color(grassTint),
@@ -8948,10 +9133,10 @@ export async function createScene3D(canvasEl) {
     if (mapTheme === 'low_hills' && Array.isArray(terrainCfg.hillMounds)) {
       const plateauRimMat = mats.get(phase === 'night' ? '#475569' : '#78716C', { roughness: 0.88 });
       const plateauTopMat = mats.get(phase === 'night' ? '#334155' : '#84CC16', { roughness: 0.88 });
-      const plateauWall = makeBox(THREE, 108, 0.24, 42, plateauRimMat, false, true);
-      plateauWall.position.set(1600 * WORLD_SCALE, 0.11, 1135 * WORLD_SCALE);
-      const plateauTop = makeBox(THREE, 106, 0.18, 40, plateauTopMat, false, true);
-      plateauTop.position.set(1600 * WORLD_SCALE, 0.22, 1135 * WORLD_SCALE);
+      const plateauWall = makeBox(THREE, 128, 0.24, 48, plateauRimMat, false, true);
+      plateauWall.position.set(1950 * WORLD_SCALE, 0.11, 1380 * WORLD_SCALE);
+      const plateauTop = makeBox(THREE, 126, 0.18, 46, plateauTopMat, false, true);
+      plateauTop.position.set(1950 * WORLD_SCALE, 0.22, 1380 * WORLD_SCALE);
       grp.add(plateauWall, plateauTop);
 
       const moundMat = mats.get(phase === 'night' ? '#334155' : '#65A30D', { roughness: 0.88, flatShading: true });
@@ -9126,10 +9311,10 @@ export async function createScene3D(canvasEl) {
       grp.add(yachtGrp);
       animatedProps.push(yachtGrp);
 
-      // Scenic small leisure kayaks near outer river bends
+      // Scenic small leisure kayaks near outer river bends (clear of all 4 bridges)
       [
-        { x: 420, rot: 0.18, col: '#EA580C' },
-        { x: 2760, rot: -0.22, col: '#0284C7' },
+        { x: 680, rot: 0.18, col: '#EA580C' },
+        { x: 3120, rot: -0.22, col: '#0284C7' },
       ].forEach((rb) => {
         const boat = makeBox(THREE, 2.9, 0.48, 1.1, mats.get(rb.col, { roughness: 0.52 }), true, false);
         boat.position.set(rb.x * WORLD_SCALE, 0.22, (getRiverCenterYAtX(rb.x) + 12) * WORLD_SCALE);
@@ -9648,13 +9833,64 @@ export async function createScene3D(canvasEl) {
     }
 
     if (byId.has('magic_portal')) {
-      const portal = getLoc('magic_portal', 1760, 1325);
+      const portal = getLoc('magic_portal', 2040, 1620);
       occupiedBoxes.push({ x: portal.x, y: portal.y, hw: 120, hd: 100 });
       const portalMesh = buildOutdoorLandmark3D(THREE, mats, 'magic_portal', portal.x * WORLD_SCALE, portal.y * WORLD_SCALE, lighting.isNight, portal.rotY || 0);
       grp.add(portalMesh);
       animatedProps.push(portalMesh);
       nightBuildingAnchors.push({ x: portal.x * WORLD_SCALE, y: 4.5, z: portal.y * WORLD_SCALE, color: '#A855F7', intensity: 18 });
       labelTargets.push({ x: portal.x * WORLD_SCALE, y: 6.4, z: portal.y * WORLD_SCALE, text: '🌀 Cánh Cửa Thần Kỳ (Khu phố khác)', kind: 'building' });
+    }
+
+    // 5. PARKING LOT + Auto Connecting Asphalt Road to nearest street
+    if (byId.has('parking_lot')) {
+      const pLoc = getLoc('parking_lot', 2520, 1680);
+      occupiedBoxes.push({ x: pLoc.x, y: pLoc.y, hw: 165, hd: 115 });
+      const spurRects = getParkingLotAccessRoadRects(pLoc, mapTheme);
+      spurRects.forEach((sr) => {
+        if (
+          !sr ||
+          !Number.isFinite(sr.width) ||
+          !Number.isFinite(sr.height) ||
+          !Number.isFinite(sr.cx) ||
+          !Number.isFinite(sr.cy)
+        ) {
+          return;
+        }
+        const w = Math.max(0.5, sr.width * WORLD_SCALE);
+        const d = Math.max(0.5, sr.height * WORLD_SCALE);
+        const swW = Math.max(0.8, (Number.isFinite(sr.swWidth) ? sr.swWidth : sr.width + 28) * WORLD_SCALE);
+        const swD = Math.max(0.8, (Number.isFinite(sr.swHeight) ? sr.swHeight : sr.height + 28) * WORLD_SCALE);
+        const cx = sr.cx * WORLD_SCALE;
+        const cz = sr.cy * WORLD_SCALE;
+        const swPad = makeBox(THREE, swW, 0.145, swD, swHorizMat, false, true);
+        swPad.position.set(cx, 0.06, cz);
+        const asp = makeBox(THREE, w, 0.165, d, roadMat, false, true);
+        asp.position.set(cx, 0.08, cz);
+        grp.add(swPad, asp);
+        // Subtle dashed centerline on connecting driveway
+        if (sr.width >= sr.height) {
+          const xStart = sr.cx - sr.width * 0.5 + 24;
+          const xEnd = sr.cx + sr.width * 0.5 - 20;
+          for (let lx = xStart; lx < xEnd; lx += 44) {
+            const m = makeBox(THREE, 1.1, 0.02, 0.18, yellowLineMat, false, false);
+            m.position.set(lx * WORLD_SCALE, 0.175, cz);
+            grp.add(m);
+          }
+        } else {
+          const yStart = sr.cy - sr.height * 0.5 + 24;
+          const yEnd = sr.cy + sr.height * 0.5 - 20;
+          for (let ly = yStart; ly < yEnd; ly += 44) {
+            const m = makeBox(THREE, 0.18, 0.02, 1.1, yellowLineMat, false, false);
+            m.position.set(cx, 0.175, ly * WORLD_SCALE);
+            grp.add(m);
+          }
+        }
+      });
+      const lotMesh = buildOutdoorLandmark3D(THREE, mats, 'parking_lot', pLoc.x * WORLD_SCALE, pLoc.y * WORLD_SCALE, lighting.isNight, pLoc.rotY || 0);
+      grp.add(lotMesh);
+      nightBuildingAnchors.push({ x: pLoc.x * WORLD_SCALE, y: 4.0, z: pLoc.y * WORLD_SCALE, color: '#38BDF8', intensity: 16 });
+      labelTargets.push({ x: pLoc.x * WORLD_SCALE, y: 4.5, z: (pLoc.y + 85) * WORLD_SCALE, text: '🅿️ Bãi Đỗ Xe (4 Ô)', kind: 'building' });
     }
 
     // Parent-Managed Decorative City Buildings & Architecture Library (with auto-fallback for legacy states)
@@ -10261,6 +10497,7 @@ export async function createScene3D(canvasEl) {
       visitingSlug = null,
       remoteActors = [],
       deployedVehicle = null,
+      deployedVehicles = null,
       drivingViewMode = 'third_person',
       drivingTelemetry = null,
       tapTarget,
@@ -10436,15 +10673,16 @@ export async function createScene3D(canvasEl) {
       }
       streetCars.forEach((car, idx) => {
         let yaw = 0;
+        const activeTerrain = getTerrainLayoutConfig(activeMapTheme);
         if (car.axis === 'orbit') {
-          const ang = (car.angle || 0) + (car.angularSpeed || 0.52) * deltaSec;
+          const ang = (car.angle || 0) + (car.angularSpeed ?? -0.52) * deltaSec;
           car.angle = ang;
           const r = car.radius || 315;
-          const cx = car.cx ?? 1600;
-          const cy = car.cy ?? 1140;
+          const cx = car.cx ?? 1950;
+          const cy = car.cy ?? 1445;
           car.x = cx + Math.cos(ang) * r;
           car.y = cy + Math.sin(ang) * r;
-          const sign = (car.angularSpeed || 0.52) >= 0 ? 1 : -1;
+          const sign = (car.angularSpeed ?? -0.52) >= 0 ? 1 : -1;
           const vx = -Math.sin(ang) * sign;
           const vz = Math.cos(ang) * sign;
           yaw = Math.atan2(-vz, vx);
@@ -10455,10 +10693,20 @@ export async function createScene3D(canvasEl) {
               car.x = car.maxBound;
               car.speed = -Math.abs(car.speed);
               car.dir = -1;
+              const hr = activeTerrain.hRoads.find((r) => car.y >= r.roadTop && car.y <= r.roadTop + r.roadH);
+              if (hr) {
+                const centerY = hr.roadTop + hr.roadH * 0.5;
+                if (car.y > centerY) car.y = 2 * centerY - car.y;
+              }
             } else if (car.x < car.minBound) {
               car.x = car.minBound;
               car.speed = Math.abs(car.speed);
               car.dir = 1;
+              const hr = activeTerrain.hRoads.find((r) => car.y >= r.roadTop && car.y <= r.roadTop + r.roadH);
+              if (hr) {
+                const centerY = hr.roadTop + hr.roadH * 0.5;
+                if (car.y < centerY) car.y = 2 * centerY - car.y;
+              }
             }
           } else {
             if (car.x > STREET_WORLD.width + 110) car.x = -110;
@@ -10472,10 +10720,20 @@ export async function createScene3D(canvasEl) {
               car.y = car.maxBound;
               car.speed = -Math.abs(car.speed);
               car.dir = -1;
+              const vr = activeTerrain.vRoads.find((r) => car.x >= r.roadLeft && car.x <= r.roadLeft + r.roadW);
+              if (vr) {
+                const centerX = vr.roadLeft + vr.roadW * 0.5;
+                if (car.x < centerX) car.x = 2 * centerX - car.x;
+              }
             } else if (car.y < car.minBound) {
               car.y = car.minBound;
               car.speed = Math.abs(car.speed);
               car.dir = 1;
+              const vr = activeTerrain.vRoads.find((r) => car.x >= r.roadLeft && car.x <= r.roadLeft + r.roadW);
+              if (vr) {
+                const centerX = vr.roadLeft + vr.roadW * 0.5;
+                if (car.x > centerX) car.x = 2 * centerX - car.x;
+              }
             }
           } else {
             if (car.y > STREET_WORLD.height + 110) car.y = 220;
@@ -10981,21 +11239,42 @@ export async function createScene3D(canvasEl) {
       }
     });
 
-    // 4e. Sync Parked Deployed Vehicle (when player deployed vehicle from Mini Garage and exited onto street)
-    if (inNeighborhood && deployedVehicle && deployedVehicle.config && !me.isDrivingVehicle) {
-      const pSig = `${getVehicleVisualSignature(deployedVehicle.config, true)}|${lighting.isNight ? 1 : 0}`;
-      if (!parkedVehicleEntry || parkedVehicleEntry.sig !== pSig) {
-        if (parkedVehicleEntry) {
-          actorsGroup.remove(parkedVehicleEntry.mesh);
-          parkedVehicleEntry = null;
-        }
-        const pvm = buildCustomVehicle3D(THREE, mats, textures.shadowTex, deployedVehicle.config, lighting.isNight);
-        actorsGroup.add(pvm);
-        parkedVehicleEntry = { mesh: pvm, sig: pSig };
+    // 4e. Sync Parked Deployed Vehicles (up to 2 deployed vehicles per player)
+    const allDeployed = Array.isArray(deployedVehicles)
+      ? deployedVehicles
+      : deployedVehicle
+        ? [deployedVehicle]
+        : [];
+    const parkedToRender = inNeighborhood
+      ? allDeployed.filter(
+          (dv) =>
+            dv &&
+            dv.config &&
+            !(me.isDrivingVehicle && dv.ownerMemberId === me.id && me.activeVehicleId === dv.vehicleId)
+        )
+      : [];
+    const activeParkedIds = new Set(parkedToRender.map((dv) => dv.vehicleId));
+    parkedVehicleEntries.forEach((entry, vid) => {
+      if (!activeParkedIds.has(vid)) {
+        actorsGroup.remove(entry.mesh);
+        parkedVehicleEntries.delete(vid);
       }
-      const pvm = parkedVehicleEntry.mesh;
-      pvm.position.set(deployedVehicle.x * WORLD_SCALE, 0.08, deployedVehicle.y * WORLD_SCALE);
-      pvm.rotation.y = deployedVehicle.yaw || 0;
+    });
+    parkedToRender.forEach((dv) => {
+      const pSig = `${getVehicleVisualSignature(dv.config, true)}|${lighting.isNight ? 1 : 0}`;
+      let entry = parkedVehicleEntries.get(dv.vehicleId);
+      if (!entry || entry.sig !== pSig) {
+        if (entry) {
+          actorsGroup.remove(entry.mesh);
+        }
+        const pvm = buildCustomVehicle3D(THREE, mats, textures.shadowTex, dv.config, lighting.isNight);
+        actorsGroup.add(pvm);
+        entry = { mesh: pvm, sig: pSig };
+        parkedVehicleEntries.set(dv.vehicleId, entry);
+      }
+      const pvm = entry.mesh;
+      pvm.position.set(dv.x * WORLD_SCALE, 0.08, dv.y * WORLD_SCALE);
+      pvm.rotation.y = dv.yaw || 0;
       const pvud = pvm.userData;
       if (pvud.lightbarL && pvud.lightbarR) {
         pvud.lightbarL.visible = true;
@@ -11005,13 +11284,10 @@ export async function createScene3D(canvasEl) {
         x: pvm.position.x,
         y: Math.max(2.35, (pvud.roofTopY || 1.4) + 0.78),
         z: pvm.position.z,
-        text: `${pvud.isScooter ? '🛵' : '🚗'} ${deployedVehicle.config.name}`,
-        kind: 'name-me',
+        text: `${pvud.isScooter ? '🛵' : '🚗'} ${dv.config.name}${typeof dv.parkedSlotIndex === 'number' ? ` (Ô ${dv.parkedSlotIndex + 1})` : ''}`,
+        kind: dv.ownerMemberId === me.id ? 'name-me' : 'name',
       });
-    } else if (parkedVehicleEntry) {
-      actorsGroup.remove(parkedVehicleEntry.mesh);
-      parkedVehicleEntry = null;
-    }
+    });
 
     // 5. Tap-to-move visual marker animation
     const meEntry = memberMeshes.get(me.id);

@@ -536,55 +536,68 @@
 
         #fp-driving-hud {
             position: fixed;
-            bottom: 72px;
-            left: 50%;
-            transform: translateX(-50%);
+            inset: 0;
             z-index: 96;
-            width: min(500px, calc(100vw - 20px));
-            background: #0F172A;
-            color: #F8FAFC;
-            border: 2.5px solid #FACC15;
-            border-radius: 16px;
-            box-shadow: 0 6px 0 #020617;
-            padding: 8px 10px 10px;
+            pointer-events: none;
             display: none;
-            flex-direction: column;
-            gap: 8px;
             user-select: none;
         }
 
         .fp-hud-header {
-            display: flex;
+            position: fixed;
+            top: 56px;
+            left: 50%;
+            transform: translateX(-50%);
+            pointer-events: auto;
+            display: inline-flex;
             align-items: center;
-            justify-content: space-between;
+            justify-content: center;
             gap: 8px;
-            flex-wrap: wrap;
+            padding: 5px 10px;
+            max-width: calc(100vw - 24px);
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(8px);
+            color: #F8FAFC;
+            border: 1.5px solid rgba(250, 204, 21, 0.85);
+            border-radius: 999px;
+            box-shadow: 0 4px 12px rgba(2, 6, 23, 0.38);
+            flex-wrap: nowrap;
         }
 
         .fp-hud-brand {
             display: inline-flex;
             align-items: center;
-            gap: 6px;
+            gap: 5px;
             font-size: 12px;
             font-weight: 800;
             color: #FEF08A;
             min-width: 0;
+            white-space: nowrap;
+        }
+
+        #fp-veh-name {
+            max-width: 140px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
 
         .fp-speed-badge {
-            background: #1E293B;
+            background: rgba(30, 41, 59, 0.92);
             color: #38BDF8;
             border: 1.5px solid #38BDF8;
             border-radius: 999px;
             padding: 1px 8px;
             font-size: 11px;
             font-weight: 800;
+            font-variant-numeric: tabular-nums;
         }
 
         .fp-hud-quick-actions {
             display: inline-flex;
             align-items: center;
-            gap: 5px;
+            gap: 4px;
+            flex-shrink: 0;
         }
 
         .fp-quick-btn {
@@ -596,6 +609,7 @@
             font-size: 11px;
             font-weight: 800;
             cursor: pointer;
+            white-space: nowrap;
         }
 
         .fp-quick-btn.fp-quick-view {
@@ -608,62 +622,104 @@
             border-color: #FCA5A5;
         }
 
-        .fp-controls-grid {
-            display: grid;
-            grid-template-columns: 1.1fr 1fr;
-            gap: 8px;
-            align-items: center;
-        }
-
         .fp-steer-group {
-            display: flex;
+            position: fixed;
+            left: 14px;
+            bottom: 14px;
+            pointer-events: auto;
+            display: inline-flex;
             align-items: center;
-            justify-content: space-between;
-            gap: 6px;
-            background: #1E293B;
-            border: 1.5px solid #334155;
-            border-radius: 12px;
-            padding: 6px;
+            gap: 8px;
+            padding: 6px 8px;
+            border-radius: 22px;
+            background: rgba(15, 23, 42, 0.42);
+            backdrop-filter: blur(6px);
+            border: 1.5px solid rgba(255, 255, 255, 0.22);
         }
 
         .fp-steer-btn {
-            flex: 1;
-            min-height: 44px;
-            border-radius: 10px;
-            border: 2px solid #020617;
-            background: #334155;
-            color: #F8FAFC;
-            font-size: 12px;
-            font-weight: 800;
+            width: 58px;
+            height: 50px;
+            padding: 0;
+            border: none;
+            background: transparent;
             cursor: pointer;
-            box-shadow: 0 3px 0 #020617;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
             touch-action: manipulation;
+            transition: transform 0.1s ease, filter 0.1s ease;
+            filter: drop-shadow(0 3px 4px rgba(2, 6, 23, 0.55));
+        }
+
+        .fp-steer-btn svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .fp-steer-btn .fp-arrow-shape {
+            fill: rgba(30, 41, 59, 0.9);
+            stroke: #E2E8F0;
+            stroke-width: 2.6;
+            stroke-linejoin: round;
+            transition: fill 0.1s ease, stroke 0.1s ease;
+        }
+
+        .fp-steer-btn .fp-arrow-inner {
+            fill: none;
+            stroke: rgba(248, 250, 252, 0.72);
+            stroke-width: 2.2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
         }
 
         .fp-steer-btn.is-active,
         .fp-steer-btn:active {
-            background: #F59E0B;
-            color: #0F172A;
-            transform: translateY(1px);
+            transform: scale(0.94);
+        }
+
+        .fp-steer-btn.is-active .fp-arrow-shape,
+        .fp-steer-btn:active .fp-arrow-shape {
+            fill: #F59E0B;
+            stroke: #FEF08A;
+        }
+
+        .fp-steer-btn.is-active .fp-arrow-inner,
+        .fp-steer-btn:active .fp-arrow-inner {
+            stroke: #0F172A;
         }
 
         .fp-wheel-gauge {
-            width: 40px;
-            height: 40px;
+            width: 34px;
+            height: 34px;
             display: flex;
             align-items: center;
             justify-content: center;
             flex-shrink: 0;
+            opacity: 0.92;
         }
 
         .fp-throttle-group {
-            background: #1E293B;
-            border: 1.5px solid #334155;
-            border-radius: 12px;
-            padding: 6px 8px;
+            position: fixed;
+            right: 14px;
+            bottom: 14px;
+            pointer-events: auto;
+            display: flex;
+            align-items: flex-end;
+            gap: 10px;
+        }
+
+        .fp-throttle-cruise {
+            background: rgba(15, 23, 42, 0.56);
+            backdrop-filter: blur(6px);
+            border: 1.5px solid rgba(255, 255, 255, 0.22);
+            border-radius: 14px;
+            padding: 6px 9px;
+            width: 112px;
             display: flex;
             flex-direction: column;
-            gap: 5px;
+            gap: 4px;
         }
 
         .fp-throttle-top {
@@ -671,15 +727,9 @@
             align-items: center;
             justify-content: space-between;
             gap: 4px;
-            font-size: 11px;
+            font-size: 10.5px;
             font-weight: 800;
-            color: #E2E8F0;
-        }
-
-        .fp-throttle-hint {
-            font-size: 10px;
-            color: #94A3B8;
-            font-weight: 600;
+            color: #F8FAFC;
         }
 
         #fp-throttle-slider {
@@ -689,57 +739,109 @@
             margin: 0;
         }
 
-        .fp-pedals-row {
-            display: grid;
-            grid-template-columns: 1fr 1.2fr;
-            gap: 6px;
+        .fp-pedals-col {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
         }
 
         .fp-pedal-btn {
-            border-radius: 9px;
-            border: 2px solid #020617;
-            padding: 6px 8px;
-            font-size: 11.5px;
+            border-radius: 50%;
+            border: 2.5px solid rgba(255, 255, 255, 0.88);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 1px;
+            padding: 4px;
             font-weight: 800;
             cursor: pointer;
-            box-shadow: 0 2px 0 #020617;
+            box-shadow: 0 5px 14px rgba(2, 6, 23, 0.55);
             touch-action: manipulation;
+            transition: transform 0.1s ease, filter 0.1s ease;
+            line-height: 1.1;
+            text-align: center;
         }
 
-        .fp-pedal-brake {
-            background: #991B1B;
-            color: #FEF2F2;
+        .fp-pedal-icon {
+            font-size: 16px;
+            line-height: 1;
         }
 
-        .fp-pedal-brake.is-active,
-        .fp-pedal-brake:active {
-            background: #DC2626;
+        .fp-pedal-text {
+            font-size: 10px;
+            letter-spacing: 0.1px;
         }
 
         .fp-pedal-gas {
-            background: #059669;
+            width: 66px;
+            height: 66px;
+            background: radial-gradient(circle at 32% 28%, #10B981, #047857);
             color: #ECFDF5;
+            border-color: #A7F3D0;
         }
 
         .fp-pedal-gas.is-active,
         .fp-pedal-gas:active {
-            background: #10B981;
+            background: radial-gradient(circle at 32% 28%, #34D399, #059669);
             color: #022C22;
+            transform: scale(0.94);
         }
 
-        @media (max-width: 560px) {
-            #fp-driving-hud {
-                bottom: 64px;
-                padding: 7px 8px;
+        .fp-pedal-brake {
+            width: 58px;
+            height: 58px;
+            background: radial-gradient(circle at 32% 28%, #EF4444, #991B1B);
+            color: #FEF2F2;
+            border-color: #FECACA;
+        }
+
+        .fp-pedal-brake.is-active,
+        .fp-pedal-brake:active {
+            background: radial-gradient(circle at 32% 28%, #F87171, #DC2626);
+            transform: scale(0.94);
+        }
+
+        @media (max-width: 680px), (max-height: 480px) {
+            .fp-hud-header {
+                top: 50px;
+                padding: 4px 8px;
+                gap: 6px;
             }
-            .fp-controls-grid {
-                grid-template-columns: 1fr;
+            #fp-veh-name {
+                max-width: 96px;
             }
-            .fp-throttle-hint {
-                display: none;
+            .fp-steer-group {
+                left: 10px;
+                bottom: 10px;
+                padding: 5px 6px;
+                gap: 6px;
             }
             .fp-steer-btn {
-                min-height: 38px;
+                width: 50px;
+                height: 44px;
+            }
+            .fp-wheel-gauge {
+                width: 28px;
+                height: 28px;
+            }
+            .fp-throttle-group {
+                right: 10px;
+                bottom: 10px;
+                gap: 7px;
+            }
+            .fp-throttle-cruise {
+                width: 96px;
+                padding: 5px 7px;
+            }
+            .fp-pedal-gas {
+                width: 58px;
+                height: 58px;
+            }
+            .fp-pedal-brake {
+                width: 52px;
+                height: 52px;
             }
         }
 
@@ -1539,7 +1641,9 @@
             display: none !important;
         }
         body.fp-driving-active #mobile-controls,
-        body.fp-driving-active #hud-vehicle-bar {
+        body.fp-driving-active #hud-vehicle-bar,
+        body.fp-driving-active #hud-bottom-dock,
+        body.fp-driving-active #zoom-controls {
             display: none !important;
         }
     </style>
@@ -1730,30 +1834,47 @@
                 <button type="button" class="fp-quick-btn fp-quick-exit" onclick="window.B2KS?.toggleDrivingVehicle?.()" title="Xuống xe (phím V)">🛑 Xuống xe</button>
             </div>
         </div>
-        <div class="fp-controls-grid">
-            <div class="fp-steer-group">
-                <button type="button" class="fp-steer-btn" id="fp-steer-left-btn" title="Rẽ trái (phím A / Mũi tên trái)">◀ Rẽ trái</button>
-                <div class="fp-wheel-gauge" aria-hidden="true">
-                    <svg id="fp-steering-svg" viewBox="0 0 44 44" width="38" height="38">
-                        <circle cx="22" cy="22" r="18" fill="none" stroke="#94A3B8" stroke-width="4.5"></circle>
-                        <circle cx="22" cy="22" r="5" fill="#FACC15"></circle>
-                        <line x1="22" y1="5" x2="22" y2="17" stroke="#F8FAFC" stroke-width="3.2" stroke-linecap="round"></line>
-                        <line x1="7" y1="26" x2="17" y2="23" stroke="#E2E8F0" stroke-width="3" stroke-linecap="round"></line>
-                        <line x1="37" y1="26" x2="27" y2="23" stroke="#E2E8F0" stroke-width="3" stroke-linecap="round"></line>
-                    </svg>
-                </div>
-                <button type="button" class="fp-steer-btn" id="fp-steer-right-btn" title="Rẽ phải (phím D / Mũi tên phải)">Rẽ phải ▶</button>
+
+        <div class="fp-steer-group">
+            <button type="button" class="fp-steer-btn" id="fp-steer-left-btn" aria-label="Rẽ trái" title="Rẽ trái (phím A / Mũi tên trái)">
+                <svg viewBox="0 0 64 52" aria-hidden="true">
+                    <path class="fp-arrow-shape" d="M4 26 L26 6 L26 16 L58 16 Q61 16 61 19 L61 33 Q61 36 58 36 L26 36 L26 46 Z"></path>
+                    <path class="fp-arrow-inner" d="M23 19 L14 26 L23 33"></path>
+                </svg>
+            </button>
+            <div class="fp-wheel-gauge" aria-hidden="true">
+                <svg id="fp-steering-svg" viewBox="0 0 44 44" width="34" height="34">
+                    <circle cx="22" cy="22" r="18" fill="none" stroke="#94A3B8" stroke-width="4.5"></circle>
+                    <circle cx="22" cy="22" r="5" fill="#FACC15"></circle>
+                    <line x1="22" y1="5" x2="22" y2="17" stroke="#F8FAFC" stroke-width="3.2" stroke-linecap="round"></line>
+                    <line x1="7" y1="26" x2="17" y2="23" stroke="#E2E8F0" stroke-width="3" stroke-linecap="round"></line>
+                    <line x1="37" y1="26" x2="27" y2="23" stroke="#E2E8F0" stroke-width="3" stroke-linecap="round"></line>
+                </svg>
             </div>
-            <div class="fp-throttle-group">
+            <button type="button" class="fp-steer-btn" id="fp-steer-right-btn" aria-label="Rẽ phải" title="Rẽ phải (phím D / Mũi tên phải)">
+                <svg viewBox="0 0 64 52" aria-hidden="true">
+                    <path class="fp-arrow-shape" d="M60 26 L38 6 L38 16 L6 16 Q3 16 3 19 L3 33 Q3 36 6 36 L38 36 L38 46 Z"></path>
+                    <path class="fp-arrow-inner" d="M41 19 L50 26 L41 33"></path>
+                </svg>
+            </button>
+        </div>
+
+        <div class="fp-throttle-group">
+            <div class="fp-throttle-cruise">
                 <div class="fp-throttle-top">
-                    <label for="fp-throttle-slider" id="fp-throttle-label">🦶 Chân ga: <b id="fp-throttle-pct">0%</b></label>
-                    <span class="fp-throttle-hint">W/↑ ga · S/↓ phanh</span>
+                    <label for="fp-throttle-slider" id="fp-throttle-label">🦶 Ga <b id="fp-throttle-pct">0%</b></label>
                 </div>
                 <input type="range" id="fp-throttle-slider" min="0" max="100" step="5" value="0" aria-label="Điều chỉnh mức tay ga hoặc chân ga" />
-                <div class="fp-pedals-row">
-                    <button type="button" class="fp-pedal-btn fp-pedal-brake" id="fp-brake-btn">🛑 Phanh / Lùi</button>
-                    <button type="button" class="fp-pedal-btn fp-pedal-gas" id="fp-gas-btn">⚡ Đạp ga</button>
-                </div>
+            </div>
+            <div class="fp-pedals-col">
+                <button type="button" class="fp-pedal-btn fp-pedal-gas" id="fp-gas-btn" title="Đạp ga / Vặn ga (phím W / Mũi tên lên)">
+                    <span class="fp-pedal-icon">⚡</span>
+                    <span class="fp-pedal-text" id="fp-gas-lbl">Đạp ga</span>
+                </button>
+                <button type="button" class="fp-pedal-btn fp-pedal-brake" id="fp-brake-btn" title="Phanh / Lùi (phím S / Mũi tên xuống)">
+                    <span class="fp-pedal-icon">🛑</span>
+                    <span class="fp-pedal-text">Phanh/Lùi</span>
+                </button>
             </div>
         </div>
     </div>
@@ -1791,9 +1912,9 @@
                 <div>
                     <h2 id="guide-title-brand" style="margin:0;">🏡 B2KS Daily Routines — Khu Phố Gia Đình</h2>
                     <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:4px; font-size:12px; color:#475569; font-weight:700;">
-                        <span>Phiên bản: <b id="guide-app-version" style="color:#0369A1;">v3.0.0</b></span>
+                        <span>Phiên bản: <b id="guide-app-version" style="color:#0369A1;">v3.1.0</b></span>
                         <span aria-hidden="true">·</span>
-                        <span>Cập nhật mới nhất: <b id="guide-updated-at" style="color:#0F766E;">01/12/2026 — 10:00</b></span>
+                        <span>Cập nhật mới nhất: <b id="guide-updated-at" style="color:#0F766E;">03/12/2026 — 08:30</b></span>
                     </div>
                 </div>
                 <button class="btn btn-primary btn-sm" onclick="closeModal('guide-modal'); startAudioOnce();">Bắt đầu chơi ▶</button>
@@ -1806,7 +1927,7 @@
                 <button type="button" class="btn btn-sm guide-tab-btn" data-guide-tab="map" onclick="switchGuideTab('map')" style="background:#FFF; color:#1E293B;">🗺️ Khu phố &amp; Phòng riêng</button>
                 <button type="button" class="btn btn-sm guide-tab-btn" data-guide-tab="tasks" onclick="switchGuideTab('tasks')" style="background:#FFF; color:#1E293B;">📋 Nhiệm vụ &amp; Đổi quà</button>
                 <button type="button" class="btn btn-sm guide-tab-btn" data-guide-tab="learn" onclick="switchGuideTab('learn')" style="background:#FFF; color:#1E293B;">🎓 Học tập &amp; Kinh Thánh</button>
-                <button type="button" class="btn btn-sm guide-tab-btn" data-guide-tab="play" onclick="switchGuideTab('play')" style="background:#FFF; color:#1E293B;">🎮 Game, Pet &amp; Lab</button>
+                <button type="button" class="btn btn-sm guide-tab-btn" data-guide-tab="play" onclick="switchGuideTab('play')" style="background:#FFF; color:#1E293B;">🎮 Game, Pet &amp; Garage</button>
                 <button type="button" class="btn btn-sm guide-tab-btn" data-guide-tab="online" onclick="switchGuideTab('online')" style="background:#FFF; color:#1E293B;">👨‍👩‍👧‍👦 Online &amp; Phụ huynh</button>
             </div>
 
@@ -1817,16 +1938,18 @@
                         <li><b>Di chuyển nhân vật:</b> Dùng phím <b>Mũi tên / W A S D</b> trên máy tính, <b>Joystick</b> góc dưới bên trái trên cảm ứng, hoặc <b>Chạm trực tiếp vào mặt đất (Tap-to-move)</b> để tự bước tới điểm chọn.</li>
                         <li><b>2 Góc nhìn 3D (Isometric 45° ↔ Phối cảnh XCity):</b> Kéo/vuốt màn hình để xoay góc nhìn, cuộn chuột hoặc chụm ngón để thu phóng, bấm nút <b>ISO / 3D</b> góc phải để đổi chế độ camera và nút <b>🧭</b> để đưa góc nhìn về chuẩn.</li>
                         <li><b>Tương tác công trình:</b> Đi lại gần cửa các tòa nhà hoặc nhân vật NPC, nhấn phím <b>Space / Enter</b> hoặc bấm nút hành động hiện ra phía dưới màn hình.</li>
+                        <li><b>Giao thông đi bên phải:</b> Toàn bộ xe cộ trên đường khu phố đều di chuyển đúng làn bên phải chiều đi.</li>
                         <li><b>Thời tiết &amp; Điện thoại (📱):</b> Màn hình chính Smartphone hiển thị chi tiết thời tiết thực tế (tên địa điểm, nhiệt độ, cảm giác như, độ ẩm, tốc độ gió) và tự đồng bộ bầu trời Ngày/Đêm ngoài khu phố.</li>
                     </ul>
                 </section>
 
                 <section class="guide-section" data-guide-cat="map" style="background:#F0F9FF; border:2px solid #BAE6FD; border-radius:10px; padding:10px 12px;">
-                    <h3 style="margin:0 0 6px; font-size:14.5px; color:#0C4A6E;">🗺️ 2. Bản Đồ Khu Phố, Nhà Phố &amp; Phòng Riêng</h3>
+                    <h3 style="margin:0 0 6px; font-size:14.5px; color:#0C4A6E;">🗺️ 2. Bản Đồ 5 Khu Vực Mở Rộng, Bãi Đỗ Xe &amp; Nhà Phố</h3>
                     <ul style="margin:0; padding-left:18px;">
+                        <li><b>5 Bản đồ mở rộng đường vành đai:</b> Tất cả 5 dạng khu phố (<i>Đại lộ thành thị, Cao nguyên đồi cỏ, Ốc đảo hồ trung tâm, Phố đôi bờ sông, Làng vòng xuyên đá</i>) đều được mở rộng kèm tuyến đường bao quanh và các nhánh nối giúp lái xe dạo phố mượt mà.</li>
+                        <li><b>🅿️ Bãi Đỗ Xe 4 Ô Tự Nối Đường:</b> Phụ huynh có thể đặt Bãi Đỗ Xe lên bản đồ; hệ thống tự động kẻ đoạn đường nhựa &amp; vỉa hè nối thẳng từ bãi đỗ ra con đường gần nhất.</li>
                         <li><b>Bản đồ thu nhỏ (Minimap) &amp; Chỉ đường GPS:</b> Thu gọn/mở rộng, phóng to hoặc xoay Minimap ở góc phải; mở <b>📱 Điện thoại ➔ Bản đồ</b> để chọn công trình và bật mũi tên dẫn đường trực tiếp.</li>
-                        <li><b>Nhà Phố Gia Đình:</b> Bước vào sảnh chung (Ăn tối kiếm sao, xem TV giải trí), dùng thang máy hoặc cửa hành lang lên <b>Phòng riêng</b> của từng thành viên (bố, mẹ và các con).</li>
-                        <li><b>Trang trí &amp; Cất đồ Phòng riêng:</b> Dùng vật phẩm mua ở Siêu Thị hoặc chế tạo từ Phòng Thí Nghiệm để đặt lên nhiều vị trí trong phòng (số lượng trong túi sẽ trừ đúng số đã đặt). Có thể <b>nhặt/thu hồi đồ trang trí</b> cất lại vào túi bất cứ lúc nào!</li>
+                        <li><b>Nhà Phố Gia Đình &amp; Phòng riêng:</b> Bước vào sảnh chung (Ăn tối kiếm sao, xem TV giải trí), lên <b>Phòng riêng</b> của từng thành viên, đặt hoặc nhặt cất đồ trang trí mua ở Siêu Thị / chế tạo từ Phòng Thí Nghiệm.</li>
                         <li><b>Thời trang, Salon &amp; 2 Bảng LED Khu Phố:</b> Ghé <b>👗 Thời Trang</b> &amp; <b>💇 Salon Tóc</b> đổi diện mạo đồng bộ nhiều máy; bố mẹ tùy chỉnh nội dung, cỡ chữ, màu sắc, vị trí &amp; góc xoay cho cả <b>2 Bảng quảng cáo LED</b> và <b>Bảng Xếp Hạng</b> trên bản đồ.</li>
                     </ul>
                 </section>
@@ -1837,7 +1960,7 @@
                         <li><b>Bảng Nhiệm Vụ (📋):</b> Bố mẹ giao <b>Việc nhà</b>, <b>Bài tập học tập</b> (đính kèm ảnh/tệp &amp; chấm điểm), hoặc <b>Nhiệm vụ Đồng đội</b> cho các con cùng hoàn thành.</li>
                         <li><b>Giới hạn điểm Phụ Huynh:</b> Điểm bố mẹ tối đa mặc định <b>500⭐</b> (Admin có thể tùy chỉnh giới hạn này cho từng gia đình).</li>
                         <li><b>🌌 Trung Tâm Xuyên Thế Giới:</b> Các con dùng điểm sao tích lũy gửi yêu cầu đổi quà/tiền thưởng/đặc quyền thật ngoài đời để bố mẹ duyệt.</li>
-                        <li><b>🎪 Chợ Trời Toàn Hệ Thống &amp; 🏪 Siêu Thị Gia Đình:</b> Mua nội thất, thẻ TV, phụ kiện thú cưng hoặc đăng bán vật phẩm tại Chợ Trời. Toàn bộ gian hàng, <b>Bảng LED Chợ Trời</b> và giao dịch mua bán được <b>đồng bộ chung trên tất cả các khu phố</b>; khi có người mua (kể cả từ khu phố khác), người bán sẽ tự động nhận đủ số sao!</li>
+                        <li><b>🎪 Chợ Trời Toàn Hệ Thống &amp; 🏪 Siêu Thị Gia Đình:</b> Mua nội thất, thẻ TV, phụ kiện thú cưng hoặc đăng bán <b>vật phẩm &amp; Xe tự chế</b> tại Chợ Trời. Toàn bộ gian hàng, <b>Bảng LED Chợ Trời</b> và giao dịch mua bán được <b>đồng bộ chung trên tất cả các khu phố</b>; khi có người mua (kể cả từ khu phố khác), người bán sẽ tự động nhận đủ số sao và người mua có thể mang xe vừa mua ra đường!</li>
                     </ul>
                 </section>
 
@@ -1859,25 +1982,32 @@
                 </section>
 
                 <section class="guide-section" data-guide-cat="play" style="background:#FAF5FF; border:2px solid #E9D5FF; border-radius:10px; padding:10px 12px;">
-                    <h3 style="margin:0 0 6px; font-size:14.5px; color:#581C87;">🎮 5. Khu Vui Chơi, Đá Luân Lưu, Thú Cưng &amp; Phòng Thí Nghiệm</h3>
+                    <h3 style="margin:0 0 6px; font-size:14.5px; color:#581C87;">🎮 5. Khu Vui Chơi, Đá Luân Lưu, Thú Cưng, Lab &amp; Mini Garage</h3>
                     <ul style="margin:0; padding-left:18px;">
                         <li><b>⚽ Sân Bóng Đá Đá Luân Lưu (Miễn phí):</b> Chơi 1 người với máy hoặc tạo phòng <b>2P Online</b> thay phiên nhau Sút bóng &amp; làm Thủ môn bắt gôn (chỉ chủ phòng mới bấm Bắt đầu khi cả hai đã Sẵn sàng, tự thoát phòng khi rời sân).</li>
                         <li><b>🕹️ Khu Vui Chơi Arcade:</b> Luyện <b>♟️ Cờ Vua miễn phí (0⭐)</b> với Máy (<b>3 độ khó: Dễ, Trung bình, Khó</b>) hoặc mở phòng <b>1⭐</b> đấu trí <b>Cờ Vua 2P Online</b>, Cờ Caro XO, Đố Vui Giành Chuông, Đấu Trường Vũ Trụ đồng bộ nhiều máy kèm chế độ Khán Giả.</li>
                         <li><b>🐾 Cửa Hàng Thú Cưng &amp; 🦁 Sở Thú Ảo:</b> Nhận trứng 10 loài thú cưng, ấp nở, cho ăn để tiến hóa 4 cấp bậc, đeo phụ kiện &amp; khám phá thế giới động vật Wiki.</li>
                         <li><b>🧪 Phòng Thí Nghiệm Sáng Tạo:</b> Mô tả đồ vật bằng tiếng Anh để chế tạo vật phẩm 2D trong túi đồ đồng nhất với mô hình 3D đặt ngoài bản đồ/phòng riêng.</li>
-                        <li><b>🔧 Mini Garage (Đang thử nghiệm riêng cho Bố B2KS):</b> Mua từng bộ phận (Khung, Thân, Bánh xe, Động cơ &amp; Phụ kiện — tối thiểu <b>100⭐</b>/xe), lắp xe 2 bánh hoặc 4 bánh với màu sơn từng bộ phận. Bấm <b>Mang xe ra đường</b> để đưa tối đa <b>1 chiếc xe</b> ra trước cổng Mini Garage (hoặc <b>Cất xe</b> bất kỳ lúc nào; khi mới vào game tất cả xe mặc định nằm trong Garage). Khi lại gần xe trên đường sẽ hiện nút <b>🚗 Lên xe / Xuống xe (phím V)</b> (lên xe sẽ tự ẩn thú cưng; <b>xe chỉ được chạy dưới lòng đường, không lên vỉa hè</b>) và nút <b>🎥 Góc nhìn 1P / 3P (phím C)</b> để đổi sang buồng lái thứ nhất kèm nút <b>Rẽ trái/phải</b> và cần điều chỉnh <b>Tay ga / Chân ga</b>!</li>
+                        <li><b>🔧 Mini Garage (Thử nghiệm riêng Bố B2KS — Ai mua xe Chợ Trời đều có thể mang xe ra đường):</b>
+                            <ul style="margin:4px 0; padding-left:18px;">
+                                <li><b>Trang thiết kế trống &amp; chống trộn loại:</b> Bắt đầu thiết kế với trang trống, chạm từng bộ phận để lắp vào (không cho phép lắp lẫn phụ tùng <b>Scooter 2 bánh</b> với <b>Ô tô 4 bánh</b>). Bộ phận nào chưa mua sẽ hiện <b>mờ/xám</b> trên bản xem trước 2D/3D.</li>
+                                <li><b>🏭 Xuất xưởng &amp; Bộ sưu tập:</b> Khi đã lắp và sở hữu đủ 4 nhóm bộ phận (tối thiểu <b>100⭐</b>/xe), bấm <b>Xuất xưởng</b> để lưu vào Bộ sưu tập xe (các linh kiện vừa lắp sẽ được tiêu hao khỏi xưởng). Dùng nút <b>Mang xe ra đường / Cất xe</b> ngay trên từng thẻ xe trong Bộ sưu tập.</li>
+                                <li><b>Lái xe &amp; Bãi đỗ 4 ô:</b> Mỗi người có thể mang tối đa <b>2 xe ra đường</b> cùng lúc; <b>chỉ chủ xe mới được lên xe của mình</b> (gần xe bấm <b>🚗 Lên xe / V</b>, thú cưng tự ẩn, chỉ chạy dưới lòng đường &amp; lối vào bãi đỗ). Nếu để xe trong ô của <b>🅿️ Bãi Đỗ Xe</b> khi thoát, lần sau vào game xe sẽ ở đúng ô đó (xe đậu ngoài đường mặc định cất về Garage).</li>
+                                <li><b>Góc nhìn 1P chuyên nghiệp:</b> Nhấn <b>🎥 Góc nhìn 1P (phím C)</b> để ẩn thanh công cụ dưới cùng, lái bằng 2 nút mũi tên <b>Trái / Phải</b> bên trái và 2 nút tròn <b>Đạp ga / Vặn ga (trên)</b> — <b>Phanh / Lùi (dưới)</b> bên phải.</li>
+                            </ul>
+                        </li>
                     </ul>
                 </section>
 
                 <section class="guide-section" data-guide-cat="online" style="background:#FFF1F2; border:2px solid #FECDD3; border-radius:10px; padding:10px 12px;">
                     <h3 style="margin:0 0 6px; font-size:14.5px; color:#881337;">👨‍👩‍👧‍👦 6. Cánh Cửa Thần Kỳ, Nhắn Tin Xuyên Khu Phố &amp; Bảng Phụ Huynh</h3>
                     <ul style="margin:0; padding-left:18px;">
-                        <li><b>🌀 Cánh Cửa Thần Kỳ (Tham quan Khu phố khác):</b> Bước qua cổng ở khu phố để sang thăm khu phố gia đình bạn một cách an toàn tuyệt đối (không vào nhà riêng hay ảnh hưởng dữ liệu). Khi tham quan, bố, mẹ và các con có thể cùng tham gia giao lưu ngoài trời: <b>nói chuyện trên bản đồ</b>, <b>nhắn tin Điện thoại</b> (nhóm Cánh Cửa &amp; 1-1), <b>chơi Khu Vui Chơi Online</b>, <b>đá Sân Bóng Đá Online</b> và <b>mua sắm tại Chợ Trời dùng chung toàn hệ thống</b>.</li>
+                        <li><b>🌀 Cánh Cửa Thần Kỳ (Lái xe đi thăm Khu phố khác!):</b> Bước hoặc <b>chạy thẳng xe đang lái qua cổng</b> để sang tham quan khu phố gia đình bạn an toàn tuyệt đối (kèm chiếc xe của bạn để chạy dạo phố bên đó!). Khi tham quan có thể trò chuyện, nhắn tin Điện thoại, chơi Arcade/Bóng đá Online và <b>mua bán tại Chợ Trời dùng chung toàn hệ thống</b>.</li>
                         <li><b>🌍 Nhắn tin xuyên khu phố ngay trên Điện thoại (📱 Messenger):</b> Không cần phải đi qua Cánh Cửa Thần Kỳ, bố, mẹ và các con có thể bấm <b>🌍 Nhắn tin sang khu phố khác</b> ngay trong Messenger để chọn gia đình muốn liên lạc và nhắn nhóm khu phố hoặc nhắn riêng 1-1 cho từng thành viên bên kia.</li>
                         <li><b>🏆 LEADER BOARD Luân Phiên &amp; Đồng bộ Realtime:</b> Bảng Xếp Hạng 3D ngoài công viên tự động luân phiên hiển thị theo từng trang cho tất cả các khu phố gia đình đang tham gia; đồng bộ tên nhân vật, diện mạo, túi đồ, đồ trang trí phòng riêng, tiến độ học &amp; phòng chơi giữa các máy.</li>
-                        <li><b>📢 Thông báo Admin, 💬 Góp ý &amp; ⚙️ Setting:</b> Khi Quản trị viên bật thông báo chung, nút <b>📢 THÔNG BÁO !!</b> hiển thị trên thanh trên cùng cho tất cả khu phố; mở thanh công cụ rút gọn <b>⋯ Thêm</b> để truy cập <b>🎨 Tùy chỉnh</b>, <b>💬 Góp ý</b> cho Admin và <b>⚙️ Setting</b> (gộp chung bật/tắt <b>Nhạc</b>, chọn <b>Chủ đề nhạc</b>, bật/tắt <b>Thông báo</b> bài tập mới và cài đặt <b>Gia đình / PIN / Firebase</b>).</li>
-                        <li><b>📊 Bảng Điều Khiển Phụ Huynh (PIN mặc định 1234):</b> Tách riêng menu <b>Gia Đình</b> (gồm <b>Điều chỉnh điểm thưởng/phạt cho con</b>, <b>Nhật Ký Gia Đình</b> &amp; quyền bật/tắt <b>Cánh Cửa Thần Kỳ</b>) và menu <b>Bản Đồ</b> vẽ chuẩn <b>tỉ lệ 1:1</b> với vỉa hè, chọn <b>5 dạng địa hình khu phố</b> (gồm <b>Phố đôi bờ sông</b> với <b>2 cây cầu dây văng hiện đại có đèn đêm &amp; du thuyền đậu bên bờ sông</b>), đặt công trình trang trí <b>Giáng Sinh</b> cỡ lớn (Cây thông Noel, Người tuyết, Cỗ xe tuần lộc), tùy chỉnh dáng <b>Giáng Sinh</b> cho Nhà phố &amp; Nhà thờ Tin Lành, tinh chỉnh tọa độ/xoay hướng <b>2 Bảng LED &amp; Leader Board</b> hoặc ẩn/thêm lại công trình chức năng.</li>
-                        <li><b>🎓 Quản lý Ngân hàng &amp; Admin:</b> Phụ huynh nhập/xuất CSV ngân hàng <b>Tiếng Anh (Lớp 4–9)</b>, <b>Speaking</b> &amp; <b>Đố Kinh Thánh</b>; riêng mục cấu hình <b>Hoạt Động &amp; Điểm</b> do <b>Admin</b> quản lý đồng bộ &amp; nhất quán cho mọi khu phố bên cạnh Sổ Tay Thú Cưng, Hộp thư Góp ý, Xuất ZIP và Thông báo toàn hệ thống.</li>
+                        <li><b>📢 Thông báo Admin, 💬 Góp ý &amp; ⚙️ Setting:</b> Khi Quản trị viên bật thông báo chung, nút <b>📢 THÔNG BÁO !!</b> hiển thị trên thanh trên cùng cho tất cả khu phố; mở thanh công cụ rút gọn <b>⋯ Thêm</b> để truy cập <b>🎨 Tùy chỉnh</b> (đổi kiểu tóc, áo quần &amp; <b>khuôn mặt nhân vật</b>), <b>💬 Góp ý</b> cho Admin và <b>⚙️ Setting</b>.</li>
+                        <li><b>📊 Bảng Điều Khiển Phụ Huynh (PIN mặc định 1234):</b> Tách riêng menu <b>Gia Đình</b> và menu <b>Bản Đồ</b> chuẩn <b>tỉ lệ 1:1</b> với <b>5 địa hình mở rộng đường vành đai</b>, đặt <b>🅿️ Bãi Đỗ Xe 4 ô tự nối đường</b>, công trình trang trí <b>Giáng Sinh</b>, tùy chỉnh <b>2 Bảng LED &amp; Leader Board</b> hoặc ẩn/thêm lại công trình chức năng.</li>
+                        <li><b>🎓 Quản lý Ngân hàng &amp; Admin:</b> Phụ huynh nhập/xuất CSV ngân hàng <b>Tiếng Anh (Lớp 4–9)</b>, <b>Speaking</b> &amp; <b>Đố Kinh Thánh</b>; riêng mục cấu hình <b>Hoạt Động &amp; Điểm</b> do <b>Admin</b> quản lý đồng bộ &amp; nhất quán cho mọi khu phố bên cạnh Thư viện 2D/3D (đã cập nhật đầy đủ xe &amp; bãi đỗ), Sổ Tay Thú Cưng, Hộp thư Góp ý, Xuất ZIP và Thông báo toàn hệ thống.</li>
                     </ul>
                 </section>
             </div>

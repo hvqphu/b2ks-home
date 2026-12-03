@@ -580,6 +580,7 @@ export interface HelperRobotRenderItem {
 }
 
 export type GaragePartSlot = 'chassis' | 'body' | 'wheels' | 'engine' | 'addon';
+export type GaragePartCompat = 'scooter' | 'car' | 'both';
 
 export interface GaragePartDef {
   id: string;
@@ -589,6 +590,7 @@ export interface GaragePartDef {
   price: number;
   desc: string;
   styleTag: string;
+  compat?: GaragePartCompat;
   wheelCount?: 2 | 4;
   speedBonus?: number;
   wheelRadius?: number;
@@ -620,19 +622,28 @@ export interface GarageVehicleConfig {
 
 export interface DeployedGarageVehicle {
   vehicleId: string;
+  ownerMemberId: string;
   config: GarageVehicleConfig;
   x: number;
   y: number;
   yaw: number;
   deployedAt: number;
+  parkedLotId?: string | null;
+  parkedSlotIndex?: number | null;
 }
 
 export type DrivingViewMode = 'third_person' | 'first_person';
 
 export interface DrivingHudSnapshot {
   hasDeployedVehicle: boolean;
+  deployedVehiclesCount?: number;
+  maxDeployedVehicles?: number;
   deployedVehicleId: string | null;
+  deployedVehicleIds?: string[];
   deployedVehicleName: string;
+  nearbyVehicleId?: string | null;
+  nearbyVehicleName?: string;
+  nearbyVehicleOwnerMatch?: boolean;
   isDriving: boolean;
   isNearDeployedVehicle: boolean;
   viewMode: DrivingViewMode;
@@ -687,6 +698,7 @@ export interface Member {
   petAccessories?: string[];
   ownedGarageParts?: string[];
   garageVehicles?: GarageVehicleConfig[];
+  parkedVehicleSlots?: Record<string, number>;
   activeVehicleId?: string | null;
   isDrivingVehicle?: boolean;
   memberUpdatedAt?: number;
@@ -774,8 +786,9 @@ export interface FleaMarketListing {
   itemName: string;
   itemIcon: string;
   itemDesc: string;
-  itemKind: 'inventory' | 'lab';
+  itemKind: 'inventory' | 'lab' | 'vehicle';
   labItemData?: CustomLabItem | null;
+  vehicleData?: GarageVehicleConfig | null;
   price: number;
   createdAt: number;
 }
@@ -1186,12 +1199,15 @@ export interface B2KSBridge {
   adminMarkFeedbackRead?: (id: string, read?: boolean) => Promise<boolean>;
   adminDeleteFeedback?: (id: string) => Promise<boolean>;
   canAccessMiniGarage?: () => boolean;
+  canCraftInMiniGarage?: () => boolean;
+  canAccessVehicleCollection?: () => boolean;
   buyGaragePart?: (partId: string) => { ok: boolean; msg: string };
   saveGarageVehicle?: (vehicle: GarageVehicleConfig, equipNow?: boolean) => { ok: boolean; msg: string; vehicle?: GarageVehicleConfig };
   deleteGarageVehicle?: (vehicleId: string) => { ok: boolean; msg: string };
   equipGarageVehicle?: (vehicleId: string | null, startDriving?: boolean) => { ok: boolean; msg: string };
   deployGarageVehicleAtGarage?: (vehicleId: string) => { ok: boolean; msg: string };
-  storeGarageVehicle?: () => { ok: boolean; msg: string };
+  storeGarageVehicle?: (vehicleId?: string | null) => { ok: boolean; msg: string };
+  getDeployedVehicles?: () => DeployedGarageVehicle[];
   getDeployedVehicleStatus?: () => DrivingHudSnapshot;
   getDrivingViewMode?: () => DrivingViewMode;
   toggleDrivingViewMode?: (targetMode?: DrivingViewMode) => { ok: boolean; mode: DrivingViewMode };

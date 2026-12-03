@@ -41,6 +41,7 @@ export const GARAGE_PARTS_CATALOG: GaragePartDef[] = [
   {
     id: 'ch_scooter',
     slot: 'chassis',
+    compat: 'scooter',
     name: 'Khung Scooter 2 Bánh',
     icon: '🛵',
     price: 35,
@@ -53,6 +54,7 @@ export const GARAGE_PARTS_CATALOG: GaragePartDef[] = [
   {
     id: 'ch_mini',
     slot: 'chassis',
+    compat: 'car',
     name: 'Khung Mini Compact',
     icon: '🐣',
     price: 35,
@@ -65,6 +67,7 @@ export const GARAGE_PARTS_CATALOG: GaragePartDef[] = [
   {
     id: 'ch_sedan',
     slot: 'chassis',
+    compat: 'car',
     name: 'Khung Sedan Gia Đình',
     icon: '🚗',
     price: 55,
@@ -77,6 +80,7 @@ export const GARAGE_PARTS_CATALOG: GaragePartDef[] = [
   {
     id: 'ch_offroad',
     slot: 'chassis',
+    compat: 'car',
     name: 'Khung Địa Hình 4x4',
     icon: '🚙',
     price: 80,
@@ -89,20 +93,22 @@ export const GARAGE_PARTS_CATALOG: GaragePartDef[] = [
   {
     id: 'ch_super',
     slot: 'chassis',
+    compat: 'car',
     name: 'Khung Siêu Xe Thấp',
     icon: '🏎️',
     price: 110,
     styleTag: 'super',
     wheelCount: 4,
     lengthFactor: 1.16,
-    seatHeight: 0.39,
-    desc: 'Khung gầm siêu xe sát đất, có cánh chia gió trước & khuếch tán sau.'
+    seatHeight: 0.36,
+    desc: 'Khung gầm siêu xe sát đất, khoang lái thể thao hạ thấp với cánh chia gió & khuếch tán sau.'
   },
 
   // 2. BODY / CABIN (min 25⭐)
   {
     id: 'bd_scooter',
     slot: 'body',
+    compat: 'scooter',
     name: 'Thân Scooter Tay Ga',
     icon: '🛵',
     price: 25,
@@ -113,16 +119,18 @@ export const GARAGE_PARTS_CATALOG: GaragePartDef[] = [
   {
     id: 'bd_open',
     slot: 'body',
+    compat: 'car',
     name: 'Cabin Mui Trần',
     icon: '👒',
     price: 25,
     styleTag: 'open',
     enclosed: false,
-    desc: 'Kính chắn gió nghiêng thoáng mát, khung chống lật & ghế tựa thể thao.'
+    desc: 'Kính chắn gió nghiêng thoáng mát, khung chống lật & khoang ghế thể thao ôm người.'
   },
   {
     id: 'bd_hatch',
     slot: 'body',
+    compat: 'car',
     name: 'Thân Hatchback Đô Thị',
     icon: '🚐',
     price: 40,
@@ -133,6 +141,7 @@ export const GARAGE_PARTS_CATALOG: GaragePartDef[] = [
   {
     id: 'bd_sport',
     slot: 'body',
+    compat: 'car',
     name: 'Thân Coupe Thể Thao',
     icon: '🏎️',
     price: 60,
@@ -143,6 +152,7 @@ export const GARAGE_PARTS_CATALOG: GaragePartDef[] = [
   {
     id: 'bd_pickup',
     slot: 'body',
+    compat: 'car',
     name: 'Thân Bán Tải / Truck',
     icon: '🛻',
     price: 75,
@@ -153,6 +163,7 @@ export const GARAGE_PARTS_CATALOG: GaragePartDef[] = [
   {
     id: 'bd_cyber',
     slot: 'body',
+    compat: 'car',
     name: 'Thân Cyber Tương Lai',
     icon: '🛸',
     price: 95,
@@ -165,39 +176,43 @@ export const GARAGE_PARTS_CATALOG: GaragePartDef[] = [
   {
     id: 'wh_scooter',
     slot: 'wheels',
+    compat: 'scooter',
     name: 'Bánh Đúc Scooter Nhanh',
     icon: '🛵',
     price: 20,
     styleTag: 'scooter',
     wheelRadius: 0.30,
     speedBonus: 0.25,
-    desc: 'Vành đúc thể thao 3 chấu kèm phanh đĩa sắc nét cho xe gọn nhẹ (+0.25 tốc độ).'
+    desc: 'Vành đúc thể thao 3 chấu kèm phanh đĩa sắc nét cho xe tay ga 2 bánh (+0.25 tốc độ).'
   },
   {
     id: 'wh_classic',
     slot: 'wheels',
+    compat: 'car',
     name: 'Bánh Chuẩn Đô Thị',
     icon: '🛞',
     price: 20,
     styleTag: 'classic',
     wheelRadius: 0.34,
     speedBonus: 0,
-    desc: 'Mâm chụp cổ điển kèm 5 ốc trục bánh sáng bóng bền bỉ.'
+    desc: 'Mâm chụp cổ điển kèm 5 ốc trục bánh sáng bóng bền bỉ cho ô tô.'
   },
   {
     id: 'wh_sport',
     slot: 'wheels',
+    compat: 'car',
     name: 'Bánh Đua Mâm Đa Chấu',
     icon: '⚙️',
     price: 40,
     styleTag: 'sport',
     wheelRadius: 0.36,
     speedBonus: 0.3,
-    desc: 'Mâm 5 chấu kép khoe kẹp phanh đỏ rực giúp xe lướt êm (+0.3 tốc độ).'
+    desc: 'Mâm 5 chấu kép khoe kẹp phanh đỏ rực giúp ô tô lướt êm (+0.3 tốc độ).'
   },
   {
     id: 'wh_monster',
     slot: 'wheels',
+    compat: 'car',
     name: 'Bánh Monster Gai Hầm Hố',
     icon: '🚜',
     price: 65,
@@ -209,6 +224,7 @@ export const GARAGE_PARTS_CATALOG: GaragePartDef[] = [
   {
     id: 'wh_neon',
     slot: 'wheels',
+    compat: 'car',
     name: 'Bánh Phát Sáng Neon',
     icon: '✨',
     price: 85,
@@ -222,6 +238,7 @@ export const GARAGE_PARTS_CATALOG: GaragePartDef[] = [
   {
     id: 'eng_eco',
     slot: 'engine',
+    compat: 'both',
     name: 'Động Cơ Phổ Thông',
     icon: '🔧',
     price: 20,
@@ -232,6 +249,7 @@ export const GARAGE_PARTS_CATALOG: GaragePartDef[] = [
   {
     id: 'eng_turbo',
     slot: 'engine',
+    compat: 'both',
     name: 'Động Cơ Turbo Đôi',
     icon: '⚡',
     price: 50,
@@ -242,6 +260,7 @@ export const GARAGE_PARTS_CATALOG: GaragePartDef[] = [
   {
     id: 'eng_hyper',
     slot: 'engine',
+    compat: 'both',
     name: 'Động Cơ Siêu Thanh V8',
     icon: '🔥',
     price: 90,
@@ -254,6 +273,7 @@ export const GARAGE_PARTS_CATALOG: GaragePartDef[] = [
   {
     id: 'ad_none',
     slot: 'addon',
+    compat: 'both',
     name: 'Không Gắn Phụ Kiện',
     icon: '➖',
     price: 0,
@@ -263,6 +283,7 @@ export const GARAGE_PARTS_CATALOG: GaragePartDef[] = [
   {
     id: 'ad_bumper',
     slot: 'addon',
+    compat: 'both',
     name: 'Cản Trước Bảo Vệ',
     icon: '🛡️',
     price: 15,
@@ -272,6 +293,7 @@ export const GARAGE_PARTS_CATALOG: GaragePartDef[] = [
   {
     id: 'ad_spoiler',
     slot: 'addon',
+    compat: 'both',
     name: 'Cánh Gió Thể Thao',
     icon: '🪽',
     price: 25,
@@ -281,6 +303,7 @@ export const GARAGE_PARTS_CATALOG: GaragePartDef[] = [
   {
     id: 'ad_lightbar',
     slot: 'addon',
+    compat: 'both',
     name: 'Đèn Nóc Tuần Tra',
     icon: '🚨',
     price: 35,
@@ -290,6 +313,7 @@ export const GARAGE_PARTS_CATALOG: GaragePartDef[] = [
   {
     id: 'ad_rocket',
     slot: 'addon',
+    compat: 'both',
     name: 'Ống Phản Lực Mini',
     icon: '🚀',
     price: 40,
@@ -371,7 +395,149 @@ export function isScooterVehicle(vehicle: Partial<GarageVehicleConfig> | null | 
   if (!vehicle) return false;
   const ch = getGaragePart(vehicle.chassisId);
   const bd = getGaragePart(vehicle.bodyId);
-  return ch?.styleTag === 'scooter' || bd?.styleTag === 'scooter';
+  const wh = getGaragePart(vehicle.wheelsId);
+  return ch?.compat === 'scooter' || bd?.compat === 'scooter' || wh?.compat === 'scooter';
+}
+
+export function getGarageDraftVehicleType(
+  vehicle: Partial<GarageVehicleConfig> | null | undefined
+): 'scooter' | 'car' | null {
+  if (!vehicle) return null;
+  const ids = [vehicle.chassisId, vehicle.bodyId, vehicle.wheelsId];
+  let detected: 'scooter' | 'car' | null = null;
+  for (const id of ids) {
+    const p = getGaragePart(id);
+    if (!p) continue;
+    const c = p.compat || (p.styleTag === 'scooter' ? 'scooter' : p.slot === 'engine' || p.slot === 'addon' ? 'both' : 'car');
+    if (c === 'scooter' || c === 'car') {
+      if (detected && detected !== c) return detected;
+      detected = c;
+    }
+  }
+  return detected;
+}
+
+export function isPartCompatibleWithVehicle(
+  vehicle: Partial<GarageVehicleConfig> | null | undefined,
+  partId: string
+): boolean {
+  const part = getGaragePart(partId);
+  if (!part) return false;
+  const pCompat = part.compat || 'both';
+  if (pCompat === 'both') return true;
+  if (!vehicle) return true;
+
+  // Check compatibility against ALL OTHER already-placed slots (excluding the part's own slot which it replaces)
+  const otherSlots: Array<keyof Pick<GarageVehicleConfig, 'chassisId' | 'bodyId' | 'wheelsId'>> = [
+    'chassisId',
+    'bodyId',
+    'wheelsId'
+  ];
+  for (const key of otherSlots) {
+    const slotName = key === 'chassisId' ? 'chassis' : key === 'bodyId' ? 'body' : 'wheels';
+    if (slotName === part.slot) continue;
+    const existing = getGaragePart(vehicle[key]);
+    if (!existing) continue;
+    const exCompat = existing.compat || 'both';
+    if ((exCompat === 'scooter' || exCompat === 'car') && exCompat !== pCompat) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function isGarageConfigCompatible(vehicle: Partial<GarageVehicleConfig> | null | undefined): boolean {
+  if (!vehicle) return false;
+  const slots = [vehicle.chassisId, vehicle.bodyId, vehicle.wheelsId];
+  let kind: 'scooter' | 'car' | null = null;
+  for (const id of slots) {
+    const p = getGaragePart(id);
+    if (!p) continue;
+    const c = p.compat;
+    if (c === 'scooter' || c === 'car') {
+      if (kind && kind !== c) return false;
+      kind = c;
+    }
+  }
+  return true;
+}
+
+export function createBlankGarageVehicleDraft(name = 'Xe Tự Chế Mới'): GarageVehicleConfig {
+  return {
+    id: `veh_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    name,
+    chassisId: '',
+    bodyId: '',
+    wheelsId: '',
+    engineId: '',
+    addonId: '',
+    primaryColor: '#EF4444',
+    accentColor: '#F59E0B',
+    chassisColor: '#1E293B',
+    bodyColor: '#EF4444',
+    wheelsColor: '#F59E0B',
+    engineColor: '#CBD5E1',
+    addonColor: '#F59E0B',
+    lengthScale: 1.0,
+    heightScale: 1.0,
+    wheelScale: 1.0,
+    createdAt: Date.now()
+  };
+}
+
+export function getGarageRolloutStatus(
+  vehicle: Partial<GarageVehicleConfig> | null | undefined,
+  ownedParts: string[]
+): {
+  ready: boolean;
+  missingSlots: GaragePartSlot[];
+  unownedSlots: GaragePartSlot[];
+  incompatible: boolean;
+  consumedPartIds: string[];
+} {
+  const ownedSet = new Set(ownedParts || []);
+  const coreSlots: Array<{ slot: GaragePartSlot; key: keyof GarageVehicleConfig }> = [
+    { slot: 'chassis', key: 'chassisId' },
+    { slot: 'body', key: 'bodyId' },
+    { slot: 'wheels', key: 'wheelsId' },
+    { slot: 'engine', key: 'engineId' }
+  ];
+  const missingSlots: GaragePartSlot[] = [];
+  const unownedSlots: GaragePartSlot[] = [];
+  const consumedPartIds: string[] = [];
+
+  for (const { slot, key } of coreSlots) {
+    const partId = String(vehicle?.[key] || '');
+    const part = getGaragePart(partId);
+    if (!part || part.slot !== slot) {
+      missingSlots.push(slot);
+    } else {
+      if (!ownedSet.has(part.id)) {
+        unownedSlots.push(slot);
+      } else {
+        consumedPartIds.push(part.id);
+      }
+    }
+  }
+
+  const addonId = String(vehicle?.addonId || '');
+  const addonPart = getGaragePart(addonId);
+  if (addonPart && addonPart.slot === 'addon' && addonPart.styleTag !== 'none') {
+    if (!ownedSet.has(addonPart.id)) {
+      unownedSlots.push('addon');
+    } else {
+      consumedPartIds.push(addonPart.id);
+    }
+  }
+
+  const incompatible = !isGarageConfigCompatible(vehicle);
+  return {
+    ready: missingSlots.length === 0 && unownedSlots.length === 0 && !incompatible,
+    missingSlots,
+    unownedSlots,
+    incompatible,
+    consumedPartIds
+  };
 }
 
 export function resolveVehicleColors(vehicle: Partial<GarageVehicleConfig> | null | undefined): {
@@ -428,9 +594,17 @@ export function createStarterVehicleConfig(name = 'Xe Gia Đình Đầu Tiên'):
 export function normalizeGarageVehicleConfig(raw: unknown): GarageVehicleConfig | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Partial<GarageVehicleConfig>;
-  const chassisId = GARAGE_PARTS_BY_ID[String(r.chassisId || '')]?.slot === 'chassis' ? String(r.chassisId) : 'ch_mini';
-  const bodyId = GARAGE_PARTS_BY_ID[String(r.bodyId || '')]?.slot === 'body' ? String(r.bodyId) : 'bd_open';
-  const wheelsId = GARAGE_PARTS_BY_ID[String(r.wheelsId || '')]?.slot === 'wheels' ? String(r.wheelsId) : 'wh_classic';
+  let chassisId = GARAGE_PARTS_BY_ID[String(r.chassisId || '')]?.slot === 'chassis' ? String(r.chassisId) : 'ch_mini';
+  let bodyId = GARAGE_PARTS_BY_ID[String(r.bodyId || '')]?.slot === 'body' ? String(r.bodyId) : 'bd_open';
+  let wheelsId = GARAGE_PARTS_BY_ID[String(r.wheelsId || '')]?.slot === 'wheels' ? String(r.wheelsId) : 'wh_classic';
+  // Enforce coherent scooter vs car parts for finalized vehicles
+  if (chassisId === 'ch_scooter') {
+    bodyId = 'bd_scooter';
+    wheelsId = 'wh_scooter';
+  } else {
+    if (bodyId === 'bd_scooter') bodyId = 'bd_open';
+    if (wheelsId === 'wh_scooter') wheelsId = 'wh_classic';
+  }
   const engineId = GARAGE_PARTS_BY_ID[String(r.engineId || '')]?.slot === 'engine' ? String(r.engineId) : 'eng_eco';
   const addonId = GARAGE_PARTS_BY_ID[String(r.addonId || '')]?.slot === 'addon' ? String(r.addonId) : 'ad_none';
   const primaryColor = validHex(r.primaryColor, '#EF4444');
@@ -461,10 +635,7 @@ export function isVehicleCompleteWithInventory(
   vehicle: GarageVehicleConfig | null | undefined,
   ownedParts: string[]
 ): boolean {
-  if (!vehicle) return false;
-  const ownedSet = new Set(ownedParts || []);
-  const reqIds = [vehicle.chassisId, vehicle.bodyId, vehicle.wheelsId, vehicle.engineId];
-  return reqIds.every((id) => Boolean(id && GARAGE_PARTS_BY_ID[id] && ownedSet.has(id)));
+  return getGarageRolloutStatus(vehicle, ownedParts).ready;
 }
 
 export function getActiveMemberVehicle(member: Pick<Member, 'garageVehicles' | 'activeVehicleId'> | null | undefined): GarageVehicleConfig | null {
@@ -893,36 +1064,13 @@ export function drawDetailedWheel2D(
   ctx.restore();
 }
 
-function drawBadgePill(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  text: string,
-  textColor = '#FACC15'
-) {
-  ctx.save();
-  ctx.font = 'bold 11px sans-serif';
-  const tw = ctx.measureText(text).width;
-  const pw = Math.ceil(tw + 16);
-  ctx.fillStyle = 'rgba(15,23,42,0.82)';
-  ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.roundRect(x, y, pw, 22, 7);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = textColor;
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, x + 8, y + 11.5);
-  ctx.restore();
-}
-
 export function drawVehicleSidePreview2D(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
   vehicle: GarageVehicleConfig,
-  animSec = 0
+  animSec = 0,
+  unownedSlots?: Partial<Record<GaragePartSlot, boolean>>
 ) {
   ctx.clearRect(0, 0, w, h);
 
@@ -935,7 +1083,6 @@ export function drawVehicleSidePreview2D(
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle garage bay wall panels & overhead studio spotlight cone
   const spotGrad = ctx.createRadialGradient(w * 0.5, h * 0.15, 10, w * 0.5, h * 0.48, w * 0.58);
   spotGrad.addColorStop(0, 'rgba(186, 230, 253, 0.16)');
   spotGrad.addColorStop(0.6, 'rgba(56, 189, 248, 0.06)');
@@ -961,29 +1108,85 @@ export function drawVehicleSidePreview2D(
   const ad = getGaragePart(vehicle.addonId);
   const colors = resolveVehicleColors(vehicle);
 
-  const chTag = ch?.styleTag || 'mini';
-  const bdTag = bd?.styleTag || 'open';
-  const whTag = wh?.styleTag || 'classic';
+  const hasCh = Boolean(ch && ch.slot === 'chassis');
+  const hasBd = Boolean(bd && bd.slot === 'body');
+  const hasWh = Boolean(wh && wh.slot === 'wheels');
+  const hasEng = Boolean(eng && eng.slot === 'engine');
+  const hasAd = Boolean(ad && ad.slot === 'addon' && ad.styleTag !== 'none');
+
+  const withSlotFilter = (slot: GaragePartSlot, drawFn: () => void) => {
+    const dim = Boolean(unownedSlots?.[slot]);
+    ctx.save();
+    if (dim) {
+      ctx.filter = 'grayscale(100%) brightness(0.85)';
+      ctx.globalAlpha = 0.54;
+    }
+    drawFn();
+    ctx.restore();
+  };
+
+  // Blank drafting bench state
+  if (!hasCh && !hasBd && !hasWh && !hasEng && !hasAd) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([7, 6]);
+    ctx.beginPath();
+    ctx.roundRect(w * 0.16, h * 0.25, w * 0.68, h * 0.48, 16);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('🛠️ Trang thiết kế đang trống', w * 0.5, h * 0.46);
+    ctx.font = '11px sans-serif';
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.65)';
+    ctx.fillText('Chọn Khung gầm, Thân vỏ, Bánh xe & Động cơ để lắp ghép', w * 0.5, h * 0.58);
+    ctx.restore();
+    return;
+  }
+
+  const draftKind = getGarageDraftVehicleType(vehicle);
+  const cx = w * 0.5;
+  const groundY = h * 0.83;
+
+  // Standalone center display if only engine/addon clicked before choosing car or scooter
+  if (!draftKind) {
+    ctx.save();
+    if (hasEng && eng) {
+      withSlotFilter('engine', () => {
+        drawGaragePart2D(ctx, w, h, eng, colors.engineColor, animSec);
+      });
+    }
+    if (hasAd && ad) {
+      withSlotFilter('addon', () => {
+        drawGaragePart2D(ctx, w, h, ad, colors.addonColor, animSec);
+      });
+    }
+    ctx.restore();
+    return;
+  }
+
+  const chTag = ch?.styleTag || (draftKind === 'scooter' ? 'scooter' : 'mini');
+  const bdTag = bd?.styleTag || (draftKind === 'scooter' ? 'scooter' : 'open');
+  const whTag = wh?.styleTag || (draftKind === 'scooter' ? 'scooter' : 'classic');
   const engTag = eng?.styleTag || 'eco';
   const adTag = ad?.styleTag || 'none';
-  const isScooter = isScooterVehicle(vehicle);
+  const isScooter = draftKind === 'scooter';
 
-  const lenFactor = (ch?.lengthFactor || 1.0) * vehicle.lengthScale;
+  const lenFactor = (ch?.lengthFactor || (isScooter ? 0.78 : 0.96)) * vehicle.lengthScale;
   const htFactor = vehicle.heightScale;
   const whScale = vehicle.wheelScale;
-  const groundY = h * 0.83;
-  const cx = w * 0.5;
   const wheelR = Math.round((wh?.wheelRadius || (isScooter ? 0.30 : 0.34)) * 55 * whScale);
   const bounceY = Math.sin(animSec * 4.5) * 1.0;
 
-  // ==================== BRANCH A: 2-WHEEL SCOOTER (ULTRA DETAILED) ====================
+  // ==================== BRANCH A: 2-WHEEL SCOOTER ====================
   if (isScooter) {
     const wheelSpan = Math.round(118 * lenFactor);
     const rearWX = cx - wheelSpan * 0.49;
     const frontWX = cx + wheelSpan * 0.49;
     const deckY = groundY - wheelR * 0.86 - 10 * htFactor;
 
-    // Ground contact shadow
     const shGrad = ctx.createRadialGradient(cx, groundY + 4, 8, cx, groundY + 4, wheelSpan * 0.7);
     shGrad.addColorStop(0, 'rgba(0,0,0,0.62)');
     shGrad.addColorStop(1, 'rgba(0,0,0,0)');
@@ -992,9 +1195,12 @@ export function drawVehicleSidePreview2D(
     ctx.ellipse(cx, groundY + 4, wheelSpan * 0.68, 9, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Draw strictly 2 inline wheels FIRST behind forks & fenders
-    drawDetailedWheel2D(ctx, rearWX, groundY - wheelR, wheelR, whTag, colors.wheelsColor, animSec * 4.2);
-    drawDetailedWheel2D(ctx, frontWX, groundY - wheelR, wheelR, whTag, colors.wheelsColor, animSec * 4.2);
+    if (hasWh) {
+      withSlotFilter('wheels', () => {
+        drawDetailedWheel2D(ctx, rearWX, groundY - wheelR, wheelR, whTag, colors.wheelsColor, animSec * 4.2);
+        drawDetailedWheel2D(ctx, frontWX, groundY - wheelR, wheelR, whTag, colors.wheelsColor, animSec * 4.2);
+      });
+    }
 
     ctx.save();
     ctx.translate(0, bounceY);
@@ -1002,336 +1208,277 @@ export function drawVehicleSidePreview2D(
     const bodyGrad = makeMetallicPaintGrad(ctx, cx - 75, deckY - 50, cx + 75, deckY + 14, colors.bodyColor);
     const chGrad = makeMetallicPaintGrad(ctx, cx - 50, deckY, cx + 50, deckY + 14, colors.chassisColor);
     const engGrad = makeMetallicPaintGrad(ctx, rearWX - 20, deckY, rearWX + 30, groundY, colors.engineColor);
-
-    // Front telescopic fork with chrome inner stanchion & axle clamp
     const steerNeckX = frontWX - 15;
     const steerNeckY = deckY - 40 * htFactor;
-    ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = 8;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(frontWX, groundY - wheelR);
-    ctx.lineTo(frontWX - 7, groundY - wheelR - 18 * htFactor);
-    ctx.stroke();
-    ctx.strokeStyle = colors.chassisColor;
-    ctx.lineWidth = 5;
-    ctx.stroke();
 
-    ctx.strokeStyle = '#E2E8F0';
-    ctx.lineWidth = 3.2;
-    ctx.beginPath();
-    ctx.moveTo(frontWX - 7, groundY - wheelR - 17 * htFactor);
-    ctx.lineTo(steerNeckX, steerNeckY);
-    ctx.stroke();
+    if (hasCh) {
+      withSlotFilter('chassis', () => {
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 8;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(frontWX, groundY - wheelR);
+        ctx.lineTo(frontWX - 7, groundY - wheelR - 18 * htFactor);
+        ctx.stroke();
+        ctx.strokeStyle = colors.chassisColor;
+        ctx.lineWidth = 5;
+        ctx.stroke();
 
-    // Sculpted front wheel mudguard fender
-    ctx.fillStyle = bodyGrad;
-    ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.arc(frontWX, groundY - wheelR, wheelR + 7.5, Math.PI * 1.08, Math.PI * 1.85);
-    ctx.arc(frontWX, groundY - wheelR, wheelR + 2, Math.PI * 1.85, Math.PI * 1.08, true);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+        ctx.strokeStyle = '#E2E8F0';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(frontWX - 7, groundY - wheelR - 17 * htFactor);
+        ctx.lineTo(steerNeckX, steerNeckY);
+        ctx.stroke();
 
-    // Rear swingarm + Helical coil spring shock absorber
-    ctx.fillStyle = '#475569';
-    ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(rearWX - 2, groundY - wheelR - 7, cx - rearWX + 8, 12, 5);
-    ctx.fill();
-    ctx.stroke();
-    // CVT pulley cover details
-    ctx.fillStyle = '#94A3B8';
-    ctx.beginPath();
-    ctx.arc(rearWX + 5, groundY - wheelR - 1, 5.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(rearWX + 24, groundY - wheelR - 1, 4, 0, Math.PI * 2);
-    ctx.fill();
+        ctx.fillStyle = '#475569';
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(rearWX - 2, groundY - wheelR - 7, cx - rearWX + 8, 12, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#94A3B8';
+        ctx.beginPath();
+        ctx.arc(rearWX + 5, groundY - wheelR - 1, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(rearWX + 24, groundY - wheelR - 1, 4, 0, Math.PI * 2);
+        ctx.fill();
 
-    drawCoilSpring2D(ctx, rearWX + 5, groundY - wheelR - 6, rearWX + 17, deckY - 14 * htFactor, 4, 3.2, colors.addonColor);
+        drawCoilSpring2D(ctx, rearWX + 5, groundY - wheelR - 6, rearWX + 17, deckY - 14 * htFactor, 4, 3.2, colors.addonColor);
 
-    // Contoured Exhaust Muffler with Heatshield + Header Pipe
-    ctx.strokeStyle = '#94A3B8';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(cx - 10, deckY + 6);
-    ctx.quadraticCurveTo(rearWX + 25, groundY - wheelR + 8, rearWX + 12, groundY - wheelR + 1);
-    ctx.stroke();
-
-    const pipeLen = engTag === 'hyper' ? 40 : engTag === 'turbo' ? 34 : 28;
-    ctx.fillStyle = engGrad;
-    ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(rearWX - 12, groundY - wheelR - 7, pipeLen, 10, 4);
-    ctx.fill();
-    ctx.stroke();
-    // Perforated muffler heat shield
-    ctx.fillStyle = '#1E293B';
-    ctx.beginPath();
-    ctx.roundRect(rearWX - 6, groundY - wheelR - 5, pipeLen * 0.65, 5, 2);
-    ctx.fill();
-    // Dual exhaust / turbo pipe
-    if (engTag === 'turbo' || engTag === 'hyper') {
-      ctx.fillStyle = engGrad;
-      ctx.beginPath();
-      ctx.roundRect(rearWX - 15, groundY - wheelR - 17, pipeLen - 4, 7, 3);
-      ctx.fill();
-      ctx.stroke();
-    }
-    if (engTag === 'hyper' || adTag === 'rocket') {
-      const flameW = 12 + Math.sin(animSec * 25) * 4.5;
-      ctx.fillStyle = '#F97316';
-      ctx.beginPath();
-      ctx.moveTo(rearWX - 14, groundY - wheelR - 7);
-      ctx.lineTo(rearWX - 14 - flameW, groundY - wheelR - 2);
-      ctx.lineTo(rearWX - 14, groundY - wheelR + 3);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#FEF08A';
-      ctx.beginPath();
-      ctx.moveTo(rearWX - 14, groundY - wheelR - 4);
-      ctx.lineTo(rearWX - 14 - flameW * 0.55, groundY - wheelR - 2);
-      ctx.lineTo(rearWX - 14, groundY - wheelR);
-      ctx.closePath();
-      ctx.fill();
+        ctx.fillStyle = chGrad;
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.roundRect(cx - wheelSpan * 0.25, deckY, wheelSpan * 0.57, 12 * htFactor, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#0F172A';
+        for (let rx = -14; rx <= 14; rx += 7) {
+          ctx.fillRect(cx + rx, deckY + 2, 4, 2);
+        }
+      });
     }
 
-    // Step-through chassis floorboard with ribbed tread & under-belly skid trim
-    ctx.fillStyle = chGrad;
-    ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.roundRect(cx - wheelSpan * 0.25, deckY, wheelSpan * 0.57, 12 * htFactor, 5);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#0F172A';
-    for (let rx = -14; rx <= 14; rx += 7) {
-      ctx.fillRect(cx + rx, deckY + 2, 4, 2);
+    if (hasEng) {
+      withSlotFilter('engine', () => {
+        ctx.strokeStyle = '#94A3B8';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(cx - 10, deckY + 6);
+        ctx.quadraticCurveTo(rearWX + 25, groundY - wheelR + 8, rearWX + 12, groundY - wheelR + 1);
+        ctx.stroke();
+
+        const pipeLen = engTag === 'hyper' ? 40 : engTag === 'turbo' ? 34 : 28;
+        ctx.fillStyle = engGrad;
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(rearWX - 12, groundY - wheelR - 7, pipeLen, 10, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#1E293B';
+        ctx.beginPath();
+        ctx.roundRect(rearWX - 6, groundY - wheelR - 5, pipeLen * 0.65, 5, 2);
+        ctx.fill();
+        if (engTag === 'turbo' || engTag === 'hyper') {
+          ctx.fillStyle = engGrad;
+          ctx.beginPath();
+          ctx.roundRect(rearWX - 15, groundY - wheelR - 17, pipeLen - 4, 7, 3);
+          ctx.fill();
+          ctx.stroke();
+        }
+        if (engTag === 'hyper') {
+          ctx.fillStyle = engGrad;
+          ctx.strokeStyle = '#0F172A';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.roundRect(cx - 10, deckY - 14 * htFactor, 20, 10, 3);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#EF4444';
+          ctx.fillRect(cx - 7, deckY - 17 * htFactor, 14, 4);
+
+          const flameW = 12 + Math.sin(animSec * 25) * 4.5;
+          ctx.fillStyle = '#F97316';
+          ctx.beginPath();
+          ctx.moveTo(rearWX - 14, groundY - wheelR - 7);
+          ctx.lineTo(rearWX - 14 - flameW, groundY - wheelR - 2);
+          ctx.lineTo(rearWX - 14, groundY - wheelR + 3);
+          ctx.closePath();
+          ctx.fill();
+        }
+      });
     }
 
-    // Sculpted Rear Vespa / Sport Fairing Cowl (bodyColor with chrome trim & vents)
-    ctx.fillStyle = bodyGrad;
-    ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(rearWX - 17, deckY - 12 * htFactor);
-    ctx.bezierCurveTo(rearWX - 10, deckY - 29 * htFactor, cx - 8, deckY - 26 * htFactor, cx - 2, deckY - 12 * htFactor);
-    ctx.lineTo(cx - 5, deckY + 3);
-    ctx.lineTo(rearWX - 11, deckY + 3);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    if (hasBd) {
+      withSlotFilter('body', () => {
+        ctx.fillStyle = bodyGrad;
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(frontWX, groundY - wheelR, wheelR + 7.5, Math.PI * 1.08, Math.PI * 1.85);
+        ctx.arc(frontWX, groundY - wheelR, wheelR + 2, Math.PI * 1.85, Math.PI * 1.08, true);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
 
-    // Side cooling vent louvers & specular trim stripe on rear fairing
-    ctx.fillStyle = adjustHexLuminance(colors.bodyColor, -0.35);
-    ctx.beginPath();
-    ctx.roundRect(rearWX + 4, deckY - 12 * htFactor, 18, 4, 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(rearWX - 10, deckY - 16 * htFactor);
-    ctx.quadraticCurveTo(rearWX + 10, deckY - 22 * htFactor, cx - 6, deckY - 12 * htFactor);
-    ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(rearWX - 17, deckY - 12 * htFactor);
+        ctx.bezierCurveTo(rearWX - 10, deckY - 29 * htFactor, cx - 8, deckY - 26 * htFactor, cx - 2, deckY - 12 * htFactor);
+        ctx.lineTo(cx - 5, deckY + 3);
+        ctx.lineTo(rearWX - 11, deckY + 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
 
-    // Sculpted Front Leg-Shield & Nose Apron (varied slightly by body tag)
-    ctx.fillStyle = bodyGrad;
-    ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(cx + wheelSpan * 0.21, deckY + 3);
-    ctx.lineTo(steerNeckX + 4, steerNeckY + 4);
-    ctx.quadraticCurveTo(frontWX + 11, deckY - 28 * htFactor, frontWX + 8, deckY - 14 * htFactor);
-    ctx.quadraticCurveTo(frontWX + 7, deckY - 3, cx + wheelSpan * 0.31, deckY + 3);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+        ctx.fillStyle = adjustHexLuminance(colors.bodyColor, -0.35);
+        ctx.beginPath();
+        ctx.roundRect(rearWX + 4, deckY - 12 * htFactor, 18, 4, 2);
+        ctx.fill();
 
-    // Chrome horn tie & DRL turn indicator strip on front apron
-    ctx.fillStyle = bdTag === 'cyber' ? '#22D3EE' : '#F59E0B';
-    ctx.beginPath();
-    ctx.roundRect(frontWX + 1, deckY - 22 * htFactor, 6, 9, 2);
-    ctx.fill();
-    ctx.stroke();
+        ctx.fillStyle = bodyGrad;
+        ctx.beginPath();
+        ctx.moveTo(cx + wheelSpan * 0.21, deckY + 3);
+        ctx.lineTo(steerNeckX + 4, steerNeckY + 4);
+        ctx.quadraticCurveTo(frontWX + 11, deckY - 28 * htFactor, frontWX + 8, deckY - 14 * htFactor);
+        ctx.quadraticCurveTo(frontWX + 7, deckY - 3, cx + wheelSpan * 0.31, deckY + 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
 
-    // Handlebars, Lever, Chrome Mirror & Sport/Touring Windscreen
-    const barX = steerNeckX;
-    const barY = steerNeckY;
-    ctx.fillStyle = bodyGrad;
-    ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.roundRect(barX - 9, barY - 7, 21, 11, 5);
-    ctx.fill();
-    ctx.stroke();
+        ctx.fillStyle = '#F59E0B';
+        ctx.beginPath();
+        ctx.roundRect(frontWX + 1, deckY - 22 * htFactor, 6, 9, 2);
+        ctx.fill();
+        ctx.stroke();
 
-    // Handlebar grip + brake lever
-    ctx.fillStyle = '#1E293B';
-    ctx.beginPath();
-    ctx.roundRect(barX - 11, barY - 4, 8, 5, 2);
-    ctx.fill();
-    ctx.stroke();
+        const barX = steerNeckX;
+        const barY = steerNeckY;
+        ctx.fillStyle = bodyGrad;
+        ctx.beginPath();
+        ctx.roundRect(barX - 9, barY - 7, 21, 11, 5);
+        ctx.fill();
+        ctx.stroke();
 
-    // Chrome mirror arm & mirror housing
-    ctx.strokeStyle = '#CBD5E1';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(barX - 1, barY - 6);
-    ctx.lineTo(barX - 7, barY - 18);
-    ctx.stroke();
-    ctx.fillStyle = '#0F172A';
-    ctx.beginPath();
-    ctx.ellipse(barX - 9, barY - 19, 6, 3.3, -0.15, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#BAE6FD';
-    ctx.beginPath();
-    ctx.ellipse(barX - 9, barY - 19, 4.2, 2.1, -0.15, 0, Math.PI * 2);
-    ctx.fill();
+        ctx.fillStyle = '#1E293B';
+        ctx.beginPath();
+        ctx.roundRect(barX - 11, barY - 4, 8, 5, 2);
+        ctx.fill();
+        ctx.stroke();
 
-    // Touring / Sport Windscreen (if not open)
-    if (bdTag !== 'open') {
-      ctx.fillStyle = bdTag === 'cyber' ? 'rgba(34,211,238,0.52)' : 'rgba(186,230,253,0.68)';
-      ctx.strokeStyle = '#0F172A';
-      ctx.lineWidth = 1.6;
-      const wsH = bdTag === 'hatch' ? 27 * htFactor : 20 * htFactor;
-      ctx.beginPath();
-      ctx.moveTo(barX + 7, barY - 5);
-      ctx.lineTo(barX - 2, barY - wsH);
-      ctx.lineTo(barX + 5, barY - wsH);
-      ctx.lineTo(barX + 12, barY - 5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+        ctx.strokeStyle = '#CBD5E1';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(barX - 1, barY - 6);
+        ctx.lineTo(barX - 7, barY - 18);
+        ctx.stroke();
+        ctx.fillStyle = '#0F172A';
+        ctx.beginPath();
+        ctx.ellipse(barX - 9, barY - 19, 6, 3.3, -0.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#BAE6FD';
+        ctx.beginPath();
+        ctx.ellipse(barX - 9, barY - 19, 4.2, 2.1, -0.15, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(186,230,253,0.68)';
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 1.6;
+        const wsH = 20 * htFactor;
+        ctx.beginPath();
+        ctx.moveTo(barX + 7, barY - 5);
+        ctx.lineTo(barX - 2, barY - wsH);
+        ctx.lineTo(barX + 5, barY - wsH);
+        ctx.lineTo(barX + 12, barY - 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        const seatLen = 46 * lenFactor;
+        const seatGrad = ctx.createLinearGradient(0, deckY - 30 * htFactor, 0, deckY - 14 * htFactor);
+        seatGrad.addColorStop(0, '#334155');
+        seatGrad.addColorStop(1, '#0F172A');
+        ctx.fillStyle = seatGrad;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(rearWX - 4, deckY - 26 * htFactor);
+        ctx.quadraticCurveTo(rearWX + seatLen * 0.35, deckY - 31 * htFactor, rearWX + seatLen * 0.58, deckY - 24 * htFactor);
+        ctx.lineTo(rearWX + seatLen, deckY - 22 * htFactor);
+        ctx.lineTo(rearWX + seatLen - 2, deckY - 14 * htFactor);
+        ctx.lineTo(rearWX - 2, deckY - 15 * htFactor);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#FEF08A';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.ellipse(frontWX + 7, deckY - 26 * htFactor, 4.5, 5.5, -0.25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#EF4444';
+        ctx.beginPath();
+        ctx.roundRect(rearWX - 16, deckY - 19 * htFactor, 5, 7, 2);
+        ctx.fill();
+        ctx.stroke();
+      });
     }
 
-    // Two-tone contoured leather saddle + passenger grab handle
-    const seatLen = 46 * lenFactor;
-    const seatGrad = ctx.createLinearGradient(0, deckY - 30 * htFactor, 0, deckY - 14 * htFactor);
-    seatGrad.addColorStop(0, '#334155');
-    seatGrad.addColorStop(1, '#0F172A');
-    ctx.fillStyle = seatGrad;
-    ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(rearWX - 4, deckY - 26 * htFactor);
-    ctx.quadraticCurveTo(rearWX + seatLen * 0.35, deckY - 31 * htFactor, rearWX + seatLen * 0.58, deckY - 24 * htFactor);
-    ctx.lineTo(rearWX + seatLen, deckY - 22 * htFactor);
-    ctx.lineTo(rearWX + seatLen - 2, deckY - 14 * htFactor);
-    ctx.lineTo(rearWX - 2, deckY - 15 * htFactor);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    // Contrast seat stitching
-    ctx.strokeStyle = adjustHexLuminance(colors.bodyColor, 0.25);
-    ctx.lineWidth = 1.3;
-    ctx.setLineDash([3, 2]);
-    ctx.beginPath();
-    ctx.moveTo(rearWX + 2, deckY - 18 * htFactor);
-    ctx.lineTo(rearWX + seatLen - 5, deckY - 17 * htFactor);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Rear chrome grab bar
-    ctx.strokeStyle = '#E2E8F0';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(rearWX - 4, deckY - 20 * htFactor);
-    ctx.lineTo(rearWX - 13, deckY - 22 * htFactor);
-    ctx.stroke();
-
-    // Optional tail trunk box if hatch / pickup body on scooter
-    if (bdTag === 'hatch' || bdTag === 'pickup') {
-      ctx.fillStyle = bdTag === 'pickup' ? chGrad : bodyGrad;
-      ctx.strokeStyle = '#0F172A';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(rearWX - 20, deckY - 36 * htFactor, 17, 14 * htFactor, 4);
-      ctx.fill();
-      ctx.stroke();
+    if (hasAd) {
+      withSlotFilter('addon', () => {
+        if (adTag === 'bumper') {
+          ctx.strokeStyle = colors.addonColor;
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.roundRect(frontWX + 4, deckY - 26 * htFactor, 11, 21 * htFactor, 4);
+          ctx.stroke();
+          ctx.fillStyle = '#FEF08A';
+          ctx.beginPath();
+          ctx.arc(frontWX + 13, deckY - 16 * htFactor, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (adTag === 'spoiler') {
+          ctx.fillStyle = colors.addonColor;
+          ctx.strokeStyle = '#0F172A';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(rearWX - 22, deckY - 30 * htFactor);
+          ctx.lineTo(rearWX - 3, deckY - 26 * htFactor);
+          ctx.lineTo(rearWX - 5, deckY - 22 * htFactor);
+          ctx.lineTo(rearWX - 20, deckY - 24 * htFactor);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else if (adTag === 'lightbar') {
+          const flashBlue = Math.floor(animSec * 6) % 2 === 0;
+          ctx.fillStyle = flashBlue ? '#3B82F6' : '#EF4444';
+          ctx.strokeStyle = '#0F172A';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.roundRect(rearWX - 15, deckY - 36 * htFactor, 13, 8, 3);
+          ctx.fill();
+          ctx.stroke();
+        } else if (adTag === 'rocket') {
+          ctx.fillStyle = makeMetallicPaintGrad(ctx, rearWX - 24, deckY - 22, rearWX - 4, deckY - 10, colors.addonColor);
+          ctx.strokeStyle = '#0F172A';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.roundRect(rearWX - 23, deckY - 21 * htFactor, 19, 10, 4);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#FACC15';
+          ctx.fillRect(rearWX - 26, deckY - 20 * htFactor, 4, 8);
+        }
+      });
     }
-
-    // Hyper blower core on scooter center tunnel
-    if (engTag === 'hyper') {
-      ctx.fillStyle = engGrad;
-      ctx.strokeStyle = '#0F172A';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.roundRect(cx - 10, deckY - 14 * htFactor, 20, 10, 3);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#EF4444';
-      ctx.fillRect(cx - 7, deckY - 17 * htFactor, 14, 4);
-    }
-
-    // Addons adapted to 2-wheel Scooter
-    if (adTag === 'bumper') {
-      ctx.strokeStyle = colors.addonColor;
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.roundRect(frontWX + 4, deckY - 26 * htFactor, 11, 21 * htFactor, 4);
-      ctx.stroke();
-      ctx.fillStyle = '#FEF08A';
-      ctx.beginPath();
-      ctx.arc(frontWX + 13, deckY - 16 * htFactor, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (adTag === 'spoiler') {
-      ctx.fillStyle = colors.addonColor;
-      ctx.strokeStyle = '#0F172A';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(rearWX - 22, deckY - 30 * htFactor);
-      ctx.lineTo(rearWX - 3, deckY - 26 * htFactor);
-      ctx.lineTo(rearWX - 5, deckY - 22 * htFactor);
-      ctx.lineTo(rearWX - 20, deckY - 24 * htFactor);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else if (adTag === 'lightbar') {
-      const flashBlue = Math.floor(animSec * 6) % 2 === 0;
-      ctx.fillStyle = flashBlue ? '#3B82F6' : '#EF4444';
-      ctx.strokeStyle = '#0F172A';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.roundRect(rearWX - 15, deckY - 36 * htFactor, 13, 8, 3);
-      ctx.fill();
-      ctx.stroke();
-    } else if (adTag === 'rocket') {
-      ctx.fillStyle = makeMetallicPaintGrad(ctx, rearWX - 24, deckY - 22, rearWX - 4, deckY - 10, colors.addonColor);
-      ctx.strokeStyle = '#0F172A';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.roundRect(rearWX - 23, deckY - 21 * htFactor, 19, 10, 4);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#FACC15';
-      ctx.fillRect(rearWX - 26, deckY - 20 * htFactor, 4, 8);
-    }
-
-    // Glowing LED Headlight & Taillight lens
-    ctx.fillStyle = bdTag === 'cyber' ? '#67E8F9' : '#FEF08A';
-    ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.ellipse(frontWX + 7, deckY - 26 * htFactor, 4.5, 5.5, -0.25, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#EF4444';
-    ctx.beginPath();
-    ctx.roundRect(rearWX - 16, deckY - 19 * htFactor, 5, 7, 2);
-    ctx.fill();
-    ctx.stroke();
 
     ctx.restore();
-    drawBadgePill(ctx, 8, 8, '🛵 SCOOTER · 2 BÁNH', '#FACC15');
     return;
   }
 
-  // ==================== BRANCH B: 4-WHEEL SCULPTED VEHICLES ====================
+  // ==================== BRANCH B: 4-WHEEL VEHICLES ====================
   const isOffroad = chTag === 'offroad';
   const isSuper = chTag === 'super';
   const isSedan = chTag === 'sedan';
@@ -1340,13 +1487,12 @@ export function drawVehicleSidePreview2D(
   const bodyW = Math.round((isMini ? 136 : isSedan ? 164 : isSuper ? 174 : 162) * vehicle.lengthScale);
   const rideLift = (isOffroad ? 22 : isSuper ? 4 : isSedan ? 9 : 10) * htFactor;
   const chassisY = groundY - wheelR * 0.85 - rideLift;
-  const chassisH = Math.round((isSuper ? 21 : isMini ? 29 : 25) * htFactor);
+  const chassisH = Math.round((isSuper ? 22 : isMini ? 29 : 25) * htFactor);
   const bodyTopY = chassisY - chassisH;
   const wheelOffset = bodyW * (isMini ? 0.305 : 0.325);
   const rearWX = cx - wheelOffset;
   const frontWX = cx + wheelOffset;
 
-  // Ground contact shadow
   const carShGrad = ctx.createRadialGradient(cx, groundY + 4, 14, cx, groundY + 4, bodyW * 0.62);
   carShGrad.addColorStop(0, 'rgba(0,0,0,0.65)');
   carShGrad.addColorStop(1, 'rgba(0,0,0,0)');
@@ -1363,477 +1509,415 @@ export function drawVehicleSidePreview2D(
   const chGrad = makeMetallicPaintGrad(ctx, cx, chassisY - 8, cx, chassisY + 8, colors.chassisColor);
   const engGrad = makeMetallicPaintGrad(ctx, cx, bodyTopY - 14, cx, bodyTopY + 18, colors.engineColor);
 
-  // Offroad helical coil spring struts + spare tire + mudflaps
-  if (isOffroad) {
-    [rearWX, frontWX].forEach((sx) => {
-      drawCoilSpring2D(ctx, sx, chassisY - 2, sx, groundY - wheelR, 4, 4.2, '#F59E0B', colors.chassisColor);
-    });
-    if (bdTag !== 'pickup') {
-      // Sculpted Rear Spare Wheel & Hub Cover
-      ctx.fillStyle = '#0F172A';
-      ctx.strokeStyle = '#020617';
-      ctx.lineWidth = 2;
+  // Offroad springs / spare tire & rocker chassis
+  if (hasCh) {
+    withSlotFilter('chassis', () => {
+      if (isOffroad) {
+        [rearWX, frontWX].forEach((sx) => {
+          drawCoilSpring2D(ctx, sx, chassisY - 2, sx, groundY - wheelR, 4, 4.2, '#F59E0B', colors.chassisColor);
+        });
+        if (bdTag !== 'pickup') {
+          ctx.fillStyle = '#0F172A';
+          ctx.strokeStyle = '#020617';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(cx - bodyW / 2 - 12, bodyTopY + 1, 12, chassisH * 0.92, 4);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = colors.wheelsColor;
+          ctx.fillRect(cx - bodyW / 2 - 14, bodyTopY + chassisH * 0.25, 4, chassisH * 0.42);
+        }
+      }
+
+      if (hasBd) {
+        [rearWX, frontWX].forEach((wx) => {
+          ctx.fillStyle = '#090D16';
+          ctx.beginPath();
+          ctx.arc(wx, groundY - wheelR, wheelR + 6, Math.PI, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+
+      ctx.fillStyle = chGrad;
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.roundRect(cx - bodyW / 2 - 12, bodyTopY + 1, 12, chassisH * 0.92, 4);
+      ctx.roundRect(cx - bodyW / 2 - 4, chassisY - 7, bodyW + 8, 11, 4);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = colors.wheelsColor;
-      ctx.fillRect(cx - bodyW / 2 - 14, bodyTopY + chassisH * 0.25, 4, chassisH * 0.42);
-    }
+
+      if (isSuper) {
+        ctx.fillStyle = '#0F172A';
+        ctx.beginPath();
+        ctx.moveTo(cx + bodyW / 2 - 2, chassisY + 4);
+        ctx.lineTo(cx + bodyW / 2 + 15, chassisY + 4);
+        ctx.lineTo(cx + bodyW / 2 + 5, chassisY - 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = colors.addonColor;
+        ctx.fillRect(cx + bodyW / 2 + 3, chassisY + 1, 10, 2);
+      }
+    });
   }
 
-  // Dark wheel well recesses behind chassis silhouette
-  [rearWX, frontWX].forEach((wx) => {
-    ctx.fillStyle = '#090D16';
-    ctx.beginPath();
-    ctx.arc(wx, groundY - wheelR, wheelR + 6, Math.PI, Math.PI * 2);
-    ctx.fill();
-  });
+  if (hasEng) {
+    withSlotFilter('engine', () => {
+      const pipeY = chassisY - 3;
+      ctx.fillStyle = engGrad;
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 1.8;
+      if (engTag === 'eco') {
+        ctx.beginPath();
+        ctx.roundRect(cx - bodyW / 2 - 11, pipeY - 3, 13, 6, 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.roundRect(cx - bodyW / 2 - 17, pipeY - 5, 19, 6, 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.roundRect(cx - bodyW / 2 - 14, pipeY + 1, 15, 5, 2);
+        ctx.fill();
+        ctx.stroke();
+        if (adTag === 'rocket' || engTag === 'hyper') {
+          const flameW = 12 + Math.sin(animSec * 25) * 4.5;
+          ctx.fillStyle = '#F97316';
+          ctx.beginPath();
+          ctx.moveTo(cx - bodyW / 2 - 17, pipeY - 4);
+          ctx.lineTo(cx - bodyW / 2 - 17 - flameW, pipeY);
+          ctx.lineTo(cx - bodyW / 2 - 17, pipeY + 5);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
 
-  // Engine Exhausts & Header Tips
-  const pipeY = chassisY - 3;
-  ctx.fillStyle = engGrad;
-  ctx.strokeStyle = '#0F172A';
-  ctx.lineWidth = 1.8;
-  if (engTag === 'eco') {
-    ctx.beginPath();
-    ctx.roundRect(cx - bodyW / 2 - 11, pipeY - 3, 13, 6, 2);
-    ctx.fill();
-    ctx.stroke();
-  } else {
-    ctx.beginPath();
-    ctx.roundRect(cx - bodyW / 2 - 17, pipeY - 5, 19, 6, 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.roundRect(cx - bodyW / 2 - 14, pipeY + 1, 15, 5, 2);
-    ctx.fill();
-    ctx.stroke();
-    if (adTag === 'rocket' || engTag === 'hyper') {
-      const flameW = 12 + Math.sin(animSec * 25) * 4.5;
-      ctx.fillStyle = '#F97316';
-      ctx.beginPath();
-      ctx.moveTo(cx - bodyW / 2 - 17, pipeY - 4);
-      ctx.lineTo(cx - bodyW / 2 - 17 - flameW, pipeY);
-      ctx.lineTo(cx - bodyW / 2 - 17, pipeY + 5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#FEF08A';
-      ctx.beginPath();
-      ctx.moveTo(cx - bodyW / 2 - 17, pipeY - 2);
-      ctx.lineTo(cx - bodyW / 2 - 17 - flameW * 0.55, pipeY);
-      ctx.lineTo(cx - bodyW / 2 - 17, pipeY + 3);
-      ctx.closePath();
-      ctx.fill();
-    }
+      if (engTag === 'turbo') {
+        ctx.fillStyle = engGrad;
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(cx + bodyW * 0.14, bodyTopY);
+        ctx.lineTo(cx + bodyW * 0.17, bodyTopY - 8);
+        ctx.lineTo(cx + bodyW * 0.30, bodyTopY - 8);
+        ctx.lineTo(cx + bodyW * 0.34, bodyTopY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (engTag === 'hyper') {
+        ctx.fillStyle = engGrad;
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(cx + bodyW * 0.13, bodyTopY - 15, 30, 15, 3);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#EF4444';
+        ctx.beginPath();
+        ctx.roundRect(cx + bodyW * 0.16, bodyTopY - 21, 26, 7, 3);
+        ctx.fill();
+        ctx.stroke();
+      }
+    });
   }
 
-  // Exposed Front Engine Hardware (Turbo intercooler/scoop OR V8 Supercharger blower + trumpets)
-  if (engTag === 'turbo') {
-    ctx.fillStyle = engGrad;
-    ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(cx + bodyW * 0.14, bodyTopY);
-    ctx.lineTo(cx + bodyW * 0.17, bodyTopY - 8);
-    ctx.lineTo(cx + bodyW * 0.30, bodyTopY - 8);
-    ctx.lineTo(cx + bodyW * 0.34, bodyTopY);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#0F172A';
-    ctx.fillRect(cx + bodyW * 0.28, bodyTopY - 6, 5, 4);
-  } else if (engTag === 'hyper') {
-    // Ribbed V8 supercharger block + triple red intake scoops
-    ctx.fillStyle = engGrad;
-    ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(cx + bodyW * 0.13, bodyTopY - 15, 30, 15, 3);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#334155';
-    for (let rib = 0; rib < 4; rib++) {
-      ctx.fillRect(cx + bodyW * 0.14 + rib * 7, bodyTopY - 12, 3, 10);
-    }
-    ctx.fillStyle = '#EF4444';
-    ctx.beginPath();
-    ctx.roundRect(cx + bodyW * 0.16, bodyTopY - 21, 26, 7, 3);
-    ctx.fill();
-    ctx.stroke();
-    // Chrome intake trumpets
-    ctx.fillStyle = '#E2E8F0';
-    ctx.beginPath();
-    ctx.arc(cx + bodyW * 0.32, bodyTopY - 17.5, 2.5, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Sculpted Lower Chassis Rocker Sill, Rock Sliders & Front/Rear Bumpers
-  ctx.fillStyle = chGrad;
-  ctx.strokeStyle = '#0F172A';
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.roundRect(cx - bodyW / 2 - 4, chassisY - 7, bodyW + 8, 11, 4);
-  ctx.fill();
-  ctx.stroke();
-
-  if (isSuper) {
-    // Supercar carbon splitter & rear diffuser fins
-    ctx.fillStyle = '#0F172A';
-    ctx.beginPath();
-    ctx.moveTo(cx + bodyW / 2 - 2, chassisY + 4);
-    ctx.lineTo(cx + bodyW / 2 + 15, chassisY + 4);
-    ctx.lineTo(cx + bodyW / 2 + 5, chassisY - 5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = colors.addonColor;
-    ctx.fillRect(cx + bodyW / 2 + 3, chassisY + 1, 10, 2);
-  }
-
-  // Main Sculpted Lower Body Shell (distinct per chassis & cyber/super profile)
-  ctx.fillStyle = bodyGrad;
-  ctx.strokeStyle = '#0F172A';
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  if (bdTag === 'cyber') {
-    ctx.moveTo(cx - bodyW / 2, chassisY - 2);
-    ctx.lineTo(cx - bodyW * 0.48, bodyTopY - 2);
-    ctx.lineTo(cx + bodyW * 0.42, bodyTopY + 5);
-    ctx.lineTo(cx + bodyW * 0.53, chassisY - 2);
-    ctx.closePath();
-  } else if (isSuper) {
-    ctx.moveTo(cx - bodyW / 2, chassisY - 2);
-    ctx.lineTo(cx - bodyW * 0.47, bodyTopY - 2);
-    ctx.lineTo(cx + bodyW * 0.14, bodyTopY);
-    ctx.quadraticCurveTo(cx + bodyW * 0.42, bodyTopY + 2, cx + bodyW * 0.52, chassisY - 8);
-    ctx.lineTo(cx + bodyW * 0.52, chassisY - 2);
-    ctx.closePath();
-  } else if (isSedan) {
-    // 3-box sculpted hood + door belt + trunk lip
-    ctx.moveTo(cx - bodyW / 2, chassisY - 2);
-    ctx.lineTo(cx - bodyW * 0.48, bodyTopY + 3);
-    ctx.lineTo(cx - bodyW * 0.30, bodyTopY);
-    ctx.lineTo(cx + bodyW * 0.25, bodyTopY);
-    ctx.quadraticCurveTo(cx + bodyW * 0.48, bodyTopY + 3, cx + bodyW * 0.51, chassisY - 8);
-    ctx.lineTo(cx + bodyW * 0.51, chassisY - 2);
-    ctx.closePath();
-  } else if (isMini) {
-    // Bubbly curved retro Mini Cooper fender & nose
-    ctx.moveTo(cx - bodyW / 2, chassisY - 3);
-    ctx.quadraticCurveTo(cx - bodyW * 0.52, bodyTopY, cx - bodyW * 0.36, bodyTopY);
-    ctx.lineTo(cx + bodyW * 0.34, bodyTopY);
-    ctx.quadraticCurveTo(cx + bodyW * 0.52, bodyTopY + 3, cx + bodyW * 0.51, chassisY - 4);
-    ctx.closePath();
-  } else {
-    ctx.roundRect(cx - bodyW / 2, bodyTopY, bodyW, chassisH, 7);
-  }
-  ctx.fill();
-  ctx.stroke();
-
-  // Body Character Crease, Door Panel Seams & Chrome Handle
-  ctx.strokeStyle = darkPaint;
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.moveTo(cx - bodyW * 0.14, bodyTopY + 2);
-  ctx.lineTo(cx - bodyW * 0.14, chassisY - 6);
-  ctx.moveTo(cx + bodyW * 0.16, bodyTopY + 2);
-  ctx.lineTo(cx + bodyW * 0.16, chassisY - 6);
-  ctx.stroke();
-
-  ctx.fillStyle = chGrad;
-  ctx.fillRect(cx - bodyW * 0.44, bodyTopY + chassisH * 0.54, bodyW * 0.88, Math.max(3, Math.round(4 * htFactor)));
-  ctx.fillStyle = '#F8FAFC';
-  ctx.strokeStyle = '#0F172A';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.roundRect(cx - 5, bodyTopY + 5, 10, 3.5, 1.5);
-  ctx.fill();
-  ctx.stroke();
-
-  // Front air grille detail
-  ctx.fillStyle = '#1E293B';
-  ctx.fillRect(cx + bodyW * 0.47, bodyTopY + chassisH * 0.45, 5, chassisH * 0.38);
-
-  // Flared Wheel Arch Fenders
-  [rearWX, frontWX].forEach((wx) => {
-    ctx.strokeStyle = isOffroad ? colors.chassisColor : darkPaint;
-    ctx.lineWidth = isOffroad ? 6 : 3.5;
-    ctx.beginPath();
-    ctx.arc(wx, groundY - wheelR, wheelR + 5.5, Math.PI * 1.03, Math.PI * 1.97);
-    ctx.stroke();
-  });
-
-  // ==================== CABIN + VISIBLE INTERIOR ====================
   const cabH = Math.round((isMini ? 33 : isSuper ? 26 : 34) * htFactor);
-  const drawInteriorSilhouette = (seatX: number, wheelX: number) => {
-    // Racing / Comfort seat headrest + backrest
-    ctx.fillStyle = '#1E293B';
-    ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.roundRect(seatX - 6, bodyTopY - cabH * 0.56, 12, cabH * 0.54, 4);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = adjustHexLuminance(colors.addonColor, -0.1);
-    ctx.beginPath();
-    ctx.roundRect(seatX - 4, bodyTopY - cabH * 0.68, 8, 7, 3);
-    ctx.fill();
-    // Steering wheel column & rim
-    ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.moveTo(wheelX + 8, bodyTopY - 2);
-    ctx.lineTo(wheelX, bodyTopY - cabH * 0.38);
-    ctx.stroke();
-    ctx.strokeStyle = '#E2E8F0';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(wheelX - 2, bodyTopY - cabH * 0.44);
-    ctx.lineTo(wheelX + 3, bodyTopY - cabH * 0.30);
-    ctx.stroke();
-  };
 
-  ctx.strokeStyle = '#0F172A';
-  ctx.lineWidth = 2.5;
+  if (hasBd) {
+    withSlotFilter('body', () => {
+      // Main Sculpted Lower Body Shell
+      ctx.fillStyle = bodyGrad;
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      if (bdTag === 'cyber') {
+        ctx.moveTo(cx - bodyW / 2, chassisY - 2);
+        ctx.lineTo(cx - bodyW * 0.48, bodyTopY - 2);
+        ctx.lineTo(cx + bodyW * 0.42, bodyTopY + 5);
+        ctx.lineTo(cx + bodyW * 0.53, chassisY - 2);
+        ctx.closePath();
+      } else if (isSuper) {
+        ctx.moveTo(cx - bodyW / 2, chassisY - 2);
+        ctx.lineTo(cx - bodyW * 0.47, bodyTopY - 4);
+        ctx.lineTo(cx + bodyW * 0.14, bodyTopY - 2);
+        ctx.quadraticCurveTo(cx + bodyW * 0.42, bodyTopY + 2, cx + bodyW * 0.52, chassisY - 8);
+        ctx.lineTo(cx + bodyW * 0.52, chassisY - 2);
+        ctx.closePath();
+      } else if (isSedan) {
+        ctx.moveTo(cx - bodyW / 2, chassisY - 2);
+        ctx.lineTo(cx - bodyW * 0.48, bodyTopY + 3);
+        ctx.lineTo(cx - bodyW * 0.30, bodyTopY);
+        ctx.lineTo(cx + bodyW * 0.25, bodyTopY);
+        ctx.quadraticCurveTo(cx + bodyW * 0.48, bodyTopY + 3, cx + bodyW * 0.51, chassisY - 8);
+        ctx.lineTo(cx + bodyW * 0.51, chassisY - 2);
+        ctx.closePath();
+      } else if (isMini) {
+        ctx.moveTo(cx - bodyW / 2, chassisY - 3);
+        ctx.quadraticCurveTo(cx - bodyW * 0.52, bodyTopY, cx - bodyW * 0.36, bodyTopY);
+        ctx.lineTo(cx + bodyW * 0.34, bodyTopY);
+        ctx.quadraticCurveTo(cx + bodyW * 0.52, bodyTopY + 3, cx + bodyW * 0.51, chassisY - 4);
+        ctx.closePath();
+      } else {
+        ctx.roundRect(cx - bodyW / 2, bodyTopY, bodyW, chassisH, 7);
+      }
+      ctx.fill();
+      ctx.stroke();
 
-  if (bdTag === 'open') {
-    drawInteriorSilhouette(cx - bodyW * 0.14, cx + bodyW * 0.08);
-    // Raked Convertible Windshield with Chrome A-pillar
-    ctx.fillStyle = 'rgba(186, 230, 253, 0.78)';
-    ctx.beginPath();
-    ctx.moveTo(cx + bodyW * 0.14, bodyTopY);
-    ctx.lineTo(cx + bodyW * 0.03, bodyTopY - cabH * 0.74);
-    ctx.lineTo(cx + bodyW * 0.09, bodyTopY - cabH * 0.74);
-    ctx.lineTo(cx + bodyW * 0.21, bodyTopY);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    // Twin Roll-hoop behind seats
-    ctx.strokeStyle = '#CBD5E1';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(cx - bodyW * 0.16, bodyTopY - cabH * 0.35, 9, Math.PI, Math.PI * 2);
-    ctx.stroke();
-  } else if (bdTag === 'pickup') {
-    const cabW = bodyW * 0.40;
-    ctx.fillStyle = bodyGrad;
-    ctx.beginPath();
-    ctx.roundRect(cx - cabW * 0.04, bodyTopY - cabH, cabW, cabH + 2, [10, 10, 0, 0]);
-    ctx.fill();
-    ctx.stroke();
+      ctx.strokeStyle = darkPaint;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(cx - bodyW * 0.14, bodyTopY + 2);
+      ctx.lineTo(cx - bodyW * 0.14, chassisY - 6);
+      ctx.moveTo(cx + bodyW * 0.16, bodyTopY + 2);
+      ctx.lineTo(cx + bodyW * 0.16, chassisY - 6);
+      ctx.stroke();
 
-    const winGrad = ctx.createLinearGradient(0, bodyTopY - cabH, 0, bodyTopY);
-    winGrad.addColorStop(0, '#E0F2FE');
-    winGrad.addColorStop(1, '#38BDF8');
-    ctx.fillStyle = winGrad;
-    ctx.beginPath();
-    ctx.roundRect(cx + cabW * 0.10, bodyTopY - cabH + 6, cabW * 0.72, cabH * 0.56, 4);
-    ctx.fill();
-    ctx.stroke();
-    drawInteriorSilhouette(cx + cabW * 0.25, cx + cabW * 0.58);
+      ctx.fillStyle = chGrad;
+      ctx.fillRect(cx - bodyW * 0.44, bodyTopY + chassisH * 0.54, bodyW * 0.88, Math.max(3, Math.round(4 * htFactor)));
+      ctx.fillStyle = '#F8FAFC';
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(cx - 5, bodyTopY + 5, 10, 3.5, 1.5);
+      ctx.fill();
+      ctx.stroke();
 
-    // Pickup Cargo Bed Sidewall Rails + Tubular Sport Roll Bar + Roof Spotlights
-    ctx.fillStyle = chGrad;
-    ctx.beginPath();
-    ctx.roundRect(cx - bodyW * 0.48, bodyTopY - 9, bodyW * 0.44, 9, 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.strokeStyle = colors.chassisColor;
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(cx - bodyW * 0.06, bodyTopY - cabH * 0.85);
-    ctx.lineTo(cx - bodyW * 0.06, bodyTopY);
-    ctx.moveTo(cx - bodyW * 0.06, bodyTopY - cabH * 0.85);
-    ctx.lineTo(cx - bodyW * 0.24, bodyTopY);
-    ctx.stroke();
-  } else if (bdTag === 'cyber') {
-    // Low-poly armored wedge prism
-    ctx.fillStyle = bodyGrad;
-    ctx.beginPath();
-    ctx.moveTo(cx - bodyW * 0.47, bodyTopY + 1);
-    ctx.lineTo(cx - bodyW * 0.05, bodyTopY - cabH);
-    ctx.lineTo(cx + bodyW * 0.42, bodyTopY + 5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+      ctx.fillStyle = '#1E293B';
+      ctx.fillRect(cx + bodyW * 0.47, bodyTopY + chassisH * 0.45, 5, chassisH * 0.38);
 
-    const cyGlass = ctx.createLinearGradient(cx - 20, bodyTopY - cabH, cx + 30, bodyTopY);
-    cyGlass.addColorStop(0, '#67E8F9');
-    cyGlass.addColorStop(1, '#0E7490');
-    ctx.fillStyle = cyGlass;
-    ctx.beginPath();
-    ctx.moveTo(cx - bodyW * 0.25, bodyTopY - 2);
-    ctx.lineTo(cx - bodyW * 0.05, bodyTopY - cabH * 0.78);
-    ctx.lineTo(cx + bodyW * 0.25, bodyTopY);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  } else if (bdTag === 'sport') {
-    // Sculpted Coupe Fastback Roofline + Louver Vent + Side Aero Intake
-    ctx.fillStyle = bodyGrad;
-    ctx.beginPath();
-    ctx.moveTo(cx - bodyW * 0.40, bodyTopY + 1);
-    ctx.quadraticCurveTo(cx - bodyW * 0.25, bodyTopY - cabH * 0.9, cx - bodyW * 0.08, bodyTopY - cabH * 0.9);
-    ctx.lineTo(cx + bodyW * 0.12, bodyTopY - cabH * 0.88);
-    ctx.lineTo(cx + bodyW * 0.35, bodyTopY + 2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+      [rearWX, frontWX].forEach((wx) => {
+        ctx.strokeStyle = isOffroad ? colors.chassisColor : darkPaint;
+        ctx.lineWidth = isOffroad ? 6 : 3.5;
+        ctx.beginPath();
+        ctx.arc(wx, groundY - wheelR, wheelR + 5.5, Math.PI * 1.03, Math.PI * 1.97);
+        ctx.stroke();
+      });
 
-    const spGlass = ctx.createLinearGradient(0, bodyTopY - cabH, 0, bodyTopY);
-    spGlass.addColorStop(0, '#E0F2FE');
-    spGlass.addColorStop(1, '#0284C7');
-    ctx.fillStyle = spGlass;
-    ctx.beginPath();
-    ctx.moveTo(cx - bodyW * 0.25, bodyTopY - 4);
-    ctx.lineTo(cx - bodyW * 0.11, bodyTopY - cabH * 0.70);
-    ctx.lineTo(cx + bodyW * 0.09, bodyTopY - cabH * 0.70);
-    ctx.lineTo(cx + bodyW * 0.25, bodyTopY - 4);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+      const drawInteriorSilhouette = (seatX: number, wheelX: number) => {
+        // Recessed dark cockpit tub cutout for open supercars
+        if (isSuper || bdTag === 'open') {
+          ctx.fillStyle = '#0F172A';
+          ctx.beginPath();
+          ctx.roundRect(seatX - 16, bodyTopY - 2, wheelX - seatX + 26, 11, 4);
+          ctx.fill();
+        }
+        // Bucket seat backrest + headrest recessed inside cabin
+        ctx.fillStyle = '#1E293B';
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(seatX - 6, bodyTopY - cabH * 0.44, 12, cabH * 0.56, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = adjustHexLuminance(colors.addonColor, -0.1);
+        ctx.beginPath();
+        ctx.roundRect(seatX - 4, bodyTopY - cabH * 0.56, 8, 7, 3);
+        ctx.fill();
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(wheelX + 8, bodyTopY + 2);
+        ctx.lineTo(wheelX, bodyTopY - cabH * 0.34);
+        ctx.stroke();
+        ctx.strokeStyle = '#E2E8F0';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(wheelX - 2, bodyTopY - cabH * 0.40);
+        ctx.lineTo(wheelX + 3, bodyTopY - cabH * 0.26);
+        ctx.stroke();
+      };
 
-    // Diagonal glass glare + B-pillar
-    ctx.fillStyle = '#0F172A';
-    ctx.fillRect(cx - 2, bodyTopY - cabH * 0.70, 4, cabH * 0.62);
-    ctx.fillStyle = 'rgba(255,255,255,0.45)';
-    ctx.beginPath();
-    ctx.moveTo(cx + 6, bodyTopY - cabH * 0.66);
-    ctx.lineTo(cx + 15, bodyTopY - cabH * 0.66);
-    ctx.lineTo(cx + 8, bodyTopY - 6);
-    ctx.lineTo(cx + 2, bodyTopY - 6);
-    ctx.closePath();
-    ctx.fill();
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 2.5;
 
-    // Side aero air intake behind door
-    ctx.fillStyle = '#0F172A';
-    ctx.beginPath();
-    ctx.moveTo(cx - bodyW * 0.18, bodyTopY + 5);
-    ctx.lineTo(cx - bodyW * 0.08, bodyTopY + 5);
-    ctx.lineTo(cx - bodyW * 0.11, bodyTopY + chassisH * 0.56);
-    ctx.lineTo(cx - bodyW * 0.21, bodyTopY + chassisH * 0.56);
-    ctx.closePath();
-    ctx.fill();
-  } else {
-    // Hatch / Family Cabin with B-pillar, C-pillar, glass sheen & roof rack rails
-    const cabW = bodyW * (isSedan ? 0.56 : 0.66);
-    const cabLeft = isSedan ? cx - cabW * 0.56 : cx - cabW * 0.52;
-    ctx.fillStyle = bodyGrad;
-    ctx.beginPath();
-    ctx.roundRect(cabLeft, bodyTopY - cabH, cabW, cabH + 2, [14, 14, 0, 0]);
-    ctx.fill();
-    ctx.stroke();
+      if (bdTag === 'open') {
+        drawInteriorSilhouette(cx - bodyW * 0.14, cx + bodyW * 0.08);
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.78)';
+        ctx.beginPath();
+        ctx.moveTo(cx + bodyW * 0.14, bodyTopY);
+        ctx.lineTo(cx + bodyW * 0.03, bodyTopY - cabH * 0.74);
+        ctx.lineTo(cx + bodyW * 0.09, bodyTopY - cabH * 0.74);
+        ctx.lineTo(cx + bodyW * 0.21, bodyTopY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#CBD5E1';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(cx - bodyW * 0.16, bodyTopY - cabH * 0.35, 9, Math.PI, Math.PI * 2);
+        ctx.stroke();
+      } else if (bdTag === 'pickup') {
+        const cabW = bodyW * 0.40;
+        ctx.fillStyle = bodyGrad;
+        ctx.beginPath();
+        ctx.roundRect(cx - cabW * 0.04, bodyTopY - cabH, cabW, cabH + 2, [10, 10, 0, 0]);
+        ctx.fill();
+        ctx.stroke();
+        const winGrad = ctx.createLinearGradient(0, bodyTopY - cabH, 0, bodyTopY);
+        winGrad.addColorStop(0, '#E0F2FE');
+        winGrad.addColorStop(1, '#38BDF8');
+        ctx.fillStyle = winGrad;
+        ctx.beginPath();
+        ctx.roundRect(cx + cabW * 0.10, bodyTopY - cabH + 6, cabW * 0.72, cabH * 0.56, 4);
+        ctx.fill();
+        ctx.stroke();
+        drawInteriorSilhouette(cx + cabW * 0.25, cx + cabW * 0.58);
+        ctx.fillStyle = chGrad;
+        ctx.beginPath();
+        ctx.roundRect(cx - bodyW * 0.48, bodyTopY - 9, bodyW * 0.44, 9, 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (bdTag === 'cyber') {
+        ctx.fillStyle = bodyGrad;
+        ctx.beginPath();
+        ctx.moveTo(cx - bodyW * 0.47, bodyTopY + 1);
+        ctx.lineTo(cx - bodyW * 0.05, bodyTopY - cabH);
+        ctx.lineTo(cx + bodyW * 0.42, bodyTopY + 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        const cyGlass = ctx.createLinearGradient(cx - 20, bodyTopY - cabH, cx + 30, bodyTopY);
+        cyGlass.addColorStop(0, '#67E8F9');
+        cyGlass.addColorStop(1, '#0E7490');
+        ctx.fillStyle = cyGlass;
+        ctx.beginPath();
+        ctx.moveTo(cx - bodyW * 0.25, bodyTopY - 2);
+        ctx.lineTo(cx - bodyW * 0.05, bodyTopY - cabH * 0.78);
+        ctx.lineTo(cx + bodyW * 0.25, bodyTopY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (bdTag === 'sport') {
+        ctx.fillStyle = bodyGrad;
+        ctx.beginPath();
+        ctx.moveTo(cx - bodyW * 0.40, bodyTopY + 1);
+        ctx.quadraticCurveTo(cx - bodyW * 0.25, bodyTopY - cabH * 0.9, cx - bodyW * 0.08, bodyTopY - cabH * 0.9);
+        ctx.lineTo(cx + bodyW * 0.12, bodyTopY - cabH * 0.88);
+        ctx.lineTo(cx + bodyW * 0.35, bodyTopY + 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        const spGlass = ctx.createLinearGradient(0, bodyTopY - cabH, 0, bodyTopY);
+        spGlass.addColorStop(0, '#E0F2FE');
+        spGlass.addColorStop(1, '#0284C7');
+        ctx.fillStyle = spGlass;
+        ctx.beginPath();
+        ctx.moveTo(cx - bodyW * 0.25, bodyTopY - 4);
+        ctx.lineTo(cx - bodyW * 0.11, bodyTopY - cabH * 0.70);
+        ctx.lineTo(cx + bodyW * 0.09, bodyTopY - cabH * 0.70);
+        ctx.lineTo(cx + bodyW * 0.25, bodyTopY - 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        const cabW = bodyW * (isSedan ? 0.56 : 0.66);
+        const cabLeft = isSedan ? cx - cabW * 0.56 : cx - cabW * 0.52;
+        ctx.fillStyle = bodyGrad;
+        ctx.beginPath();
+        ctx.roundRect(cabLeft, bodyTopY - cabH, cabW, cabH + 2, [14, 14, 0, 0]);
+        ctx.fill();
+        ctx.stroke();
+        const famGlass = ctx.createLinearGradient(0, bodyTopY - cabH, 0, bodyTopY);
+        famGlass.addColorStop(0, '#E0F2FE');
+        famGlass.addColorStop(1, '#38BDF8');
+        ctx.fillStyle = famGlass;
+        ctx.beginPath();
+        ctx.roundRect(cabLeft + 8, bodyTopY - cabH + 6, cabW - 16, cabH * 0.58, 6);
+        ctx.fill();
+        ctx.stroke();
+      }
 
-    const famGlass = ctx.createLinearGradient(0, bodyTopY - cabH, 0, bodyTopY);
-    famGlass.addColorStop(0, '#E0F2FE');
-    famGlass.addColorStop(1, '#38BDF8');
-    ctx.fillStyle = famGlass;
-    ctx.beginPath();
-    ctx.roundRect(cabLeft + 8, bodyTopY - cabH + 6, cabW - 16, cabH * 0.58, 6);
-    ctx.fill();
-    ctx.stroke();
+      ctx.fillStyle = bodyGrad;
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(cx + bodyW * 0.14, bodyTopY - 7, 10, 6, 3);
+      ctx.fill();
+      ctx.stroke();
 
-    // B-pillar & diagonal sky reflection
-    ctx.fillStyle = '#1E293B';
-    ctx.fillRect(cabLeft + cabW * 0.48, bodyTopY - cabH + 6, 4.5, cabH * 0.58);
-    ctx.fillStyle = 'rgba(255,255,255,0.42)';
-    ctx.fillRect(cabLeft + cabW * 0.60, bodyTopY - cabH + 8, 9, cabH * 0.48);
-
-    // Roof rack bars
-    ctx.fillStyle = chGrad;
-    ctx.fillRect(cabLeft + 14, bodyTopY - cabH - 4, cabW - 28, 4);
-    ctx.strokeRect(cabLeft + 14, bodyTopY - cabH - 4, cabW - 28, 4);
+      ctx.fillStyle = bdTag === 'cyber' ? '#67E8F9' : '#FEF08A';
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(cx + bodyW / 2 - 7, bodyTopY + chassisH * 0.25, 7, 7, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#EF4444';
+      ctx.beginPath();
+      ctx.roundRect(cx - bodyW / 2, bodyTopY + chassisH * 0.25, 6, 8, 2);
+      ctx.fill();
+      ctx.stroke();
+    });
   }
 
-  // Side mirror housing
-  ctx.fillStyle = bodyGrad;
-  ctx.strokeStyle = '#0F172A';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.roundRect(cx + bodyW * 0.14, bodyTopY - 7, 10, 6, 3);
-  ctx.fill();
-  ctx.stroke();
-
-  // ==================== ADDON ACCESSORIES ====================
-  if (adTag === 'spoiler') {
-    // Swan-neck racing GT wing + endplate
-    ctx.fillStyle = '#1E293B';
-    ctx.fillRect(cx - bodyW * 0.44, bodyTopY - 17, 5, 17);
-    ctx.fillStyle = makeMetallicPaintGrad(ctx, cx - bodyW * 0.55, bodyTopY - 22, cx - bodyW * 0.35, bodyTopY - 14, colors.addonColor);
-    ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(cx - bodyW * 0.56, bodyTopY - 22);
-    ctx.lineTo(cx - bodyW * 0.34, bodyTopY - 17);
-    ctx.lineTo(cx - bodyW * 0.36, bodyTopY - 12);
-    ctx.lineTo(cx - bodyW * 0.56, bodyTopY - 15);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  } else if (adTag === 'lightbar') {
-    const roofTop = bdTag === 'open' ? bodyTopY - cabH * 0.74 : bodyTopY - cabH;
-    const flashBlue = Math.floor(animSec * 6) % 2 === 0;
-    ctx.fillStyle = colors.addonColor;
-    ctx.fillRect(cx - 16, roofTop - 4, 32, 4);
-    ctx.strokeRect(cx - 16, roofTop - 4, 32, 4);
-    ctx.fillStyle = flashBlue ? '#3B82F6' : '#EF4444';
-    ctx.beginPath();
-    ctx.roundRect(cx - 14, roofTop - 12, 14, 8, 3);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = flashBlue ? '#EF4444' : '#3B82F6';
-    ctx.beginPath();
-    ctx.roundRect(cx, roofTop - 12, 14, 8, 3);
-    ctx.fill();
-    ctx.stroke();
-  } else if (adTag === 'bumper') {
-    // Armored steel bull-bar + twin fog lamps
-    ctx.fillStyle = makeMetallicPaintGrad(ctx, cx + bodyW / 2 - 4, bodyTopY, cx + bodyW / 2 + 12, chassisY, colors.addonColor);
-    ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(cx + bodyW / 2 - 3, bodyTopY + 1, 14, chassisH + 2, 5);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#FEF08A';
-    ctx.beginPath();
-    ctx.arc(cx + bodyW / 2 + 7, bodyTopY + 8, 3.2, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (adTag === 'rocket') {
-    ctx.fillStyle = makeMetallicPaintGrad(ctx, cx - bodyW * 0.58, bodyTopY - 14, cx - bodyW * 0.36, bodyTopY, colors.addonColor);
-    ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(cx - bodyW * 0.56, bodyTopY - 12, 23, 12, 5);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#FACC15';
-    ctx.fillRect(cx - bodyW * 0.60, bodyTopY - 10, 5, 8);
+  if (hasAd) {
+    withSlotFilter('addon', () => {
+      if (adTag === 'spoiler') {
+        ctx.fillStyle = '#1E293B';
+        ctx.fillRect(cx - bodyW * 0.44, bodyTopY - 17, 5, 17);
+        ctx.fillStyle = makeMetallicPaintGrad(ctx, cx - bodyW * 0.55, bodyTopY - 22, cx - bodyW * 0.35, bodyTopY - 14, colors.addonColor);
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx - bodyW * 0.56, bodyTopY - 22);
+        ctx.lineTo(cx - bodyW * 0.34, bodyTopY - 17);
+        ctx.lineTo(cx - bodyW * 0.36, bodyTopY - 12);
+        ctx.lineTo(cx - bodyW * 0.56, bodyTopY - 15);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (adTag === 'lightbar') {
+        const roofTop = bdTag === 'open' ? bodyTopY - cabH * 0.74 : bodyTopY - cabH;
+        const flashBlue = Math.floor(animSec * 6) % 2 === 0;
+        ctx.fillStyle = colors.addonColor;
+        ctx.fillRect(cx - 16, roofTop - 4, 32, 4);
+        ctx.strokeRect(cx - 16, roofTop - 4, 32, 4);
+        ctx.fillStyle = flashBlue ? '#3B82F6' : '#EF4444';
+        ctx.beginPath();
+        ctx.roundRect(cx - 14, roofTop - 12, 14, 8, 3);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = flashBlue ? '#EF4444' : '#3B82F6';
+        ctx.beginPath();
+        ctx.roundRect(cx, roofTop - 12, 14, 8, 3);
+        ctx.fill();
+        ctx.stroke();
+      } else if (adTag === 'bumper') {
+        ctx.fillStyle = makeMetallicPaintGrad(ctx, cx + bodyW / 2 - 4, bodyTopY, cx + bodyW / 2 + 12, chassisY, colors.addonColor);
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(cx + bodyW / 2 - 3, bodyTopY + 1, 14, chassisH + 2, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#FEF08A';
+        ctx.beginPath();
+        ctx.arc(cx + bodyW / 2 + 7, bodyTopY + 8, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (adTag === 'rocket') {
+        ctx.fillStyle = makeMetallicPaintGrad(ctx, cx - bodyW * 0.58, bodyTopY - 14, cx - bodyW * 0.36, bodyTopY, colors.addonColor);
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(cx - bodyW * 0.56, bodyTopY - 12, 23, 12, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#FACC15';
+        ctx.fillRect(cx - bodyW * 0.60, bodyTopY - 10, 5, 8);
+      }
+    });
   }
-
-  // Glowing LED Headlight & Tail Light Clusters
-  ctx.fillStyle = bdTag === 'cyber' ? '#67E8F9' : '#FEF08A';
-  ctx.strokeStyle = '#0F172A';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.roundRect(cx + bodyW / 2 - 7, bodyTopY + chassisH * 0.25, 7, 7, 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#EF4444';
-  ctx.beginPath();
-  ctx.roundRect(cx - bodyW / 2, bodyTopY + chassisH * 0.25, 6, 8, 2);
-  ctx.fill();
-  ctx.stroke();
 
   ctx.restore();
 
-  // 4-Wheel preview draws the 2 front-facing side wheels in foreground
-  [rearWX, frontWX].forEach((wx) => {
-    drawDetailedWheel2D(ctx, wx, groundY - wheelR, wheelR, whTag, colors.wheelsColor, animSec * 3.5);
-  });
-
-  drawBadgePill(ctx, 8, 8, `${ch?.icon || '🚗'} ${chTag.toUpperCase()} · 4 BÁNH`, '#38BDF8');
+  if (hasWh) {
+    withSlotFilter('wheels', () => {
+      [rearWX, frontWX].forEach((wx) => {
+        drawDetailedWheel2D(ctx, wx, groundY - wheelR, wheelR, whTag, colors.wheelsColor, animSec * 3.5);
+      });
+    });
+  }
 }
 
 export function drawGaragePart2D(
@@ -1871,7 +1955,7 @@ export function drawGaragePart2D(
   }
 
   const cx = w * 0.5;
-  const cy = h * 0.54;
+  const cy = h * 0.52;
   const col = validHex(
     colorHex,
     part.slot === 'chassis'
@@ -1887,16 +1971,15 @@ export function drawGaragePart2D(
   const paintGrad = makeMetallicPaintGrad(ctx, cx - 50, cy - 35, cx + 50, cy + 35, col);
 
   if (part.slot === 'wheels') {
-    const r = Math.min(w, h) * 0.34;
-    drawDetailedWheel2D(ctx, cx, cy - 2, r, part.styleTag, col, animSec * 1.6);
-    drawBadgePill(ctx, 8, 8, `🛞 ${part.name}`, '#38BDF8');
+    const r = Math.min(w, h) * 0.36;
+    drawDetailedWheel2D(ctx, cx, cy, r, part.styleTag, col, animSec * 1.6);
     return;
   }
 
   if (part.slot === 'chassis') {
-    const sc = Math.min(w, h) / 170;
+    const sc = Math.min(w, h) / 162;
     ctx.save();
-    ctx.translate(cx, cy + 12 * sc);
+    ctx.translate(cx, cy + 10 * sc);
     ctx.scale(sc, sc);
     ctx.strokeStyle = '#0F172A';
     ctx.lineWidth = 2.4;
@@ -1955,7 +2038,6 @@ export function drawGaragePart2D(
       ctx.stroke();
     }
     ctx.restore();
-    drawBadgePill(ctx, 8, 8, `🔩 ${part.name}`, '#FACC15');
     return;
   }
 
@@ -2078,7 +2160,6 @@ export function drawGaragePart2D(
       ctx.stroke();
     }
     ctx.restore();
-    drawBadgePill(ctx, 8, 8, `🚘 ${part.name}`, '#38BDF8');
     return;
   }
 
@@ -2143,7 +2224,6 @@ export function drawGaragePart2D(
       }
     }
     ctx.restore();
-    drawBadgePill(ctx, 8, 8, `⚙️ ${part.name}`, '#FACC15');
     return;
   }
 
@@ -2218,6 +2298,5 @@ export function drawGaragePart2D(
     ctx.fillText('➖', 0, 0);
   }
   ctx.restore();
-  drawBadgePill(ctx, 8, 8, `${part.icon} ${part.name}`, '#38BDF8');
 }
 

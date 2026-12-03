@@ -1,6 +1,18 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Lock, ShoppingBag, Tag, Undo2, X } from 'lucide-react';
-import { B2KSBridge, CustomLabItem, FleaMarketListing } from '../types/b2ks';
+import {
+  B2KSBridge,
+  CustomLabItem,
+  FleaMarketListing,
+  GarageVehicleConfig
+} from '../types/b2ks';
+import {
+  GARAGE_MAX_SAVED_VEHICLES,
+  drawVehicleSidePreview2D,
+  getVehicleStats,
+  isScooterVehicle,
+  normalizeGarageVehicleConfig
+} from '../game/garageSystem';
 
 interface Props {
   bridge: B2KSBridge;
@@ -9,14 +21,41 @@ interface Props {
 
 interface SellableOption {
   uid: string;
-  itemKind: 'inventory' | 'lab';
+  itemKind: 'inventory' | 'lab' | 'vehicle';
   itemId: string;
   invIndex?: number;
   name: string;
   icon: string;
   desc: string;
+  defaultPrice?: number;
+  isVehicleDeployed?: boolean;
   labItemData?: CustomLabItem;
+  vehicleData?: GarageVehicleConfig;
 }
+
+const VehicleMiniThumb2D: React.FC<{ vehicle: GarageVehicleConfig; width?: number; height?: number }> = ({
+  vehicle,
+  width = 80,
+  height = 52
+}) => {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    const cvs = ref.current;
+    if (!cvs) return;
+    const ctx = cvs.getContext('2d');
+    if (!ctx) return;
+    drawVehicleSidePreview2D(ctx, cvs.width, cvs.height, vehicle, 0.25);
+  }, [vehicle]);
+
+  return (
+    <canvas
+      ref={ref}
+      width={width}
+      height={height}
+      className="w-full h-full object-cover rounded-md block"
+    />
+  );
+};
 
 export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
   const [tab, setTab] = useState<'browse' | 'sell'>('browse');
@@ -39,11 +78,33 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
   const visitingInfo = isVisiting ? bridge.getVisitingWorld?.() : null;
   const hostFamilyName = visitingInfo?.visitFamilyName || myFamilyName;
   const activeListings = bridge.getActiveFleaMarketListings?.() || state.fleaMarketListings || [];
+  const deployedIds = new Set((bridge.getDeployedVehicles?.() || []).map((dv) => dv.vehicleId));
   const forceRefresh = () => setTick((t) => t + 1);
 
   const getSellableItems = (): SellableOption[] => {
     if (isVisiting) return [];
     const result: SellableOption[] = [];
+
+    (user.garageVehicles || []).forEach((veh, vIdx) => {
+      const stats = getVehicleStats(veh);
+      const scooter = isScooterVehicle(veh);
+      const isDeployed =
+        deployedIds.has(veh.id) ||
+        Boolean(user.parkedVehicleSlots && user.parkedVehicleSlots[veh.id] !== undefined) ||
+        Boolean(user.isDrivingVehicle && user.activeVehicleId === veh.id);
+      result.push({
+        uid: `veh:${vIdx}:${veh.id}`,
+        itemKind: 'vehicle',
+        itemId: veh.id,
+        name: veh.name,
+        icon: scooter ? '🛵' : '🚗',
+        desc: `${scooter ? 'Xe Scooter 2 bánh' : 'Ô tô 4 bánh'} · ⚡+${stats.speedBonus} · 📏 ${stats.sizeTag} (Giá gốc ${stats.totalPrice}⭐)`,
+        defaultPrice: Math.max(80, stats.totalPrice),
+        isVehicleDeployed: isDeployed,
+        vehicleData: { ...veh }
+      });
+    });
+
     user.inventory.forEach((id, invIndex) => {
       const cat = bridge.findCatalogItem(id);
       if (!cat) return;
@@ -56,6 +117,7 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
         name: cat.name,
         icon: cat.icon || '📦',
         desc: cat.desc || 'Vật phẩm trong túi đồ',
+        defaultPrice: 25
       });
     });
 
@@ -67,7 +129,8 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
         name: lab.name,
         icon: lab.icon || '🧪',
         desc: lab.desc,
-        labItemData: lab,
+        defaultPrice: 25,
+        labItemData: lab
       });
     });
 
@@ -80,8 +143,26 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
       bridge.showToast('🔒 Bạn chỉ có thể đăng bán vật phẩm tại Chợ Trời khu phố nhà mình!');
       return;
     }
-    const askPrice = Math.max(1, Math.min(999, Number(priceMap[opt.uid] ?? 25)));
-    if (opt.itemKind === 'inventory') {
+    const maxAsk = opt.itemKind === 'vehicle' ? 9999 : 999;
+    const askPrice = Math.max(1, Math.min(maxAsk, Number(priceMap[opt.uid] ?? opt.defaultPrice ?? 25)));
+
+    if (opt.itemKind === 'vehicle') {
+      if (
+        opt.isVehicleDeployed ||
+        deployedIds.has(opt.itemId) ||
+        (user.parkedVehicleSlots && user.parkedVehicleSlots[opt.itemId] !== undefined)
+      ) {
+        bridge.playError();
+        bridge.showToast('⚠️ Hãy bấm "Cất xe" trong Mini Garage đưa xe về kho trước khi đăng bán!');
+        return;
+      }
+      const vIdx = (user.garageVehicles || []).findIndex((v) => v.id === opt.itemId);
+      if (vIdx === -1) return;
+      user.garageVehicles!.splice(vIdx, 1);
+      if (user.activeVehicleId === opt.itemId) {
+        user.activeVehicleId = user.garageVehicles![0]?.id ?? null;
+      }
+    } else if (opt.itemKind === 'inventory') {
       const idx =
         user.inventory[opt.invIndex ?? -1] === opt.itemId
           ? (opt.invIndex as number)
@@ -106,8 +187,9 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
       itemDesc: opt.desc,
       itemKind: opt.itemKind,
       labItemData: opt.labItemData || null,
+      vehicleData: opt.vehicleData || null,
       price: askPrice,
-      createdAt: Date.now(),
+      createdAt: Date.now()
     };
 
     const now = Date.now();
@@ -144,15 +226,32 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
       return;
     }
 
-    const now = Date.now();
-    user.points -= listing.price;
-    user.memberUpdatedAt = Math.max(now, (user.memberUpdatedAt || 0) + 1);
-    if (listing.itemKind === 'lab' && listing.labItemData) {
+    if (listing.itemKind === 'vehicle' && listing.vehicleData) {
+      if ((user.garageVehicles || []).length >= GARAGE_MAX_SAVED_VEHICLES) {
+        bridge.playError();
+        bridge.showToast(`🚗 Bộ sưu tập xe đã đầy (${GARAGE_MAX_SAVED_VEHICLES} xe)! Hãy bán hoặc xóa bớt xe cũ.`);
+        return;
+      }
+      const cleanVeh = normalizeGarageVehicleConfig({
+        ...listing.vehicleData,
+        id: `veh_fm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        createdAt: Date.now()
+      });
+      if (cleanVeh) {
+        if (!Array.isArray(user.garageVehicles)) user.garageVehicles = [];
+        user.garageVehicles.unshift(cleanVeh);
+        if (!user.activeVehicleId) user.activeVehicleId = cleanVeh.id;
+      }
+    } else if (listing.itemKind === 'lab' && listing.labItemData) {
       if (!Array.isArray(user.customLabItems)) user.customLabItems = [];
       user.customLabItems.unshift(listing.labItemData);
     } else {
       user.inventory.push(listing.itemId);
     }
+
+    const now = Date.now();
+    user.points -= listing.price;
+    user.memberUpdatedAt = Math.max(now, (user.memberUpdatedAt || 0) + 1);
     state.fleaMarketListings = state.fleaMarketListings.filter((x) => x.id !== listing.id);
     bridge.syncFleaMarketToFirebase(state.fleaMarketListings);
     bridge.saveGame(true);
@@ -165,7 +264,20 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
     const isOwnHomeListing =
       listing.sellerId === user.id && (!listing.sellerHomeSlug || listing.sellerHomeSlug === myHomeSlug);
     if (isVisiting || !isOwnHomeListing) return;
-    if (listing.itemKind === 'lab' && listing.labItemData) {
+
+    if (listing.itemKind === 'vehicle' && listing.vehicleData) {
+      if ((user.garageVehicles || []).length >= GARAGE_MAX_SAVED_VEHICLES) {
+        bridge.playError();
+        bridge.showToast(`🚗 Bộ sưu tập xe đã đầy (${GARAGE_MAX_SAVED_VEHICLES} xe), không thể thu hồi thêm!`);
+        return;
+      }
+      const cleanVeh = normalizeGarageVehicleConfig(listing.vehicleData);
+      if (cleanVeh) {
+        if (!Array.isArray(user.garageVehicles)) user.garageVehicles = [];
+        user.garageVehicles.unshift(cleanVeh);
+        if (!user.activeVehicleId) user.activeVehicleId = cleanVeh.id;
+      }
+    } else if (listing.itemKind === 'lab' && listing.labItemData) {
       if (!Array.isArray(user.customLabItems)) user.customLabItems = [];
       user.customLabItems.unshift(listing.labItemData);
     } else {
@@ -176,7 +288,11 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
     bridge.syncFleaMarketToFirebase(state.fleaMarketListings);
     bridge.saveGame(true);
     bridge.playClick();
-    bridge.showToast(`↩️ Đã thu hồi "${listing.itemName}" về Túi đồ!`);
+    bridge.showToast(
+      listing.itemKind === 'vehicle'
+        ? `↩️ Đã thu hồi xe "${listing.itemName}" về Bộ sưu tập Mini Garage!`
+        : `↩️ Đã thu hồi "${listing.itemName}" về Túi đồ!`
+    );
     forceRefresh();
   };
 
@@ -193,7 +309,7 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
                 🌐 Chợ Trời Toàn Hệ Thống
               </h2>
               <p className="text-xs text-amber-100">
-                Đồng bộ vật phẩm mua bán &amp; trao đổi chung trên tất cả các khu phố
+                Đồng bộ vật phẩm, xe tự chế Mini Garage &amp; mua bán trên tất cả các khu phố
               </p>
             </div>
           </div>
@@ -218,8 +334,8 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
           <span>{isVisiting ? '🌀' : '🌐'}</span>
           <span>
             {isVisiting
-              ? `Đang tham quan khu phố ${hostFamilyName} — Chợ Trời dùng chung toàn hệ thống; bạn vẫn xem và mua vật phẩm trực tiếp bằng sao của mình!`
-              : 'Chợ Trời đồng bộ toàn bộ khu phố — Mọi món đồ đăng bán tại đây đều hiển thị trên LED và mua bán trực tiếp xuyên khu phố!'}
+              ? `Đang tham quan khu phố ${hostFamilyName} — Chợ Trời dùng chung toàn hệ thống; bạn vẫn xem và mua vật phẩm / xe trực tiếp bằng sao của mình!`
+              : 'Chợ Trời đồng bộ toàn bộ khu phố — Vật phẩm & xe Mini Garage đăng bán đều hiển thị trên LED và giao dịch trực tiếp xuyên khu phố!'}
           </span>
         </div>
 
@@ -249,7 +365,7 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
               }`}
             >
               <Tag className="w-3.5 h-3.5" />
-              Đăng Bán Đồ Của Tôi ({sellables.length})
+              Đăng Bán Đồ &amp; Xe ({sellables.length})
             </button>
           ) : (
             <div className="px-3 py-1.5 rounded-lg text-xs font-bold border-2 border-slate-300 bg-slate-100 text-slate-500 flex items-center gap-1.5">
@@ -270,7 +386,7 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
                 <p className="text-xs text-slate-600 mt-1">
                   {isVisiting
                     ? 'Hãy về khu phố nhà mình để đăng bán hoặc chờ bạn bè ở các khu phố khác mở sạp nhé!'
-                    : 'Hãy chuyển sang tab "Đăng Bán Đồ Của Tôi" để mở sạp hàng đầu tiên nhé!'}
+                    : 'Hãy chuyển sang tab "Đăng Bán Đồ & Xe" để mở sạp hàng đầu tiên nhé!'}
                 </p>
               </div>
             ) : (
@@ -288,8 +404,14 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
                       className="rounded-xl border-2 border-[#2C3E50] bg-white p-3 flex flex-col justify-between gap-2.5 shadow-sm"
                     >
                       <div className="flex items-start gap-2.5">
-                        <div className="w-14 h-14 rounded-lg bg-amber-50 border border-amber-300 flex items-center justify-center shrink-0">
-                          {listing.labItemData ? (
+                        <div
+                          className={`${
+                            listing.vehicleData ? 'w-20 h-14' : 'w-14 h-14'
+                          } rounded-lg bg-amber-50 border border-amber-300 flex items-center justify-center shrink-0 overflow-hidden`}
+                        >
+                          {listing.vehicleData ? (
+                            <VehicleMiniThumb2D vehicle={listing.vehicleData} width={80} height={56} />
+                          ) : listing.labItemData ? (
                             <svg
                               width="46"
                               height="46"
@@ -301,8 +423,15 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
                           )}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="text-[11px] font-semibold text-amber-700">
-                            Người bán: {listing.sellerName}{sellerFamBadge ? ` (Khu phố ${sellerFamBadge})` : ''}
+                          <div className="flex flex-wrap items-center gap-1 text-[11px] font-semibold text-amber-700">
+                            <span>
+                              {listing.sellerName}{sellerFamBadge ? ` (${sellerFamBadge})` : ''}
+                            </span>
+                            {listing.itemKind === 'vehicle' && (
+                              <span className="px-1.5 py-0.2 rounded bg-sky-100 text-sky-800 text-[10px] font-extrabold">
+                                🚘 Xe tự chế
+                              </span>
+                            )}
                           </div>
                           <h3 className="font-bold text-sm text-[#2C3E50] truncate">
                             {listing.itemName}
@@ -343,7 +472,7 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
             )
           ) : sellables.length === 0 ? (
             <div className="text-center py-10 text-sm text-slate-600">
-              Túi đồ của bạn chưa có vật phẩm rảnh để đăng bán. (Đồ đang mặc hoặc đang trưng bày trong phòng không thể bán).
+              Bạn chưa có vật phẩm hoặc xe rảnh để đăng bán. (Đồ đang mặc, đang trưng bày trong phòng hoặc xe đang ngoài đường cần cất về trước).
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -353,8 +482,14 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
                   className="rounded-xl border-2 border-[#2C3E50] bg-white p-3 flex flex-col justify-between gap-2.5"
                 >
                   <div className="flex items-center gap-2.5">
-                    <div className="w-12 h-12 rounded-lg bg-slate-100 border border-slate-300 flex items-center justify-center shrink-0">
-                      {opt.labItemData ? (
+                    <div
+                      className={`${
+                        opt.vehicleData ? 'w-20 h-12' : 'w-12 h-12'
+                      } rounded-lg bg-slate-100 border border-slate-300 flex items-center justify-center shrink-0 overflow-hidden`}
+                    >
+                      {opt.vehicleData ? (
+                        <VehicleMiniThumb2D vehicle={opt.vehicleData} width={80} height={48} />
+                      ) : opt.labItemData ? (
                         <svg
                           width="42"
                           height="42"
@@ -366,32 +501,47 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
                       )}
                     </div>
                     <div className="min-w-0">
-                      <h4 className="font-bold text-sm truncate">{opt.name}</h4>
-                      <p className="text-xs text-slate-500 line-clamp-1">{opt.desc}</p>
+                      <div className="flex items-center gap-1.5">
+                        <h4 className="font-bold text-sm truncate">{opt.name}</h4>
+                        {opt.itemKind === 'vehicle' && (
+                          <span className="px-1.5 py-0.2 rounded bg-sky-100 text-sky-800 text-[10px] font-extrabold shrink-0">
+                            Xe
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-500 line-clamp-2">{opt.desc}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 pt-2 border-t border-slate-200">
-                    <label className="text-xs font-bold whitespace-nowrap">Giá (⭐):</label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={999}
-                      value={priceMap[opt.uid] ?? 25}
-                      onChange={(e) =>
-                        setPriceMap((prev) => ({
-                          ...prev,
-                          [opt.uid]: Number(e.target.value),
-                        }))
-                      }
-                      className="w-20 px-2 py-1 rounded border-2 border-[#2C3E50] text-xs font-bold"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleListForSale(opt)}
-                      className="btn btn-sm btn-accent flex-1"
-                    >
-                      📢 Niêm yết
-                    </button>
+                    {opt.isVehicleDeployed ? (
+                      <div className="w-full rounded-lg bg-amber-50 border border-amber-300 px-2.5 py-1.5 text-[11px] font-bold text-amber-900 text-center">
+                        🚧 Xe đang ở ngoài đường/bãi đỗ — hãy bấm "Cất xe" trong Mini Garage trước khi bán!
+                      </div>
+                    ) : (
+                      <>
+                        <label className="text-xs font-bold whitespace-nowrap">Giá (⭐):</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={opt.itemKind === 'vehicle' ? 9999 : 999}
+                          value={priceMap[opt.uid] ?? opt.defaultPrice ?? 25}
+                          onChange={(e) =>
+                            setPriceMap((prev) => ({
+                              ...prev,
+                              [opt.uid]: Number(e.target.value)
+                            }))
+                          }
+                          className="w-20 px-2 py-1 rounded border-2 border-[#2C3E50] text-xs font-bold"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleListForSale(opt)}
+                          className="btn btn-sm btn-accent flex-1"
+                        >
+                          📢 Niêm yết
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               ))}
@@ -402,4 +552,3 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
     </div>
   );
 };
-

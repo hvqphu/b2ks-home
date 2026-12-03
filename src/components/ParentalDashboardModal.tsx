@@ -71,6 +71,7 @@ import {
   getBuildingFootprint,
   getBuildingWorldBox,
   getLocationVisualCenter,
+  getParkingLotAccessRoadRects,
   getRiverCenterYAtX,
   getTerrainLayoutConfig,
   getThemePresetBuildingLayouts,
@@ -3200,14 +3201,14 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                   onPointerLeave={() => {
                     draggingItemRef.current = null;
                   }}
-                  className="relative w-full aspect-[3200/2200] rounded-xl border-2 border-[#2C3E50] overflow-hidden select-none touch-none"
+                  className="relative w-full aspect-[3900/2700] rounded-xl border-2 border-[#2C3E50] overflow-hidden select-none touch-none"
                   style={{
                     background:
                       draftMapTheme === 'low_hills'
-                        ? 'linear-gradient(180deg, #BAE6FD 0%, #BAE6FD 10.23%, #BEF264 10.23%, #84CC16 100%)'
+                        ? 'linear-gradient(180deg, #BAE6FD 0%, #BAE6FD 8.33%, #BEF264 8.33%, #84CC16 100%)'
                         : draftMapTheme === 'winding_paths'
-                          ? 'linear-gradient(180deg, #BAE6FD 0%, #BAE6FD 10.23%, #BBF7D0 10.23%, #6EE7B7 100%)'
-                          : 'linear-gradient(180deg, #BAE6FD 0%, #BAE6FD 10.23%, #A7F3D0 10.23%, #86EFAC 100%)',
+                          ? 'linear-gradient(180deg, #BAE6FD 0%, #BAE6FD 8.33%, #BBF7D0 8.33%, #6EE7B7 100%)'
+                          : 'linear-gradient(180deg, #BAE6FD 0%, #BAE6FD 8.33%, #A7F3D0 8.33%, #86EFAC 100%)',
                   }}
                 >
                   {/* Terrain Theme Visual Overlay on 1:1 Editor */}
@@ -3263,10 +3264,10 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                       <div
                         className="absolute rounded-2xl bg-lime-400/55 border-2 border-stone-500/70 pointer-events-none"
                         style={{
-                          left: `${(540 / STREET_WORLD.width) * 100}%`,
-                          top: `${(740 / STREET_WORLD.height) * 100}%`,
-                          width: `${(2120 / STREET_WORLD.width) * 100}%`,
-                          height: `${(790 / STREET_WORLD.height) * 100}%`,
+                          left: `${(670 / STREET_WORLD.width) * 100}%`,
+                          top: `${(900 / STREET_WORLD.height) * 100}%`,
+                          width: `${(2560 / STREET_WORLD.width) * 100}%`,
+                          height: `${(960 / STREET_WORLD.height) * 100}%`,
                         }}
                       />
                       {(draftTerrainCfg.hillMounds || []).map((m, hi) => (
@@ -3291,7 +3292,7 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                       className="absolute inset-0 w-full h-full pointer-events-none"
                     >
                       <path
-                        d="M240,440 C620,480 1020,520 1280,840 M2080,560 C2380,500 2650,460 2880,480 M340,1480 C600,1520 720,1680 560,1860 M2340,1480 C2200,1660 2320,1820 2680,1820"
+                        d="M420,680 C860,740 1280,920 1620,1180 M2280,1180 C2620,920 3040,740 3440,680 M460,1840 C880,1860 1280,1780 1620,1690 M2280,1690 C2620,1780 3020,1860 3440,1840"
                         fill="none"
                         stroke="#E7E5E4"
                         strokeWidth="26"
@@ -3455,6 +3456,45 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                       </div>
                     );
                   })}
+
+                  {/* Auto-Generated Parking Lot Connecting Spur Road */}
+                  {(() => {
+                    const pLoc = previewLocations.find((l) => l.id === 'parking_lot' && !l.hidden);
+                    if (!pLoc) return null;
+                    const spurs = getParkingLotAccessRoadRects(pLoc, draftMapTheme);
+                    const swColor = draftTerrainCfg.roadSurface === 'country' ? '#E7D3B0' : draftTerrainCfg.roadSurface === 'cobble' ? '#E7E5E4' : '#E6C29F';
+                    const rdColor = draftTerrainCfg.roadSurface === 'waterfront' ? '#1E293B' : draftTerrainCfg.roadSurface === 'cobble' ? '#57534E' : '#475569';
+                    return (
+                      <>
+                        {spurs.map((sp, si) => (
+                          <div
+                            key={`p_sw_${si}`}
+                            className="absolute pointer-events-none"
+                            style={{
+                              backgroundColor: swColor,
+                              left: `${((sp.cx - sp.swWidth / 2) / STREET_WORLD.width) * 100}%`,
+                              width: `${(sp.swWidth / STREET_WORLD.width) * 100}%`,
+                              top: `${((sp.cy - sp.swHeight / 2) / STREET_WORLD.height) * 100}%`,
+                              height: `${(sp.swHeight / STREET_WORLD.height) * 100}%`,
+                            }}
+                          />
+                        ))}
+                        {spurs.map((sp, si) => (
+                          <div
+                            key={`p_rd_${si}`}
+                            className="absolute pointer-events-none border border-amber-300/70"
+                            style={{
+                              backgroundColor: rdColor,
+                              left: `${((sp.cx - sp.width / 2) / STREET_WORLD.width) * 100}%`,
+                              width: `${(sp.width / STREET_WORLD.width) * 100}%`,
+                              top: `${((sp.cy - sp.height / 2) / STREET_WORLD.height) * 100}%`,
+                              height: `${(sp.height / STREET_WORLD.height) * 100}%`,
+                            }}
+                          />
+                        ))}
+                      </>
+                    );
+                  })()}
 
                   {/* Editable Landmarks (Leaderboard & 2 LED Billboards at exact 1:1 scale, draggable & rotatable) */}
                   {previewLandmarks.map((lm) => {

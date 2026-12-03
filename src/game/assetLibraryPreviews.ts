@@ -429,9 +429,23 @@ export function renderHelperRobotSVG(skin: RobotSkinId, size = 148): string {
 }
 
 export function renderOutdoorLandmarkSVG(
-  type: 'eng_park' | 'fountain_plaza' | 'reading_corner' | 'soccer',
+  type: 'eng_park' | 'fountain_plaza' | 'reading_corner' | 'soccer' | 'parking_lot',
   size = 148
 ): string {
+  if (type === 'parking_lot') {
+    return `<svg viewBox="0 0 120 120" width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg">
+      <rect x="6" y="14" width="108" height="92" rx="12" fill="#334155" stroke="#0F172A" stroke-width="2.6"/>
+      <rect x="12" y="20" width="96" height="80" rx="8" fill="#1E293B" stroke="#94A3B8" stroke-width="1.6"/>
+      <line x1="36" y1="24" x2="36" y2="70" stroke="#F8FAFC" stroke-width="2"/>
+      <line x1="60" y1="24" x2="60" y2="70" stroke="#F8FAFC" stroke-width="2"/>
+      <line x1="84" y1="24" x2="84" y2="70" stroke="#F8FAFC" stroke-width="2"/>
+      <rect x="17" y="28" width="14" height="24" rx="4" fill="#EF4444" stroke="#FFFFFF" stroke-width="1.2"/>
+      <rect x="65" y="28" width="14" height="24" rx="4" fill="#38BDF8" stroke="#FFFFFF" stroke-width="1.2"/>
+      <rect x="40" y="72" width="40" height="18" rx="5" fill="#0284C7" stroke="#FACC15" stroke-width="2"/>
+      <text x="60" y="84" font-size="11" font-weight="bold" text-anchor="middle" fill="#FFFFFF">P 4 Ô</text>
+    </svg>`;
+  }
+
   if (type === 'eng_park') {
     return `<svg viewBox="0 0 120 120" width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg">
       <rect x="6" y="10" width="108" height="100" rx="16" fill="#DCFCE7" stroke="#16A34A" stroke-width="2.4"/>

@@ -4,6 +4,8 @@ import {
   getBuildingFootprint,
   getLocationEntrancePos,
   getLocationVisualCenter,
+  getParkingLotAccessRoadRects,
+  getParkingLotSlots,
   getRiverCenterYAtX,
   getTerrainLayoutConfig,
   HOUSE_WORLD,
@@ -17,6 +19,7 @@ import {
   ROOM_DECOR_SLOTS,
   STREET_WORLD
 } from './constants';
+import { isScooterVehicle } from './garageSystem';
 import { drawProceduralLabItemOnCanvas } from './inventionLab';
 
 export interface LightingInfo {
@@ -2151,7 +2154,7 @@ export function drawNeighborhoodWorld(
     ctx.fillStyle = 'rgba(132, 204, 22, 0.55)';
     ctx.strokeStyle = '#78716C';
     ctx.lineWidth = 6;
-    ctx.beginPath(); ctx.roundRect(540, 740, 2120, 790, 60); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(670, 900, 2560, 960, 60); ctx.fill(); ctx.stroke();
     (terrainCfg.hillMounds || []).forEach((m) => {
       ctx.fillStyle = 'rgba(101, 163, 13, 0.42)';
       ctx.beginPath(); ctx.ellipse(m.x, m.y, m.rx, m.ry, 0, 0, Math.PI * 2); ctx.fill();
@@ -2213,10 +2216,10 @@ export function drawNeighborhoodWorld(
     ctx.lineCap = 'round';
     ctx.setLineDash([28, 16]);
     ctx.beginPath();
-    ctx.moveTo(240, 440); ctx.bezierCurveTo(620, 480, 1020, 520, 1280, 840);
-    ctx.moveTo(2080, 560); ctx.bezierCurveTo(2380, 500, 2650, 460, 2880, 480);
-    ctx.moveTo(340, 1480); ctx.bezierCurveTo(600, 1520, 720, 1680, 560, 1860);
-    ctx.moveTo(2340, 1480); ctx.bezierCurveTo(2200, 1660, 2320, 1820, 2680, 1820);
+    ctx.moveTo(420, 680); ctx.bezierCurveTo(860, 740, 1280, 920, 1620, 1180);
+    ctx.moveTo(2280, 1180); ctx.bezierCurveTo(2620, 920, 3040, 740, 3440, 680);
+    ctx.moveTo(460, 1840); ctx.bezierCurveTo(880, 1860, 1280, 1780, 1620, 1690);
+    ctx.moveTo(2280, 1690); ctx.bezierCurveTo(2620, 1780, 3020, 1860, 3440, 1840);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.restore();
@@ -2344,6 +2347,20 @@ export function drawNeighborhoodWorld(
     });
   });
 
+  // Parking Lot Auto-Connecting Road Spur (2D fallback canvas)
+  const parkingLoc2D = byId.get('parking_lot');
+  if (parkingLoc2D && !parkingLoc2D.hidden) {
+    const spurs = getParkingLotAccessRoadRects(parkingLoc2D, mapTheme);
+    spurs.forEach((sp) => {
+      ctx.fillStyle = swCol;
+      ctx.fillRect(sp.cx - sp.swWidth / 2, sp.cy - sp.swHeight / 2, sp.swWidth, sp.swHeight);
+    });
+    spurs.forEach((sp) => {
+      ctx.fillStyle = roadCol;
+      ctx.fillRect(sp.cx - sp.width / 2, sp.cy - sp.height / 2, sp.width, sp.height);
+    });
+  }
+
   const flowerSpots: [number, number, string, FlowerKind][] = [
     [100, 325, '#F43F5E', 'tulip'], [255, 385, '#FACC15', 'sunflower'], [430, 395, '#EC4899', 'hibiscus'],
     [580, 385, '#A855F7', 'lavender'], [1030, 385, '#FFFFFF', 'daisy'], [1380, 360, '#A855F7', 'lavender'],
@@ -2362,8 +2379,8 @@ export function drawNeighborhoodWorld(
     if (car.axis === 'orbit') {
       const ang = (car.angle || 0) + (car.angularSpeed || 0.52) * 0.016;
       car.angle = ang;
-      car.x = (car.cx ?? 1600) + Math.cos(ang) * (car.radius ?? 315);
-      car.y = (car.cy ?? 1140) + Math.sin(ang) * (car.radius ?? 315);
+      car.x = (car.cx ?? 1950) + Math.cos(ang) * (car.radius ?? 315);
+      car.y = (car.cy ?? 1445) + Math.sin(ang) * (car.radius ?? 315);
       const sign = (car.angularSpeed || 0.52) >= 0 ? 1 : -1;
       orbitAngleRot = Math.atan2(Math.cos(ang) * sign, -Math.sin(ang) * sign);
     } else if (car.axis === 'h') {
@@ -2609,6 +2626,37 @@ export function drawNeighborhoodWorld(
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'center';
     ctx.fillText(bannerTxt, soccer.x, syTop - 50);
+    ctx.restore();
+  }
+
+  // 4B. Bãi Đỗ Xe 4 Ô
+  if (parkingLoc2D && !parkingLoc2D.hidden) {
+    ctx.save();
+    ctx.translate(parkingLoc2D.x, parkingLoc2D.y);
+    ctx.rotate(-(parkingLoc2D.rotY || 0));
+    ctx.fillStyle = '#334155';
+    ctx.strokeStyle = '#94A3B8';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.roundRect(-145, -95, 290, 190, 14);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 3;
+    [-64, 0, 64].forEach((lx) => {
+      ctx.beginPath();
+      ctx.moveTo(lx, -85);
+      ctx.lineTo(lx, 5);
+      ctx.stroke();
+    });
+    ctx.fillStyle = '#0284C7';
+    ctx.beginPath();
+    ctx.roundRect(-62, -92, 124, 24, 6);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 12px Fredoka, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('🅿️ BÃI ĐỖ XE (4 Ô)', 0, -76);
     ctx.restore();
   }
 
@@ -3301,6 +3349,7 @@ export interface MinimapRenderOptions {
   remoteActors?: RemoteNeighborhoodActor[];
   outPinHits?: MinimapPinHit[];
   deployedVehicle?: DeployedGarageVehicle | null;
+  deployedVehicles?: DeployedGarageVehicle[];
 }
 
 export function drawNeighborhoodMinimap(
@@ -3413,7 +3462,7 @@ export function drawNeighborhoodMinimap(
     ctx.fill();
   } else if (mmTheme === 'low_hills') {
     ctx.fillStyle = 'rgba(163, 230, 53, 0.55)';
-    ctx.fillRect(540, 740, 2120, 790);
+    ctx.fillRect(670, 900, 2560, 960);
     ctx.fillStyle = 'rgba(77, 124, 15, 0.35)';
     (mmTerrain.hillMounds || []).forEach((m) => {
       ctx.beginPath(); ctx.ellipse(m.x, m.y, m.rx, m.ry, 0, 0, Math.PI * 2); ctx.fill();
@@ -3422,10 +3471,10 @@ export function drawNeighborhoodMinimap(
     ctx.strokeStyle = '#E7E5E4';
     ctx.lineWidth = 24;
     ctx.beginPath();
-    ctx.moveTo(240, 440); ctx.bezierCurveTo(620, 480, 1020, 520, 1280, 840);
-    ctx.moveTo(2080, 560); ctx.bezierCurveTo(2380, 500, 2650, 460, 2880, 480);
-    ctx.moveTo(340, 1480); ctx.bezierCurveTo(600, 1520, 720, 1680, 560, 1860);
-    ctx.moveTo(2340, 1480); ctx.bezierCurveTo(2200, 1660, 2320, 1820, 2680, 1820);
+    ctx.moveTo(420, 680); ctx.bezierCurveTo(860, 740, 1280, 920, 1620, 1180);
+    ctx.moveTo(2280, 1180); ctx.bezierCurveTo(2620, 920, 3040, 740, 3440, 680);
+    ctx.moveTo(460, 1840); ctx.bezierCurveTo(880, 1860, 1280, 1780, 1620, 1690);
+    ctx.moveTo(2280, 1690); ctx.bezierCurveTo(2620, 1780, 3020, 1860, 3440, 1840);
     ctx.stroke();
   }
 
@@ -3552,6 +3601,44 @@ export function drawNeighborhoodMinimap(
     ctx.fill();
   }
 
+  const mmParkingLoc = locations.find((l) => l.id === 'parking_lot' && !l.hidden);
+  const mmSpurs = mmParkingLoc ? getParkingLotAccessRoadRects(mmParkingLoc, mmTheme) : [];
+  mmSpurs.forEach((sp) => {
+    ctx.fillStyle = mmSwCol;
+    ctx.fillRect(sp.cx - sp.swWidth / 2, sp.cy - sp.swHeight / 2, sp.swWidth, sp.swHeight);
+  });
+  mmSpurs.forEach((sp) => {
+    ctx.fillStyle = mmRoadCol;
+    ctx.fillRect(sp.cx - sp.width / 2, sp.cy - sp.height / 2, sp.width, sp.height);
+  });
+  if (mmParkingLoc) {
+    ctx.save();
+    ctx.translate(mmParkingLoc.x, mmParkingLoc.y);
+    ctx.rotate(-(mmParkingLoc.rotY || 0));
+    ctx.fillStyle = mmRoadCol;
+    ctx.strokeStyle = '#94A3B8';
+    ctx.lineWidth = 6;
+    ctx.fillRect(-145, -95, 290, 190);
+    ctx.strokeRect(-145, -95, 290, 190);
+    ctx.strokeStyle = '#F8FAFC';
+    ctx.lineWidth = 4;
+    [-64, 0, 64].forEach((lx) => {
+      ctx.beginPath();
+      ctx.moveTo(lx, -84);
+      ctx.lineTo(lx, 4);
+      ctx.stroke();
+    });
+    ctx.restore();
+    // Slot dots when helpful on zoom
+    const slots = getParkingLotSlots(mmParkingLoc);
+    slots.forEach((sl) => {
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
+      ctx.beginPath();
+      ctx.arc(sl.x, sl.y, 10, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+
   // Decorative building footprints on minimap (true 1:1 scale & rotY)
   if (Array.isArray(state.decorativeBuildings)) {
     state.decorativeBuildings.forEach((db) => {
@@ -3589,7 +3676,7 @@ export function drawNeighborhoodMinimap(
 
   // Building footprints in world space (exact 1:1 scale & rotY aligned with 3D buildings)
   locations.forEach((loc) => {
-    if (loc.id === 'soccer' || loc.id === 'fountain_plaza') return;
+    if (loc.id === 'soccer' || loc.id === 'fountain_plaza' || loc.id === 'parking_lot') return;
     const isTarget = loc.id === navTarget?.id;
     const fp = getBuildingFootprint(loc.id, 'functional');
     const vc = getLocationVisualCenter(loc);
@@ -3797,24 +3884,32 @@ export function drawNeighborhoodMinimap(
     ctx.restore();
   });
 
-  // Parked Garage Vehicle Marker (when deployed on street & player is walking)
-  if (opts.deployedVehicle && !opts.visitingSlug) {
-    const dvScr = worldToScreen(opts.deployedVehicle.x, opts.deployedVehicle.y);
-    if (dvScr.x >= -12 && dvScr.x <= logicalW + 12 && dvScr.y >= -12 && dvScr.y <= logicalH + 12) {
-      ctx.save();
-      ctx.fillStyle = '#F59E0B';
-      ctx.strokeStyle = '#0F172A';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.arc(dvScr.x, dvScr.y, 7.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.font = '8px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('🚗', dvScr.x, dvScr.y + 0.4);
-      ctx.restore();
-    }
+  // Parked Garage Vehicle Markers (up to 2 deployed vehicles on street / parking lot)
+  const minimapDeployedList = Array.isArray(opts.deployedVehicles)
+    ? opts.deployedVehicles
+    : opts.deployedVehicle
+      ? [opts.deployedVehicle]
+      : [];
+  if (minimapDeployedList.length > 0 && !opts.visitingSlug) {
+    minimapDeployedList.forEach((dv) => {
+      if (me.isDrivingVehicle && me.activeVehicleId === dv.vehicleId) return;
+      const dvScr = worldToScreen(dv.x, dv.y);
+      if (dvScr.x >= -12 && dvScr.x <= logicalW + 12 && dvScr.y >= -12 && dvScr.y <= logicalH + 12) {
+        ctx.save();
+        ctx.fillStyle = typeof dv.parkedSlotIndex === 'number' ? '#38BDF8' : '#F59E0B';
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(dvScr.x, dvScr.y, 7.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.font = '8px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(isScooterVehicle(dv.config) ? '🛵' : '🚗', dvScr.x, dvScr.y + 0.4);
+        ctx.restore();
+      }
+    });
   }
 
   // Player Field-of-View cone & directional arrow aligned to player's exact 3D screen facing!

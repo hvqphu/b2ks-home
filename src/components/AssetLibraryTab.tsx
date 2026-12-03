@@ -456,6 +456,13 @@ const BUILDING_CATALOG_DEFS: Array<{
     groupLabel: 'Khu vực Ngoài trời',
     desc: 'Sân cỏ xanh mini với 2 khung thành nơi thi đấu đá luân lưu Online',
   },
+  {
+    id: 'parking_lot',
+    subkind: 'outdoor',
+    name: '🅿️ Bãi Đỗ Xe 4 Ô B2KS',
+    groupLabel: 'Khu vực Ngoài trời',
+    desc: 'Bãi đỗ xe 4 ô tiêu chuẩn có đường nhựa tự động nối ra đường phố, giữ nguyên chỗ đỗ khi thoát game',
+  },
 ];
 
 const ROBOT_DESCS: Record<RobotSkinId, string> = {
@@ -1144,7 +1151,7 @@ export const AssetLibraryTab: React.FC<Props> = ({ bridge }) => {
           map.set(entry.key, {
             type: 'svg',
             content: renderOutdoorLandmarkSVG(
-              entry.buildingId as 'eng_park' | 'fountain_plaza' | 'reading_corner' | 'soccer',
+              entry.buildingId as 'eng_park' | 'fountain_plaza' | 'reading_corner' | 'soccer' | 'parking_lot',
               38
             ),
           });
@@ -1301,7 +1308,7 @@ export const AssetLibraryTab: React.FC<Props> = ({ bridge }) => {
         return {
           type: 'svg',
           content: renderOutdoorLandmarkSVG(
-            selectedEntry.buildingId as 'eng_park' | 'fountain_plaza' | 'reading_corner' | 'soccer',
+            selectedEntry.buildingId as 'eng_park' | 'fountain_plaza' | 'reading_corner' | 'soccer' | 'parking_lot',
             148
           ),
           label2D: 'Khu vực 2D SVG',
