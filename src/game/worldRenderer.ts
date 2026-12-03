@@ -1820,12 +1820,12 @@ export function drawShopBuilding(
     ctx.textAlign = 'center';
     ctx.fillText(config.title, x, y - 80);
 
-    // Experimental BETA Badge
+    // Workshop Rooftop Badge
     ctx.fillStyle = '#0F172A';
     ctx.beginPath(); ctx.roundRect(x - 62, y - 122, 124, 20, 9); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#FACC15';
     ctx.font = 'bold 10px Fredoka, sans-serif';
-    ctx.fillText('🧪 ĐANG THỬ NGHIỆM', x, y - 108);
+    ctx.fillText('🚗 XƯỞNG CHẾ TẠO XE', x, y - 108);
 
     // Roll-up Garage Bay Door
     ctx.fillStyle = '#334155';
@@ -2787,12 +2787,12 @@ export function drawNeighborhoodWorld(
     npcShirtColor: '#EC4899', npcShirtPattern: 'heart', npcPantsColor: '#7C3AED', npcPantsStyle: 'skirt', npcOutfit: '🎀'
   }, lighting);
 
-  // 11B. MINI GARAGE (ĐANG THỬ NGHIỆM)
+  // 11B. MINI GARAGE
   if (byId.has('mini_garage')) {
     const garage = getLoc('mini_garage', 2300, 1990);
     drawShopBuilding(ctx, garage.x, garage.y - 65, {
       buildingType: 'mini_garage',
-      title: '🔧 MINI GARAGE (THỬ NGHIỆM)',
+      title: '🔧 MINI GARAGE',
       shape: garage.shape,
       npcName: 'Thợ Máy Tí', npcHairStyle: 'spiky', npcHairColor: '#1E293B',
       npcShirtColor: '#EA580C', npcShirtPattern: 'collar', npcPantsColor: '#334155', npcPantsStyle: 'pants', npcOutfit: '🧢'

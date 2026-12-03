@@ -773,19 +773,17 @@ export function initB2KSGameEngine() {
   }
 
   function canAccessWorkshop(): boolean {
-    return getActiveFamilySlug() === 'b2ks' && getCurrentUser().role === 'Bố' && !isVisitingWorld();
+    return !isVisitingWorld();
   }
 
   function canAccessVehicleCollectionNow(): boolean {
-    if (isVisitingWorld()) return false;
-    const cur = getCurrentUser();
-    return canAccessWorkshop() || (cur.garageVehicles?.length || 0) > 0;
+    return !isVisitingWorld();
   }
 
   function deployVehicleAtMiniGarage(vehicleId: string): { ok: boolean; msg: string; vehicle?: GarageVehicleConfig } {
     if (!canAccessVehicleCollectionNow()) {
       AudioEngine.playError();
-      return { ok: false, msg: '🧪 Mini Garage đang thử nghiệm (hiện chỉ mở riêng cho Bố khu phố B2KS hoặc người đã sở hữu xe)!' };
+      return { ok: false, msg: '🚧 Hãy quay về khu phố của gia đình bạn để mang xe từ Mini Garage ra đường!' };
     }
     const me = getCurrentUser();
     ensureMemberProps(me);
@@ -867,7 +865,7 @@ export function initB2KSGameEngine() {
   function storeVehicleIntoMiniGarage(vehicleId?: string | null): { ok: boolean; msg: string } {
     if (!canAccessVehicleCollectionNow()) {
       AudioEngine.playError();
-      return { ok: false, msg: '🧪 Mini Garage đang thử nghiệm (hiện chỉ mở riêng cho Bố khu phố B2KS)!' };
+      return { ok: false, msg: '🚧 Hãy quay về khu phố của gia đình bạn để cất xe vào Mini Garage!' };
     }
     const me = getCurrentUser();
     ensureMemberProps(me);
@@ -9923,7 +9921,7 @@ export function initB2KSGameEngine() {
     buyGaragePart: (partId: string) => {
       if (!canAccessWorkshop()) {
         AudioEngine.playError();
-        return { ok: false, msg: '🧪 Xưởng chế tạo Mini Garage đang thử nghiệm (hiện chỉ mở riêng cho Bố khu phố B2KS)!' };
+        return { ok: false, msg: '🚧 Hãy quay về khu phố của gia đình bạn để mua phụ tùng Mini Garage!' };
       }
       const part = GARAGE_PARTS_BY_ID[partId];
       if (!part) return { ok: false, msg: 'Không tìm thấy phụ tùng này!' };
@@ -9958,7 +9956,7 @@ export function initB2KSGameEngine() {
     saveGarageVehicle: (rawVehicle: GarageVehicleConfig, _equipNow = false) => {
       if (!canAccessWorkshop()) {
         AudioEngine.playError();
-        return { ok: false, msg: '🧪 Xưởng chế tạo Mini Garage đang thử nghiệm (hiện chỉ mở riêng cho Bố khu phố B2KS)!' };
+        return { ok: false, msg: '🚧 Hãy quay về khu phố của gia đình bạn để chế tạo & lưu xe trong Mini Garage!' };
       }
       const me = getCurrentUser();
       ensureMemberProps(me);
@@ -10046,7 +10044,7 @@ export function initB2KSGameEngine() {
     deleteGarageVehicle: (vehicleId: string) => {
       if (!canAccessVehicleCollectionNow()) {
         AudioEngine.playError();
-        return { ok: false, msg: '🧪 Mini Garage đang thử nghiệm!' };
+        return { ok: false, msg: '🚧 Hãy quay về khu phố của gia đình bạn để quản lý xe Mini Garage!' };
       }
       const me = getCurrentUser();
       ensureMemberProps(me);
@@ -10078,7 +10076,7 @@ export function initB2KSGameEngine() {
       }
       if (!canAccessVehicleCollectionNow()) {
         AudioEngine.playError();
-        return { ok: false, msg: '🧪 Mini Garage đang thử nghiệm!' };
+        return { ok: false, msg: '🚧 Hãy quay về khu phố của gia đình bạn để chọn xe Mini Garage!' };
       }
       const me = getCurrentUser();
       ensureMemberProps(me);
@@ -12114,10 +12112,10 @@ export function initB2KSGameEngine() {
             x: pt.x,
             y: pt.y,
             radius: 95,
-            label: '🔧 Mini Garage (Đang thử nghiệm)',
+            label: '🔧 Mini Garage',
             action: () => {
               AudioEngine.playError();
-              showToast('🧪 Mini Garage đang thử nghiệm (hiện chỉ mở riêng cho Bố khu phố B2KS)!');
+              showToast('🚧 Hãy về khu phố của gia đình bạn để vào Xưởng Mini Garage!');
             }
           });
         }
@@ -12204,15 +12202,8 @@ export function initB2KSGameEngine() {
           x: pt.x,
           y: pt.y,
           radius: 95,
-          label: '🔧 Mini Garage (Đang thử nghiệm)',
-          action: () => {
-            if (!canAccessVehicleCollectionNow()) {
-              AudioEngine.playError();
-              showToast('🧪 Mini Garage đang thử nghiệm (hiện chỉ mở riêng cho Bố khu phố B2KS)!');
-              return;
-            }
-            openReactModal('mini_garage');
-          }
+          label: '🔧 Vào Mini Garage',
+          action: () => openReactModal('mini_garage')
         });
       }
       if (pFlea) { const pt = getLocationEntrancePos(pFlea); items.push({ x: pt.x, y: pt.y, radius: 92, label: `🎪 Vào Chợ Trời ${homeBrand}`, action: () => openReactModal('flea_market') }); }

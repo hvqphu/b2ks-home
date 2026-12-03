@@ -625,7 +625,7 @@ export const NEIGHBORHOOD_LOCATIONS: NavDestination[] = [
   { id: 'reading_corner', name: 'Góc Đọc Sách Ngoài Trời', icon: '📚', category: 'learn' as const, x: 1750, y: 1620, color: '#059669' },
   { id: 'magic_portal', name: 'Cánh Cửa Thần Kỳ', icon: '🌀', category: 'play' as const, x: MAGIC_PORTAL_POS.x, y: MAGIC_PORTAL_POS.y, color: '#8B5CF6' },
   { id: 'soccer', name: 'Sân Bóng Đá B2KS', icon: '⚽', category: 'play' as const, x: SOCCER_PITCH_POS.x, y: SOCCER_PITCH_POS.y, color: '#15803D' },
-  { id: 'mini_garage', name: 'Mini Garage (Thử nghiệm)', icon: '🔧', category: 'shop' as const, x: 2140, y: 2240, color: '#EA580C' },
+  { id: 'mini_garage', name: 'Mini Garage', icon: '🔧', category: 'shop' as const, x: 2140, y: 2240, color: '#EA580C' },
   { id: 'parking_lot', name: 'Bãi Đỗ Xe B2KS', icon: '🅿️', category: 'play' as const, x: 2510, y: 2240, color: '#0284C7' }
 ];
 

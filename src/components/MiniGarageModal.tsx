@@ -5,7 +5,6 @@ import {
   Check,
   Eraser,
   Factory,
-  FlaskConical,
   Gauge,
   Home,
   Lock,
@@ -328,7 +327,7 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
 
   // Workshop starts as a BLANK page — parts are added ONLY when clicked!
   const [draft, setDraft] = useState<GarageVehicleConfig>(() =>
-    createBlankGarageVehicleDraft(`Xe B2KS #${savedVehicles.length + 1}`)
+    createBlankGarageVehicleDraft(`Xe Tự Chế #${savedVehicles.length + 1}`)
   );
 
   useEffect(() => {
@@ -424,8 +423,8 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
         <div className="w-full max-w-md rounded-2xl border-[3px] border-[#0F172A] bg-white text-slate-900 shadow-2xl overflow-hidden">
           <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-amber-500 to-orange-600 text-white border-b-[3px] border-[#0F172A]">
             <div className="flex items-center gap-2 font-extrabold text-base">
-              <FlaskConical className="w-5 h-5" />
-              <span>Mini Garage (Đang thử nghiệm)</span>
+              <Wrench className="w-5 h-5" />
+              <span>Mini Garage</span>
             </div>
             <button
               type="button"
@@ -439,10 +438,9 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
             <div className="mx-auto w-14 h-14 rounded-2xl bg-amber-200 border-2 border-amber-500 flex items-center justify-center">
               <Lock className="w-7 h-7 text-amber-800" />
             </div>
-            <h3 className="font-extrabold text-lg text-slate-900">Khu Vực Đang Thử Nghiệm</h3>
+            <h3 className="font-extrabold text-lg text-slate-900">Đang Tham Quan Khu Phố Khác</h3>
             <p className="text-sm text-slate-700 leading-relaxed">
-              <b>Mini Garage</b> đang trong giai đoạn thử nghiệm chế tạo xe và hiện{' '}
-              <b>chỉ mở riêng cho nhân vật Bố tại khu phố B2KS</b> (hoặc thành viên đã mua xe từ Chợ Trời).
+              Vui lòng quay về khu phố của gia đình bạn để mở <b>Mini Garage</b> chế tạo xe và quản lý Bộ sưu tập xe!
             </p>
             <button type="button" onClick={handleClose} className="btn btn-primary w-full justify-center">
               Đã hiểu · Đóng
@@ -503,7 +501,7 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
 
   const handleResetBlankDraft = () => {
     bridge.playClick();
-    setDraft(createBlankGarageVehicleDraft(`Xe B2KS #${savedVehicles.length + 1}`));
+    setDraft(createBlankGarageVehicleDraft(`Xe Tự Chế #${savedVehicles.length + 1}`));
     setBanner({ ok: true, msg: '🧹 Đã làm trống trang thiết kế! Hãy chọn từng bộ phận để bắt đầu lắp ghép.' });
     if (canCraft) setTab('workshop');
   };
@@ -523,7 +521,7 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
   const handleRolloutOrUpdateVehicle = () => {
     const payload: GarageVehicleConfig = {
       ...draft,
-      name: draft.name.trim() || `Xe B2KS #${savedVehicles.length + 1}`
+      name: draft.name.trim() || `Xe Tự Chế #${savedVehicles.length + 1}`
     };
     const res = bridge.saveGarageVehicle?.(payload, false);
     if (!res) return;
@@ -531,7 +529,7 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
     if (res.ok) {
       if (!isEditingSavedSameParts) {
         // Fresh rollout completed & parts consumed -> reset draft to blank for next vehicle!
-        setDraft(createBlankGarageVehicleDraft(`Xe B2KS #${savedVehicles.length + 2}`));
+        setDraft(createBlankGarageVehicleDraft(`Xe Tự Chế #${savedVehicles.length + 2}`));
       } else if (res.vehicle) {
         setDraft({ ...res.vehicle });
       }
@@ -569,7 +567,7 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
     if (!res) return;
     setBanner({ ok: res.ok, msg: res.msg });
     if (res.ok && draft.id === vehicleId) {
-      setDraft(createBlankGarageVehicleDraft(`Xe B2KS #${Math.max(1, savedVehicles.length)}`));
+      setDraft(createBlankGarageVehicleDraft(`Xe Tự Chế #${Math.max(1, savedVehicles.length)}`));
     }
   };
 
@@ -593,8 +591,8 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
                   🔧 Mini Garage
                 </h2>
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-extrabold bg-amber-400 text-slate-950 border border-amber-200 shrink-0">
-                  <FlaskConical className="w-3 h-3" />
-                  {canCraft ? 'Thử nghiệm · Bố B2KS' : 'Bộ Sưu Tập Xe'}
+                  <Car className="w-3 h-3" />
+                  {canCraft ? 'Xưởng Chế Tạo Xe' : 'Bộ Sưu Tập Xe'}
                 </span>
               </div>
               <p className="hidden sm:block text-[11px] text-slate-300 truncate">
@@ -1003,10 +1001,10 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
                   🧪
                 </div>
                 <h3 className="font-extrabold text-base text-slate-900">
-                  Xưởng Chế Tạo Đang Thử Nghiệm Riêng Cho Bố B2KS
+                  Xưởng Chế Tạo Chỉ Mở Tại Khu Phố Nhà Mình
                 </h3>
                 <p className="text-xs text-slate-600 max-w-md leading-relaxed">
-                  Bạn vẫn có thể dùng <b>Bộ Sưu Tập Xe</b> bên trái để mang xe đã mua từ <b>🎪 Chợ Trời</b> ra đường lái hoặc cất xe về Garage!
+                  Hãy quay về khu phố của gia đình bạn để chế tạo xe mới hoặc dùng <b>Bộ Sưu Tập Xe</b> bên trái để quản lý xe của bạn!
                 </p>
               </div>
             ) : (

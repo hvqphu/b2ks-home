@@ -424,9 +424,9 @@ const BUILDING_CATALOG_DEFS: Array<{
   {
     id: 'mini_garage',
     subkind: 'shop',
-    name: '🔧 Mini Garage (Đang thử nghiệm)',
+    name: '🔧 Mini Garage',
     groupLabel: 'Công trình Khu phố',
-    desc: 'Xưởng mua bộ phận và lắp ghép xe tự chế chạy ngoài khu phố (Đang thử nghiệm riêng cho Bố B2KS)',
+    desc: 'Xưởng mua bộ phận và lắp ghép xe tự chế chạy ngoài khu phố cho mọi thành viên',
   },
   {
     id: 'eng_park',

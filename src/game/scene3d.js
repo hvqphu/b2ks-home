@@ -9819,7 +9819,7 @@ export async function createScene3D(canvasEl) {
       { id: 'salon', fx: 1760, fy: 975, type: 'salon', title: '💇 Salon Tóc Nghệ Thuật', lightCol: '#C084FC' },
       { id: 'church', fx: 2345, fy: 955, type: 'church', title: 'TIN LÀNH', lightCol: '#FDE68A' },
       { id: 'zoo', fx: 820, fy: 1485, type: 'zoo', title: `🦁 Sở Thú Ảo ${brand} Zoo`, lightCol: '#FCD34D' },
-      { id: 'mini_garage', fx: 2300, fy: 1990, type: 'mini_garage', title: '🔧 Mini Garage (Đang thử nghiệm)', lightCol: '#FB923C' },
+      { id: 'mini_garage', fx: 2300, fy: 1990, type: 'mini_garage', title: '🔧 Mini Garage', lightCol: '#FB923C' },
     ];
     shopDefs.forEach((sd) => {
       if (!byId.has(sd.id)) return;
