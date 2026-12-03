@@ -2599,25 +2599,50 @@ function makeExtrudeZShapeToX(
   castShadow = true,
   receiveShadow = true
 ) {
-  const shape = new THREE.Shape();
-  shape.moveTo(ptsZY[0][0], ptsZY[0][1]);
-  for (let i = 1; i < ptsZY.length; i++) {
-    shape.lineTo(ptsZY[i][0], ptsZY[i][1]);
+  const cleanPts = [];
+  if (Array.isArray(ptsZY)) {
+    for (let i = 0; i < ptsZY.length; i++) {
+      const pt = ptsZY[i];
+      if (!pt || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) continue;
+      const prev = cleanPts[cleanPts.length - 1];
+      if (prev && Math.hypot(pt[0] - prev[0], pt[1] - prev[1]) < 0.004) continue;
+      cleanPts.push(pt);
+    }
+    if (
+      cleanPts.length > 2 &&
+      Math.hypot(cleanPts[0][0] - cleanPts[cleanPts.length - 1][0], cleanPts[0][1] - cleanPts[cleanPts.length - 1][1]) < 0.004
+    ) {
+      cleanPts.pop();
+    }
   }
-  shape.closePath();
+  if (cleanPts.length < 3) {
+    return makeBox(THREE, Math.max(0.05, widthX || 0.2), 0.1, 0.2, mat, castShadow, receiveShadow);
+  }
 
-  const innerDepth = Math.max(0.02, widthX - bevelThickness * 2);
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: innerDepth,
-    bevelEnabled: bevelSize > 0 && bevelThickness > 0,
-    bevelSize,
-    bevelThickness,
-    bevelSegments: 2,
-    curveSegments: 8,
-  });
-  geo.translate(0, 0, -innerDepth / 2);
-  geo.rotateY(-Math.PI / 2);
-  geo.computeVertexNormals();
+  let geo;
+  try {
+    const shape = new THREE.Shape();
+    shape.moveTo(cleanPts[0][0], cleanPts[0][1]);
+    for (let i = 1; i < cleanPts.length; i++) {
+      shape.lineTo(cleanPts[i][0], cleanPts[i][1]);
+    }
+    shape.closePath();
+
+    const innerDepth = Math.max(0.02, widthX - bevelThickness * 2);
+    geo = new THREE.ExtrudeGeometry(shape, {
+      depth: innerDepth,
+      bevelEnabled: bevelSize > 0 && bevelThickness > 0,
+      bevelSize,
+      bevelThickness,
+      bevelSegments: 1,
+      curveSegments: 4,
+    });
+    geo.translate(0, 0, -innerDepth / 2);
+    geo.rotateY(-Math.PI / 2);
+    geo.computeVertexNormals();
+  } catch {
+    return makeBox(THREE, Math.max(0.05, widthX || 0.2), 0.2, 0.4, mat, castShadow, receiveShadow);
+  }
   const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = castShadow;
   mesh.receiveShadow = receiveShadow;
@@ -2644,7 +2669,7 @@ function makeTubeCurve3D(
   const geo = new THREE.TubeGeometry(curve, tubularSegs, radius, radialSegs, closed);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = castShadow;
-  mesh.receiveShadow = true;
+  mesh.receiveShadow = false;
   return mesh;
 }
 
@@ -2652,14 +2677,14 @@ function makeTubeCurve3D(
  * Tạo lò xo xoắn ốc 3D thực tế cho giảm xóc Offroad & Scooter
  */
 function makeHelixSpring3D(THREE, coilRadius, height, turns, wireRadius, mat) {
-  const steps = Math.max(20, Math.round(turns * 10));
+  const steps = Math.max(14, Math.round(turns * 6));
   const pts = [];
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     const ang = t * turns * Math.PI * 2;
     pts.push([Math.cos(ang) * coilRadius, (t - 0.5) * height, Math.sin(ang) * coilRadius]);
   }
-  return makeTubeCurve3D(THREE, pts, wireRadius, steps, 6, mat, false, true);
+  return makeTubeCurve3D(THREE, pts, wireRadius, steps, 4, mat, false, false);
 }
 
 /**
@@ -2675,27 +2700,34 @@ function makeLatheProfile3D(THREE, pairsRY, radialSegs, mat, castShadow = true) 
 }
 
 /**
- * Dựng bánh xe 3D điêu khắc chi tiết (lốp tròn Torus + gai địa hình/rãnh đường + đĩa phanh đục lỗ + cùm phanh + nan hoa đa dạng)
+ * Dựng bánh xe 3D điêu khắc chi tiết (dùng chung BufferGeometry giữa các bánh cùng cỡ để spawn xe ô tô tức thì)
  */
-function makeDetailedWheel3D(THREE, mats, radius, width, whTag, wheelColMat, darkMetal, tireMat, isNight) {
+function makeDetailedWheel3D(THREE, mats, radius, width, whTag, wheelColMat, darkMetal, tireMat, isNight, sharedGeos = null) {
   const wg = new THREE.Group();
+  const geoKey = `${radius.toFixed(3)}|${width.toFixed(3)}|${whTag}`;
+  const geos = sharedGeos && sharedGeos[geoKey] ? sharedGeos[geoKey] : null;
+  const cached = geos || {};
+  if (sharedGeos && !sharedGeos[geoKey]) {
+    sharedGeos[geoKey] = cached;
+  }
 
-  // Bo tròn thành lốp bằng TorusGeometry (mặt cắt tròn tự nhiên như lốp thật)
+  // Bo tròn thành lốp bằng TorusGeometry (giữ castShadow chỉ ở lốp chính để GPU nhẹ)
   const tubeR = radius * 0.23;
-  const torusR = radius - tubeR;
-  const tireGeo = new THREE.TorusGeometry(torusR, tubeR, 12, 24);
-  const tire = new THREE.Mesh(tireGeo, tireMat);
+  const torusR = Math.max(0.05, radius - tubeR);
+  if (!cached.tireGeo) cached.tireGeo = new THREE.TorusGeometry(torusR, tubeR, 8, 16);
+  const tire = new THREE.Mesh(cached.tireGeo, tireMat);
   tire.rotation.y = Math.PI / 2;
   const widthScale = Math.max(0.65, width / (tubeR * 1.95));
   tire.scale.set(1, 1, widthScale);
   tire.castShadow = true;
-  tire.receiveShadow = true;
+  tire.receiveShadow = false;
   wg.add(tire);
 
   // Vành hông lốp màu xám đậm tạo độ sâu bậc lốp
-  const beadRingGeo = new THREE.TorusGeometry(radius * 0.69, radius * 0.045, 8, 22);
+  if (!cached.beadGeo) cached.beadGeo = new THREE.TorusGeometry(radius * 0.69, radius * 0.045, 6, 14);
+  const beadMat = mats.get('#1E293B', { roughness: 0.72 });
   [-1, 1].forEach((side) => {
-    const bead = new THREE.Mesh(beadRingGeo, mats.get('#1E293B', { roughness: 0.72 }));
+    const bead = new THREE.Mesh(cached.beadGeo, beadMat);
     bead.rotation.y = Math.PI / 2;
     bead.position.x = side * width * 0.44;
     wg.add(bead);
@@ -2703,18 +2735,19 @@ function makeDetailedWheel3D(THREE, mats, radius, width, whTag, wheelColMat, dar
 
   if (whTag === 'monster') {
     const treadMat = mats.get('#020617', { roughness: 0.92 });
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      const lug = makeBox(THREE, width * 0.94, radius * 0.13, radius * 0.21, treadMat, true, false);
+    if (!cached.lugGeo) cached.lugGeo = new THREE.BoxGeometry(width * 0.94, radius * 0.13, radius * 0.21);
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const lug = new THREE.Mesh(cached.lugGeo, treadMat);
       lug.position.set((i % 2 === 0 ? 0.02 : -0.02) * width, Math.sin(a) * radius * 0.99, Math.cos(a) * radius * 0.99);
       lug.rotation.x = -a;
       wg.add(lug);
     }
   } else {
-    // Rãnh lốp thể thao chạy vòng chu vi
     const ribMat = mats.get('#020617', { roughness: 0.9 });
+    if (!cached.ribGeo) cached.ribGeo = new THREE.TorusGeometry(radius * 0.985, radius * 0.018, 5, 14);
     [-width * 0.18, width * 0.18].forEach((rx) => {
-      const rib = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.985, radius * 0.018, 6, 22), ribMat);
+      const rib = new THREE.Mesh(cached.ribGeo, ribMat);
       rib.rotation.y = Math.PI / 2;
       rib.position.x = rx;
       wg.add(rib);
@@ -2731,20 +2764,14 @@ function makeDetailedWheel3D(THREE, mats, radius, width, whTag, wheelColMat, dar
       })
     : mats.get(wheelHex, { roughness: 0.22, metalness: 0.62 });
 
-  // Lòng mâm tối sâu bên trong
-  const barrel = makeCyl(THREE, radius * 0.66, radius * 0.66, width * 0.78, 18, darkMetal);
+  // Lòng mâm tối sâu bên trong + Đĩa phanh + Cùm phanh (không cast shadow để tránh phình shader/pass)
+  if (!cached.barrelGeo) cached.barrelGeo = new THREE.CylinderGeometry(radius * 0.66, radius * 0.66, width * 0.78, 12);
+  const barrel = new THREE.Mesh(cached.barrelGeo, darkMetal);
   barrel.rotation.z = Math.PI / 2;
   wg.add(barrel);
 
-  // Đĩa phanh thép sáng + cùm phanh màu đỏ/xanh neon
-  const rotor = makeCyl(
-    THREE,
-    radius * 0.49,
-    radius * 0.49,
-    width * 0.36,
-    16,
-    mats.get('#CBD5E1', { roughness: 0.2, metalness: 0.88 })
-  );
+  if (!cached.rotorGeo) cached.rotorGeo = new THREE.CylinderGeometry(radius * 0.49, radius * 0.49, width * 0.36, 12);
+  const rotor = new THREE.Mesh(cached.rotorGeo, mats.get('#CBD5E1', { roughness: 0.2, metalness: 0.88 }));
   rotor.rotation.z = Math.PI / 2;
   const caliperMat = mats.get(whTag === 'neon' ? '#22D3EE' : '#EF4444', {
     roughness: 0.3,
@@ -2752,44 +2779,48 @@ function makeDetailedWheel3D(THREE, mats, radius, width, whTag, wheelColMat, dar
     emissive: whTag === 'neon' && isNight ? '#06B6D4' : null,
     emissiveIntensity: whTag === 'neon' && isNight ? 0.9 : 0,
   });
-  const caliper = makeBox(THREE, width * 0.56, radius * 0.28, radius * 0.2, caliperMat, false, false);
+  if (!cached.caliperGeo) cached.caliperGeo = new THREE.BoxGeometry(width * 0.56, radius * 0.28, radius * 0.2);
+  const caliper = new THREE.Mesh(cached.caliperGeo, caliperMat);
   caliper.position.set(0, radius * 0.28, -radius * 0.18);
   wg.add(rotor, caliper);
 
   // Viền lip mâm kim loại bậc thang ngoài cùng
   const rimLipMat = whTag === 'neon' ? rimMat : mats.get('#E2E8F0', { roughness: 0.18, metalness: 0.82 });
+  if (!cached.lipGeo) cached.lipGeo = new THREE.TorusGeometry(radius * 0.64, radius * 0.042, 6, 14);
   [-1, 1].forEach((side) => {
-    const lip = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.64, radius * 0.042, 8, 22), rimLipMat);
+    const lip = new THREE.Mesh(cached.lipGeo, rimLipMat);
     lip.rotation.y = Math.PI / 2;
     lip.position.x = side * width * 0.43;
     wg.add(lip);
   });
 
   if (whTag === 'classic') {
-    // Mâm cổ điển: Chụp mâm Moon lồi bóng + viền trắng cổ điển (whitewall)
-    const whiteWallGeo = new THREE.TorusGeometry(radius * 0.72, radius * 0.032, 8, 22);
+    if (!cached.whiteWallGeo) cached.whiteWallGeo = new THREE.TorusGeometry(radius * 0.72, radius * 0.032, 6, 14);
+    const wwMat = mats.get('#F8FAFC', { roughness: 0.48 });
     [-1, 1].forEach((side) => {
-      const ww = new THREE.Mesh(whiteWallGeo, mats.get('#F8FAFC', { roughness: 0.48 }));
+      const ww = new THREE.Mesh(cached.whiteWallGeo, wwMat);
       ww.rotation.y = Math.PI / 2;
       ww.position.x = side * width * 0.46;
       wg.add(ww);
     });
-    const dish = makeCyl(THREE, radius * 0.58, radius * 0.58, width * 0.86, 18, rimMat);
+    if (!cached.dishGeo) cached.dishGeo = new THREE.CylinderGeometry(radius * 0.58, radius * 0.58, width * 0.86, 12);
+    const dish = new THREE.Mesh(cached.dishGeo, rimMat);
     dish.rotation.z = Math.PI / 2;
-    const moonCap = makeSphere(THREE, radius * 0.32, 12, 8, mats.get('#F1F5F9', { roughness: 0.15, metalness: 0.88 }));
-    moonCap.scale.set(0.45, 1, 1);
-    const moonL = moonCap.clone();
+    if (!cached.moonCapGeo) cached.moonCapGeo = new THREE.SphereGeometry(radius * 0.32, 8, 6);
+    const moonMat = mats.get('#F1F5F9', { roughness: 0.15, metalness: 0.88 });
+    const moonL = new THREE.Mesh(cached.moonCapGeo, moonMat);
+    moonL.scale.set(0.45, 1, 1);
     moonL.position.x = width * 0.44;
-    const moonR = moonCap.clone();
+    const moonR = moonL.clone();
     moonR.position.x = -width * 0.44;
     wg.add(dish, moonL, moonR);
   } else if (whTag === 'sport') {
-    // Mâm thể thao 5 cặp nan chữ Y (10 nan mảnh nghiêng đối xứng)
+    if (!cached.sportSpokeGeo) cached.sportSpokeGeo = new THREE.BoxGeometry(width * 0.88, radius * 0.52, radius * 0.068);
     for (let s = 0; s < 5; s++) {
       const baseA = (s / 5) * Math.PI * 2;
       [-0.17, 0.17].forEach((off) => {
         const a = baseA + off;
-        const spoke = makeBox(THREE, width * 0.88, radius * 0.52, radius * 0.068, rimMat, false, false);
+        const spoke = new THREE.Mesh(cached.sportSpokeGeo, rimMat);
         const midR = radius * 0.38;
         spoke.position.set(0, Math.sin(a) * midR, Math.cos(a) * midR);
         spoke.rotation.x = -(a - Math.PI / 2 - off * 0.8);
@@ -2797,42 +2828,44 @@ function makeDetailedWheel3D(THREE, mats, radius, width, whTag, wheelColMat, dar
       });
     }
   } else if (whTag === 'monster') {
-    // Mâm offroad 6 nan dày + vòng khóa beadlock đinh tán
+    if (!cached.monSpokeGeo) cached.monSpokeGeo = new THREE.BoxGeometry(width * 0.92, radius * 0.52, radius * 0.12);
     for (let s = 0; s < 6; s++) {
       const a = (s / 6) * Math.PI * 2;
-      const spoke = makeBox(THREE, width * 0.92, radius * 0.52, radius * 0.12, rimMat, false, false);
+      const spoke = new THREE.Mesh(cached.monSpokeGeo, rimMat);
       spoke.position.set(0, Math.sin(a) * radius * 0.38, Math.cos(a) * radius * 0.38);
       spoke.rotation.x = -(a - Math.PI / 2);
       wg.add(spoke);
     }
     const boltMat = mats.get('#E2E8F0', { roughness: 0.25, metalness: 0.8 });
-    for (let b = 0; b < 10; b++) {
-      const a = (b / 10) * Math.PI * 2;
-      const bolt = makeCyl(THREE, radius * 0.032, radius * 0.032, width * 0.96, 6, boltMat, false, false);
+    if (!cached.boltGeo) cached.boltGeo = new THREE.CylinderGeometry(radius * 0.032, radius * 0.032, width * 0.96, 6);
+    for (let b = 0; b < 8; b++) {
+      const a = (b / 8) * Math.PI * 2;
+      const bolt = new THREE.Mesh(cached.boltGeo, boltMat);
       bolt.rotation.z = Math.PI / 2;
       bolt.position.set(0, Math.sin(a) * radius * 0.62, Math.cos(a) * radius * 0.62);
       wg.add(bolt);
     }
   } else if (whTag === 'neon') {
-    // Mâm Neon cánh quạt tuabin uốn xéo + vòng LED kép phát sáng
+    if (!cached.bladeGeo) cached.bladeGeo = new THREE.BoxGeometry(width * 0.88, radius * 0.52, radius * 0.095);
     for (let s = 0; s < 5; s++) {
       const a = (s / 5) * Math.PI * 2;
-      const blade = makeBox(THREE, width * 0.88, radius * 0.52, radius * 0.095, rimMat, false, false);
+      const blade = new THREE.Mesh(cached.bladeGeo, rimMat);
       blade.position.set(0, Math.sin(a) * radius * 0.39, Math.cos(a) * radius * 0.39);
       blade.rotation.x = -(a - Math.PI / 2 + 0.42);
       wg.add(blade);
     }
-    const neonGlowRing = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.65, radius * 0.048, 8, 22), rimMat);
+    if (!cached.neonGlowGeo) cached.neonGlowGeo = new THREE.TorusGeometry(radius * 0.65, radius * 0.048, 6, 14);
+    const neonGlowRing = new THREE.Mesh(cached.neonGlowGeo, rimMat);
     neonGlowRing.rotation.y = Math.PI / 2;
     neonGlowRing.position.x = width * 0.47;
     const neonGlowRing2 = neonGlowRing.clone();
     neonGlowRing2.position.x = -width * 0.47;
     wg.add(neonGlowRing, neonGlowRing2);
   } else {
-    // Mâm Scooter 3 nan đúc bo cong thể thao
+    if (!cached.scSpokeGeo) cached.scSpokeGeo = new THREE.BoxGeometry(width * 0.88, radius * 0.52, radius * 0.11);
     for (let s = 0; s < 3; s++) {
       const a = (s / 3) * Math.PI * 2;
-      const spoke = makeBox(THREE, width * 0.88, radius * 0.52, radius * 0.11, rimMat, false, false);
+      const spoke = new THREE.Mesh(cached.scSpokeGeo, rimMat);
       spoke.position.set(0, Math.sin(a) * radius * 0.38, Math.cos(a) * radius * 0.38);
       spoke.rotation.x = -(a - Math.PI / 2);
       wg.add(spoke);
@@ -2841,12 +2874,15 @@ function makeDetailedWheel3D(THREE, mats, radius, width, whTag, wheelColMat, dar
 
   // Trục tâm + 5 ốc tắc kê sáng bóng
   const hubMat = mats.get('#F8FAFC', { roughness: 0.2, metalness: 0.85 });
-  const hub = makeCyl(THREE, radius * 0.18, radius * 0.18, width * 0.98, 12, hubMat);
+  if (!cached.hubGeo) cached.hubGeo = new THREE.CylinderGeometry(radius * 0.18, radius * 0.18, width * 0.98, 10);
+  const hub = new THREE.Mesh(cached.hubGeo, hubMat);
   hub.rotation.z = Math.PI / 2;
   wg.add(hub);
+  const lugNutMat = mats.get('#CBD5E1', { metalness: 0.8, roughness: 0.2 });
+  if (!cached.lugNutGeo) cached.lugNutGeo = new THREE.CylinderGeometry(radius * 0.028, radius * 0.028, width * 1.01, 5);
   for (let l = 0; l < 5; l++) {
     const la = (l / 5) * Math.PI * 2;
-    const lugNut = makeCyl(THREE, radius * 0.028, radius * 0.028, width * 1.01, 6, mats.get('#CBD5E1', { metalness: 0.8, roughness: 0.2 }), false, false);
+    const lugNut = new THREE.Mesh(cached.lugNutGeo, lugNutMat);
     lugNut.rotation.z = Math.PI / 2;
     lugNut.position.set(0, Math.sin(la) * radius * 0.12, Math.cos(la) * radius * 0.12);
     wg.add(lugNut);
@@ -2952,6 +2988,8 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
     }
   };
 
+  const wheelGeoCache = {};
+
   // ==================== BRANCH A: 2-WHEEL SCOOTER ====================
   if (isScooter) {
     const wheelR = Math.max(0.22, Math.min(0.56, (wh?.wheelRadius || 0.30) * whScale));
@@ -2969,9 +3007,9 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
     if (hasWh) {
       const frontWheelPivot = new THREE.Group();
       frontWheelPivot.position.set(0, wheelR, wheelZ);
-      const frontWheel = makeDetailedWheel3D(THREE, mats, wheelR, wheelW, whTag, whMat, darkMetal, tireMat, isNight);
+      const frontWheel = makeDetailedWheel3D(THREE, mats, wheelR, wheelW, whTag, whMat, darkMetal, tireMat, isNight, wheelGeoCache);
       frontWheelPivot.add(frontWheel);
-      const rearWheel = makeDetailedWheel3D(THREE, mats, wheelR, wheelW, whTag, whMat, darkMetal, tireMat, isNight);
+      const rearWheel = makeDetailedWheel3D(THREE, mats, wheelR, wheelW, whTag, whMat, darkMetal, tireMat, isNight, wheelGeoCache);
       rearWheel.position.set(0, wheelR, -wheelZ);
       g.add(frontWheelPivot, rearWheel);
       wheels.push(frontWheel, rearWheel);
@@ -3568,50 +3606,58 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
       g.add(slider);
     });
     if (bdTag !== 'pickup' && hasWh) {
-      const spare = makeDetailedWheel3D(THREE, mats, wheelR * 0.68, 0.22, whTag, whMat, darkMetal, tireMat, isNight);
+      const spare = makeDetailedWheel3D(THREE, mats, wheelR * 0.68, 0.22, whTag, whMat, darkMetal, tireMat, isNight, wheelGeoCache);
       spare.rotation.y = Math.PI / 2;
       spare.position.set(0, deckTopY - 0.04, rearZ - 0.13);
       g.add(spare);
     }
   }
 
-  // 4 Bánh xe chi tiết + Vòm vè ôm bánh + Phuộc lò xo xoắn (Offroad) + Chắn bùn
+  // 4 Bánh xe chi tiết (dùng chung geometry) + Vòm vè ôm bánh (1 ExtrudeGeometry dùng chung) + Phuộc lò xo xoắn
   const wheels = [];
   const frontKnuckles = [];
   const wheelX = hullW * (isOffroad ? 0.555 : 0.515);
   const wheelZ = hullLen * (isMini ? 0.32 : 0.33);
+  let sharedArchGeo = null;
+  if (hasBd) {
+    const archPts = [
+      [-wheelR * 1.08, wheelR * 1.25],
+      [-wheelR * 0.62, wheelR * 1.88 + rideLift * 0.38],
+      [wheelR * 0.62, wheelR * 1.88 + rideLift * 0.38],
+      [wheelR * 1.08, wheelR * 1.25],
+      [wheelR * 0.84, wheelR * 1.18],
+      [wheelR * 0.50, wheelR * 1.71 + rideLift * 0.36],
+      [-wheelR * 0.50, wheelR * 1.71 + rideLift * 0.36],
+      [-wheelR * 0.84, wheelR * 1.18],
+    ];
+    const tmpArch = makeExtrudeZShapeToX(THREE, archPts, 0.20, 0.012, 0.01, isOffroad ? chMat : bdMat, false, false);
+    sharedArchGeo = tmpArch.geometry;
+  }
+  const archMat = isOffroad ? chMat : bdMat;
   [-wheelZ, wheelZ].forEach((wz) => {
     [-wheelX, wheelX].forEach((wx) => {
       if (hasWh) {
         const knuckle = new THREE.Group();
         knuckle.position.set(wx, wheelR, wz);
-        const wg = makeDetailedWheel3D(THREE, mats, wheelR, wheelW, whTag, whMat, darkMetal, tireMat, isNight);
+        const wg = makeDetailedWheel3D(THREE, mats, wheelR, wheelW, whTag, whMat, darkMetal, tireMat, isNight, wheelGeoCache);
         knuckle.add(wg);
         g.add(knuckle);
         wheels.push(wg);
         if (wz > 0) frontKnuckles.push(knuckle);
       }
 
-      if (hasBd) {
-        const archPts = [
-          [wz - wheelR * 1.1, wheelR * 1.25],
-          [wz - wheelR * 0.62, wheelR * 1.88 + rideLift * 0.38],
-          [wz + wheelR * 0.62, wheelR * 1.88 + rideLift * 0.38],
-          [wz + wheelR * 1.1, wheelR * 1.25],
-          [wz + wheelR * 0.85, wheelR * 1.18],
-          [wz + wheelR * 0.52, wheelR * 1.72 + rideLift * 0.36],
-          [wz - wheelR * 0.52, wheelR * 1.72 + rideLift * 0.36],
-          [wz - wheelR * 0.85, wheelR * 1.18],
-        ];
-        const archMesh = makeExtrudeZShapeToX(THREE, archPts, 0.20, 0.015, 0.012, isOffroad ? chMat : bdMat);
-        archMesh.position.x = wx * 0.94;
+      if (hasBd && sharedArchGeo) {
+        const archMesh = new THREE.Mesh(sharedArchGeo, archMat);
+        archMesh.position.set(wx * 0.94, 0, wz);
+        archMesh.castShadow = false;
+        archMesh.receiveShadow = false;
         g.add(archMesh);
       }
 
       if (hasCh && isOffroad) {
         const coil = makeHelixSpring3D(THREE, 0.055, rideLift + 0.24, 5, 0.016, mats.get('#F59E0B', { roughness: 0.28, metalness: 0.3 }));
         coil.position.set(wx * 0.74, wheelR + rideLift * 0.45, wz);
-        const shockCore = makeCyl(THREE, 0.025, 0.025, rideLift + 0.28, 8, chromeMat);
+        const shockCore = makeCyl(THREE, 0.025, 0.025, rideLift + 0.28, 6, chromeMat, false, false);
         shockCore.position.copy(coil.position);
         g.add(coil, shockCore);
       }
@@ -3761,7 +3807,6 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
       g.add(windshield, wFrame);
       roofTopY = deckTopY + 0.56 * htScale;
     } else if (bdTag === 'pickup') {
-  } else if (bdTag === 'pickup') {
     const cabPts = [
       [-hullLen * 0.08, deckTopY - 0.02],
       [hullLen * 0.28, deckTopY - 0.02],
@@ -4484,7 +4529,16 @@ function syncActorVehicle3D(
     }
     entry.vehSig = fullSig;
     if (activeVehicle) {
-      const vm = buildCustomVehicle3D(THREE, mats, shadowTex, activeVehicle, isNight);
+      let vm = null;
+      try {
+        vm = buildCustomVehicle3D(THREE, mats, shadowTex, activeVehicle, isNight);
+      } catch {
+        vm = new THREE.Group();
+        const fallbackBody = makeBox(THREE, 1.4, 0.65, 2.4, mats.get('#EF4444'));
+        fallbackBody.position.y = 0.55;
+        vm.add(fallbackBody);
+        vm.userData = { wheels: [], frontKnuckles: [], isScooter: false, poseStyle: 'sedan', seatY: 0.5, seatZ: 0, roofTopY: 1.3 };
+      }
       entry.mesh.add(vm);
       entry.vehMesh = vm;
     }
@@ -8490,15 +8544,17 @@ export async function createScene3D(canvasEl) {
   const renderer = new THREE.WebGLRenderer({
     canvas: canvasEl,
     antialias: !isSoftwareGl,
-    powerPreference: 'high-performance',
+    powerPreference: 'default',
   });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.92;
-  renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.25));
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.shadowMap.enabled = !isSoftwareGl;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(PASTEL_PALETTE.skyDay);
@@ -8545,8 +8601,8 @@ export async function createScene3D(canvasEl) {
   const sunLight = new THREE.DirectionalLight('#FFF3D6', 1.34);
   sunLight.position.set(36, 48, 30);
   sunLight.castShadow = !isSoftwareGl;
-  sunLight.shadow.mapSize.width = isSoftwareGl ? 1024 : 2048;
-  sunLight.shadow.mapSize.height = isSoftwareGl ? 1024 : 2048;
+  sunLight.shadow.mapSize.width = isSoftwareGl ? 512 : 1024;
+  sunLight.shadow.mapSize.height = isSoftwareGl ? 512 : 1024;
   sunLight.shadow.camera.near = 2;
   sunLight.shadow.camera.far = 140;
   const shadowSpan = 30;
@@ -8554,9 +8610,9 @@ export async function createScene3D(canvasEl) {
   sunLight.shadow.camera.right = shadowSpan;
   sunLight.shadow.camera.top = shadowSpan;
   sunLight.shadow.camera.bottom = -shadowSpan;
-  sunLight.shadow.bias = -0.0004;
+  sunLight.shadow.bias = -0.0005;
   sunLight.shadow.normalBias = 0.03;
-  sunLight.shadow.radius = 3;
+  sunLight.shadow.radius = 2;
   scene.add(sunLight);
   scene.add(sunLight.target);
 
@@ -8590,7 +8646,7 @@ export async function createScene3D(canvasEl) {
   const nightLampAnchors = [];
   const nightBuildingAnchors = [];
 
-  const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy?.() || 1);
+  const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy?.() || 1);
   const textures = createProceduralTextures(THREE, maxAniso);
   const mats = createMaterialCache(THREE);
 
@@ -8700,6 +8756,38 @@ export async function createScene3D(canvasEl) {
 
   // Cached scene signatures & dynamic 3D maps
   let lastWorldSignature = '';
+  let lastShadowSnapX = Infinity;
+  let lastShadowSnapZ = Infinity;
+  let shadowUpdateTick = 0;
+  let worldRebuiltThisFrame = false;
+  const pickNearestAnchorSlots = (items, count, maxDistSq, getX, getZ, refX, refZ, out) => {
+    out.length = 0;
+    const dists = [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (!item) continue;
+      const ix = getX(item);
+      const iz = getZ(item);
+      const d2 = (ix - refX) * (ix - refX) + (iz - refZ) * (iz - refZ);
+      if (d2 >= maxDistSq) continue;
+      let ins = out.length;
+      if (ins < count || d2 < dists[count - 1]) {
+        if (ins >= count) {
+          out.pop();
+          dists.pop();
+          ins = out.length;
+        }
+        let pos = ins;
+        while (pos > 0 && d2 < dists[pos - 1]) pos--;
+        out.splice(pos, 0, item);
+        dists.splice(pos, 0, d2);
+      }
+    }
+    return out;
+  };
+  const _nearestLampsTmp = [];
+  const _nearestBuildingsTmp = [];
+  const _nearestCarsTmp = [];
   let lastVehicleNightState = null;
   const memberMeshes = new Map();
   const petMeshes = new Map();
@@ -10347,7 +10435,7 @@ export async function createScene3D(canvasEl) {
     perspCamera.aspect = asp;
     perspCamera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.25));
   }
 
   function updateAtmosphere(lighting, weather, sceneName, nowMs = 0) {
@@ -10540,8 +10628,10 @@ export async function createScene3D(canvasEl) {
           : `${visitingSlug || ''}|${locSig}|${lmSig}|${normalizeMapTerrainTheme(state.mapTheme)}|${decorSig}|${state.decorativeBuildingsUpdatedAt || 0}|${state.house?.plotIndex}|${state.house?.style}|${state.familyName}|${weather?.condition}|${arcadeRoom?.status}|${soccerRoom?.status}|${b1Cfg?.borderColor || ''}|${b2Cfg?.borderColor || ''}`;
     const worldSig = `${me.scene}|${lighting.phase}|${roomSig}`;
 
+    worldRebuiltThisFrame = false;
     if (worldSig !== lastWorldSignature) {
       lastWorldSignature = worldSig;
+      worldRebuiltThisFrame = true;
       clearGroupChildren(worldGroup);
       if (me.scene === 'neighborhood') {
         worldGroup.add(buildNeighborhoodGroup(state, lighting, weather, locations, arcadeRoom, arcadeCatalog, soccerRoom));
@@ -11267,7 +11357,16 @@ export async function createScene3D(canvasEl) {
         if (entry) {
           actorsGroup.remove(entry.mesh);
         }
-        const pvm = buildCustomVehicle3D(THREE, mats, textures.shadowTex, dv.config, lighting.isNight);
+        let pvm;
+        try {
+          pvm = buildCustomVehicle3D(THREE, mats, textures.shadowTex, dv.config, lighting.isNight);
+        } catch {
+          pvm = new THREE.Group();
+          const fallbackBox = makeBox(THREE, 1.4, 0.65, 2.4, mats.get('#EF4444'));
+          fallbackBox.position.y = 0.55;
+          pvm.add(fallbackBox);
+          pvm.userData = { wheels: [], frontKnuckles: [], isScooter: false, roofTopY: 1.3 };
+        }
         actorsGroup.add(pvm);
         entry = { mesh: pvm, sig: pSig };
         parkedVehicleEntries.set(dv.vehicleId, entry);
@@ -11376,10 +11475,21 @@ export async function createScene3D(canvasEl) {
     // Keep Sky Dome centered around camera look target so horizon & stars never clip
     skyDome.mesh.position.set(camState.targetX, -2, camState.targetZ);
 
-    // Anchor DirectionalLight shadow frustum around camera target so soft shadows stay razor-sharp everywhere!
-    sunLight.position.set(camState.targetX + 36, 48, camState.targetZ + 30);
-    sunLight.target.position.set(camState.targetX, 0, camState.targetZ);
-    sunLight.target.updateMatrixWorld();
+    // Anchor DirectionalLight shadow frustum on quantized grid and update shadows cleanly every few frames
+    const snapX = Math.round(camState.targetX / 0.75) * 0.75;
+    const snapZ = Math.round(camState.targetZ / 0.75) * 0.75;
+    const shadowMoved = snapX !== lastShadowSnapX || snapZ !== lastShadowSnapZ;
+    if (shadowMoved) {
+      lastShadowSnapX = snapX;
+      lastShadowSnapZ = snapZ;
+      sunLight.position.set(snapX + 36, 48, snapZ + 30);
+      sunLight.target.position.set(snapX, 0, snapZ);
+      sunLight.target.updateMatrixWorld();
+    }
+    shadowUpdateTick = (shadowUpdateTick + 1) & 3;
+    if (!isSoftwareGl && (worldRebuiltThisFrame || shadowMoved || shadowUpdateTick === 0)) {
+      renderer.shadowMap.needsUpdate = true;
+    }
 
     // Update dynamic real PointLights for streetlamps, buildings, cars, player, and cozy interiors
     const nightBoost = lighting.phase === 'night' ? 1.0 : lighting.isNight ? 0.65 : 0.0;
@@ -11387,49 +11497,74 @@ export async function createScene3D(canvasEl) {
       const refX = camState.targetX;
       const refZ = camState.targetZ;
 
-      const nearestLamps = nightLampAnchors
-        .map((a) => ({ a, d2: (a.x - refX) * (a.x - refX) + (a.z - refZ) * (a.z - refZ) }))
-        .filter((x) => x.d2 < 2400)
-        .sort((x, y) => x.d2 - y.d2);
+      const nearestLamps = pickNearestAnchorSlots(
+        nightLampAnchors,
+        lampPointLights.length,
+        2400,
+        (a) => a.x,
+        (a) => a.z,
+        refX,
+        refZ,
+        _nearestLampsTmp
+      );
       lampPointLights.forEach((pl, idx) => {
         const pick = nearestLamps[idx];
         if (pick) {
-          pl.position.set(pick.a.x, pick.a.y, pick.a.z);
+          pl.position.set(pick.x, pick.y, pick.z);
           pl.intensity = 22 * nightBoost;
         } else {
           pl.intensity = 0;
         }
       });
 
-      const nearestBuildings = nightBuildingAnchors
-        .map((a) => ({ a, d2: (a.x - refX) * (a.x - refX) + (a.z - refZ) * (a.z - refZ) }))
-        .filter((x) => x.d2 < 2600)
-        .sort((x, y) => x.d2 - y.d2);
+      const nearestBuildings = pickNearestAnchorSlots(
+        nightBuildingAnchors,
+        buildingPointLights.length,
+        2600,
+        (a) => a.x,
+        (a) => a.z,
+        refX,
+        refZ,
+        _nearestBuildingsTmp
+      );
       buildingPointLights.forEach((pl, idx) => {
         const pick = nearestBuildings[idx];
         if (pick) {
-          pl.color.set(pick.a.color);
-          pl.position.set(pick.a.x, pick.a.y, pick.a.z);
-          pl.intensity = pick.a.intensity * nightBoost;
+          pl.color.set(pick.color);
+          pl.position.set(pick.x, pick.y, pick.z);
+          pl.intensity = pick.intensity * nightBoost;
         } else {
           pl.intensity = 0;
         }
       });
 
-      const nearestCars = streetCars
-        .filter((c) => c.kind !== 'bike')
-        .map((c) => {
+      _nearestCarsTmp.length = 0;
+      const carDists = [];
+      for (let i = 0; i < streetCars.length; i++) {
+        const c = streetCars[i];
+        if (!c || c.kind === 'bike') continue;
+        const cx = c.x * WORLD_SCALE;
+        const cz = c.y * WORLD_SCALE;
+        const d2 = (cx - refX) * (cx - refX) + (cz - refZ) * (cz - refZ);
+        if (d2 >= 2400) continue;
+        if (_nearestCarsTmp.length < carPointLights.length || d2 < carDists[carPointLights.length - 1]) {
+          if (_nearestCarsTmp.length >= carPointLights.length) {
+            _nearestCarsTmp.pop();
+            carDists.pop();
+          }
+          let pos = _nearestCarsTmp.length;
+          while (pos > 0 && d2 < carDists[pos - 1]) pos--;
+          _nearestCarsTmp.splice(pos, 0, c);
+          carDists.splice(pos, 0, d2);
+        }
+      }
+      carPointLights.forEach((pl, idx) => {
+        const c = _nearestCarsTmp[idx];
+        if (c) {
           const cx = c.x * WORLD_SCALE;
           const cz = c.y * WORLD_SCALE;
-          return { c, cx, cz, d2: (cx - refX) * (cx - refX) + (cz - refZ) * (cz - refZ) };
-        })
-        .filter((x) => x.d2 < 2400)
-        .sort((x, y) => x.d2 - y.d2);
-      carPointLights.forEach((pl, idx) => {
-        const pick = nearestCars[idx];
-        if (pick) {
-          const aheadX = pick.cx + (pick.c.axis === 'h' ? pick.c.dir * 2.8 : 0);
-          const aheadZ = pick.cz + (pick.c.axis === 'v' ? pick.c.dir * 2.8 : 0);
+          const aheadX = cx + (c.axis === 'h' ? c.dir * 2.8 : 0);
+          const aheadZ = cz + (c.axis === 'v' ? c.dir * 2.8 : 0);
           pl.position.set(aheadX, 1.05, aheadZ);
           pl.intensity = 16 * nightBoost;
         } else {
@@ -11503,33 +11638,48 @@ export async function createScene3D(canvasEl) {
 
     renderer.render(scene, activeCamera);
 
-    // 7. Project 3D floating labels cleanly onto HTML overlay
+    // 7. Project 3D floating labels cleanly onto HTML overlay (dirty-checked DOM writes)
     if (labelLayerEl) {
-      const allLabels = [...labelTargets, ...dynamicLabels];
+      const totalLabels = labelTargets.length + dynamicLabels.length;
       const viewW = window.innerWidth;
       const viewH = window.innerHeight;
-      while (labelLayerEl.children.length < allLabels.length) {
+      while (labelLayerEl.children.length < totalLabels) {
         const el = document.createElement('div');
         el.className = 'world-float-label';
         labelLayerEl.appendChild(el);
       }
       for (let i = 0; i < labelLayerEl.children.length; i++) {
         const el = labelLayerEl.children[i];
-        if (i >= allLabels.length) {
-          el.style.display = 'none';
+        if (i >= totalLabels) {
+          if (el._prevDisp !== 'none') {
+            el.style.display = 'none';
+            el._prevDisp = 'none';
+          }
           continue;
         }
-        const lbl = allLabels[i];
+        const lbl = i < labelTargets.length ? labelTargets[i] : dynamicLabels[i - labelTargets.length];
         projVec.set(lbl.x, lbl.y, lbl.z).project(activeCamera);
         if (projVec.z > 1 || projVec.x < -1.15 || projVec.x > 1.15 || projVec.y < -1.15 || projVec.y > 1.15) {
-          el.style.display = 'none';
+          if (el._prevDisp !== 'none') {
+            el.style.display = 'none';
+            el._prevDisp = 'none';
+          }
           continue;
         }
         const sx = (projVec.x * 0.5 + 0.5) * viewW;
         const sy = (-projVec.y * 0.5 + 0.5) * viewH;
-        el.style.display = 'block';
-        el.style.left = `${sx.toFixed(1)}px`;
-        el.style.top = `${sy.toFixed(1)}px`;
+        if (el._prevDisp !== 'block') {
+          el.style.display = 'block';
+          el._prevDisp = 'block';
+        }
+        if (el._prevLeft === undefined || Math.abs(sx - el._prevLeft) >= 0.5) {
+          el.style.left = `${sx.toFixed(1)}px`;
+          el._prevLeft = sx;
+        }
+        if (el._prevTop === undefined || Math.abs(sy - el._prevTop) >= 0.5) {
+          el.style.top = `${sy.toFixed(1)}px`;
+          el._prevTop = sy;
+        }
         if (el.textContent !== lbl.text) el.textContent = lbl.text;
         const cls =
           lbl.kind === 'name-me'

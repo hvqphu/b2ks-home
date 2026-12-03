@@ -608,6 +608,17 @@ export function initB2KSGameEngine() {
   let lastVisitorMessagesSig = '';
   let lastTasksModalListSig = '';
   const keys: Record<string, boolean> = {};
+  let lastUserActivityAt = performance.now();
+  const markUserActivity = () => {
+    lastUserActivityAt = performance.now();
+  };
+  let lastLoopRenderAt = 0;
+  let lastHudLoopUpdateAt = 0;
+  let lastMinimapDrawAt = 0;
+  let lastMinimapStateSig = '';
+  let lastOverlayCheckAt = 0;
+  let cachedOverlayModalOpen = false;
+  let lastWasMeMoving = false;
 
   const VEHICLE_BOARD_RADIUS = 155;
   const MAX_DEPLOYED_VEHICLES = 2;
@@ -11761,7 +11772,12 @@ export function initB2KSGameEngine() {
     }
   };
 
+  window.addEventListener('pointerdown', markUserActivity, { passive: true });
+  window.addEventListener('touchstart', markUserActivity, { passive: true });
+  window.addEventListener('wheel', markUserActivity, { passive: true });
+
   window.addEventListener('keydown', (e) => {
+    markUserActivity();
     if (!isGameUnlocked) return;
     const tag = (document.activeElement as HTMLElement)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -11812,6 +11828,7 @@ export function initB2KSGameEngine() {
   });
 
   document.addEventListener('click', (e) => {
+    markUserActivity();
     const wrap = document.getElementById('member-switcher-wrap');
     const menu = document.getElementById('member-dropdown-menu');
     if (wrap && menu && !wrap.contains(e.target as Node)) menu.classList.remove('open');
@@ -13592,8 +13609,37 @@ export function initB2KSGameEngine() {
   let lastPetHungerSaveAt = 0;
 
   function gameLoop() {
+    if (document.hidden) {
+      lastGameLoopPerf = performance.now();
+      setTimeout(() => requestAnimationFrame(gameLoop), 350);
+      return;
+    }
+
     const nowPerf = performance.now();
-    const deltaSec = Math.max(0, Math.min(2, (nowPerf - lastGameLoopPerf) / 1000));
+    if (nowPerf - lastOverlayCheckAt >= 180) {
+      lastOverlayCheckAt = nowPerf;
+      cachedOverlayModalOpen =
+        !isGameUnlocked || Boolean(document.querySelector('.fixed.inset-0, .modal-overlay[style*="flex"]'));
+    }
+
+    const hasActiveInput =
+      joyActive ||
+      fpSteerHold !== 0 ||
+      fpGasHold ||
+      fpBrakeHold ||
+      Math.abs(fpSpeedPx) > 0.08 ||
+      lastWasMeMoving ||
+      nowPerf - lastUserActivityAt < 2500;
+    const targetMinFrameMs = cachedOverlayModalOpen ? 180 : hasActiveInput ? 22 : 45;
+    if (nowPerf - lastLoopRenderAt < targetMinFrameMs) {
+      requestAnimationFrame(gameLoop);
+      return;
+    }
+    lastLoopRenderAt = nowPerf;
+
+    const rawDeltaSec = Math.max(0, (nowPerf - lastGameLoopPerf) / 1000);
+    const hungerDeltaSec = Math.min(2, rawDeltaSec);
+    const deltaSec = Math.min(0.1, rawDeltaSec);
     lastGameLoopPerf = nowPerf;
 
     const me = getCurrentUser();
@@ -13605,7 +13651,7 @@ export function initB2KSGameEngine() {
       if (compPet && compPet.hunger > 0) {
         const sp = getPetSpecies(compPet.speciesId);
         const prevH = compPet.hunger;
-        compPet.hunger = Math.max(0, prevH - (sp.hungerDecayPerMin / 60) * deltaSec);
+        compPet.hunger = Math.max(0, prevH - (sp.hungerDecayPerMin / 60) * hungerDeltaSec);
         const nowHungerTs = Date.now();
         if (prevH > 0 && compPet.hunger <= 0) {
           showToast(`⚠️ ${compPet.nickname} đã đói bụng (0%)! Hãy cho ăn để khôi phục +Tốc độ & +Sao thưởng!`);
@@ -13714,6 +13760,8 @@ export function initB2KSGameEngine() {
       playerWorldAngle = Math.PI / 2 - fpHeadingYaw;
       smoothPlayerWorldAngle = playerWorldAngle;
       isMeMoving = Math.abs(fpSpeedPx) > 0.12;
+      lastWasMeMoving = isMeMoving;
+      if (isMeMoving) lastUserActivityAt = nowPerf;
       drivingSteerTelemetry = fpSteerSmoothed;
       syncFpCockpitLiveUI(me);
     } else {
@@ -13734,12 +13782,15 @@ export function initB2KSGameEngine() {
       const dy = inputVec.dy;
 
       isMeMoving = isGameUnlocked && inputVec.moving && (dx !== 0 || dy !== 0);
+      lastWasMeMoving = isMeMoving;
       if (isMeMoving) {
+        lastUserActivityAt = nowPerf;
         const len = Math.hypot(dx, dy) || 1;
         const ndx = len > 1 ? dx / len : dx;
         const ndy = len > 1 ? dy / len : dy;
-        const nextX = me.x + ndx * speed;
-        const nextY = me.y + ndy * speed;
+        const moveDtScale = Math.min(2.2, Math.max(0.5, deltaSec * 60));
+        const nextX = me.x + ndx * speed * moveDtScale;
+        const nextY = me.y + ndy * speed * moveDtScale;
         if (Math.abs(ndx) > Math.abs(ndy)) me.dir = ndx < 0 ? 'left' : 'right';
         else me.dir = ndy < 0 ? 'up' : 'down';
 
@@ -14229,7 +14280,10 @@ export function initB2KSGameEngine() {
     if (mmContainer) {
       const showMinimap = canShowNeighborhoodMap && !minimapCollapsed;
       mmContainer.style.display = showMinimap ? 'flex' : 'none';
-      if (showMinimap && mmCanvas) {
+      const curMinimapSig = `${me.scene}|${Math.round(me.x / 4)}|${Math.round(me.y / 4)}|${minimapZoomIdx}|${minimapOrientMode}|${minimapCollapsed}|${activeTarget?.id || ''}|${visiting && visitingWorld ? visitingWorld.visitSlug : ''}`;
+      if (showMinimap && mmCanvas && (nowPerf - lastMinimapDrawAt >= 110 || curMinimapSig !== lastMinimapStateSig)) {
+        lastMinimapDrawAt = nowPerf;
+        lastMinimapStateSig = curMinimapSig;
         const mmCtx = mmCanvas.getContext('2d');
         if (mmCtx) {
           drawNeighborhoodMinimap(
@@ -14308,7 +14362,10 @@ export function initB2KSGameEngine() {
       }
     }
 
-    updateHUD();
+    if (nowPerf - lastHudLoopUpdateAt >= 120 || lastHudSignature === '') {
+      lastHudLoopUpdateAt = nowPerf;
+      updateHUD();
+    }
     requestAnimationFrame(gameLoop);
   }
 

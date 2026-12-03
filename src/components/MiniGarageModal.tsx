@@ -126,12 +126,12 @@ const VehiclePreview3DCanvas: React.FC<{
           canvas: canvasRef.current,
           antialias: !isSw,
           alpha: true,
-          powerPreference: 'high-performance',
+          powerPreference: 'default',
         });
         renderer.outputColorSpace = THREE.SRGBColorSpace;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1.05;
-        renderer.setPixelRatio(isSw ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setPixelRatio(isSw ? 1 : Math.min(window.devicePixelRatio || 1, 1.25));
         renderer.setSize(340, 196, false);
 
         const scene = new THREE.Scene();
@@ -175,12 +175,15 @@ const VehiclePreview3DCanvas: React.FC<{
         setStatus('ready');
 
         let lastNow = performance.now();
+        let lastRenderNow = 0;
         const tick = (now: number) => {
           if (disposed) return;
           rafId = window.requestAnimationFrame(tick);
+          if (document.hidden || now - lastRenderNow < 35) return;
+          lastRenderNow = now;
           const ctx = sceneRef.current;
           if (!ctx) return;
-          const dt = Math.min(0.05, (now - lastNow) / 1000);
+          const dt = Math.min(0.08, (now - lastNow) / 1000);
           lastNow = now;
           const orb = orbitRef.current;
           if (!orb.dragging) orb.yaw += dt * 0.55;
@@ -258,12 +261,12 @@ const VehiclePreview3DCanvas: React.FC<{
   }, [vehicle, isDraft, unownedSlots, status]);
 
   return (
-    <div className="relative w-full h-[196px] bg-slate-900 select-none">
+    <div className="relative w-full h-[150px] sm:h-[176px] bg-slate-900 select-none">
       <canvas
         ref={canvasRef}
         width={340}
         height={196}
-        className="w-full h-full block cursor-grab active:cursor-grabbing"
+        className="w-full h-full object-contain block cursor-grab active:cursor-grabbing"
         onPointerDown={(e) => {
           orbitRef.current.dragging = true;
           orbitRef.current.lastX = e.clientX;
@@ -305,6 +308,7 @@ const VehiclePreview3DCanvas: React.FC<{
 export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
   const [, setTick] = useState(0);
   const [tab, setTab] = useState<'shop' | 'workshop'>('workshop');
+  const [mobilePane, setMobilePane] = useState<'preview' | 'workshop'>('preview');
   const [previewMode, setPreviewMode] = useState<'2d' | '3d'>('2d');
   const [shopSlotFilter, setShopSlotFilter] = useState<'all' | GaragePartSlot>('all');
   const [activeColorSlot, setActiveColorSlot] = useState<'bodyColor' | 'chassisColor' | 'wheelsColor' | 'engineColor' | 'addonColor'>('bodyColor');
@@ -367,7 +371,11 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
     if (previewMode !== '2d') return;
     let rafId = 0;
     const start = performance.now();
+    let lastDraw = 0;
     const render = (now: number) => {
+      rafId = window.requestAnimationFrame(render);
+      if (document.hidden || (lastDraw !== 0 && now - lastDraw < 45)) return;
+      lastDraw = now;
       const canvas = canvasRef.current;
       if (canvas) {
         const ctx = canvas.getContext('2d');
@@ -376,7 +384,6 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
           drawVehicleSidePreview2D(ctx, canvas.width, canvas.height, draft, phase, unownedSlots);
         }
       }
-      rafId = window.requestAnimationFrame(render);
     };
     rafId = window.requestAnimationFrame(render);
     return () => window.cancelAnimationFrame(rafId);
@@ -572,32 +579,32 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
       : GARAGE_PARTS_CATALOG.filter((p) => p.slot === shopSlotFilter);
 
   return (
-    <div className="fixed inset-0 z-[260] flex items-center justify-center bg-black/80 p-2 sm:p-4">
-      <div className="w-full max-w-6xl max-h-[94vh] flex flex-col rounded-2xl border-[3px] border-[#0F172A] bg-[#F8FAFC] text-slate-900 shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-[260] flex items-center justify-center bg-black/80 p-1.5 sm:p-4">
+      <div className="w-full max-w-6xl h-[95vh] max-h-[95vh] md:h-[90vh] md:max-h-[92vh] flex flex-col rounded-2xl border-[3px] border-[#0F172A] bg-[#F8FAFC] text-slate-900 shadow-2xl overflow-hidden">
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-gradient-to-r from-[#0F172A] via-[#1E293B] to-[#334155] text-white border-b-[3px] border-[#0F172A] shrink-0">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center border-2 border-white shadow">
-              <Wrench className="w-5 h-5" />
+        <div className="flex items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-3 bg-gradient-to-r from-[#0F172A] via-[#1E293B] to-[#334155] text-white border-b-[3px] border-[#0F172A] shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center border-2 border-white shadow shrink-0">
+              <Wrench className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base sm:text-lg font-extrabold tracking-tight">
-                  🔧 Mini Garage — Xưởng Chế Tạo Xe
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <h2 className="text-sm sm:text-lg font-extrabold tracking-tight truncate">
+                  🔧 Mini Garage
                 </h2>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-400 text-slate-950 border border-amber-200">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-extrabold bg-amber-400 text-slate-950 border border-amber-200 shrink-0">
                   <FlaskConical className="w-3 h-3" />
-                  {canCraft ? 'Đang thử nghiệm · Riêng cho Bố B2KS' : 'Bộ Sưu Tập Xe Sở Hữu'}
+                  {canCraft ? 'Thử nghiệm · Bố B2KS' : 'Bộ Sưu Tập Xe'}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-300">
+              <p className="hidden sm:block text-[11px] text-slate-300 truncate">
                 Chọn từng bộ phận (Scooter 2 bánh hoặc Ô tô 4 bánh), mua đủ linh kiện và bấm Xuất xưởng!
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <div className="px-3 py-1 rounded-full bg-amber-400 text-slate-950 font-extrabold text-sm border-2 border-white shadow">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className="px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full bg-amber-400 text-slate-950 font-extrabold text-xs sm:text-sm border-2 border-white shadow">
               {user.points}⭐
             </div>
             <button
@@ -606,15 +613,47 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
               className="p-1.5 rounded-xl bg-white text-slate-900 hover:bg-slate-200 cursor-pointer"
               aria-label="Đóng Mini Garage"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
           </div>
+        </div>
+
+        {/* Mobile Segmented Switcher (< md) so both panels stay 1-tap reachable */}
+        <div className="md:hidden grid grid-cols-2 gap-1.5 px-2.5 py-2 bg-slate-200/80 border-b border-slate-300 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              bridge.playClick();
+              setMobilePane('preview');
+            }}
+            className={`px-2.5 py-1.5 rounded-xl text-xs font-extrabold transition cursor-pointer flex items-center justify-center gap-1.5 border ${
+              mobilePane === 'preview'
+                ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                : 'bg-white text-slate-700 border-slate-300'
+            }`}
+          >
+            🚘 Xem trước &amp; Xe ({savedVehicles.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              bridge.playClick();
+              setMobilePane('workshop');
+            }}
+            className={`px-2.5 py-1.5 rounded-xl text-xs font-extrabold transition cursor-pointer flex items-center justify-center gap-1.5 border ${
+              mobilePane === 'workshop'
+                ? 'bg-blue-600 text-white border-blue-800 shadow-sm'
+                : 'bg-white text-slate-700 border-slate-300'
+            }`}
+          >
+            🔧 Lắp ghép &amp; Cửa hàng
+          </button>
         </div>
 
         {/* Feedback Banner */}
         {banner && (
           <div
-            className={`px-4 py-2 text-xs sm:text-sm font-bold border-b flex items-center justify-between gap-2 shrink-0 ${
+            className={`px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-bold border-b flex items-center justify-between gap-2 shrink-0 ${
               banner.ok
                 ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
                 : 'bg-rose-50 text-rose-900 border-rose-200'
@@ -624,17 +663,17 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
             <button
               type="button"
               onClick={() => setBanner(null)}
-              className="text-xs underline opacity-75 hover:opacity-100 cursor-pointer"
+              className="text-xs underline opacity-75 hover:opacity-100 cursor-pointer shrink-0"
             >
               Ẩn
             </button>
           </div>
         )}
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-4">
+        {/* Body (2 columns starting at md >= 768px; independent scroll per column) */}
+        <div className="flex-1 min-h-0 overflow-hidden p-2.5 sm:p-4 grid grid-cols-1 md:grid-cols-[310px_1fr] lg:grid-cols-[360px_1fr] gap-3 sm:gap-4">
           {/* LEFT: Live 2D/3D Workbench Preview + Vehicle Collection */}
-          <div className="space-y-3">
+          <div className={`${mobilePane === 'preview' ? 'block' : 'hidden md:block'} h-full overflow-y-auto md:pr-1 space-y-3`}>
             {/* Xem Trước Xe Card */}
             <div className="rounded-xl border-2 border-slate-300 bg-white p-3 shadow-sm space-y-2.5">
               <div className="flex items-center justify-between gap-2">
@@ -679,7 +718,7 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
                 </div>
               </div>
 
-              <div className="rounded-xl overflow-hidden border-2 border-slate-800 bg-slate-900">
+              <div className="rounded-xl overflow-hidden border-2 border-slate-800 bg-slate-900 h-[150px] sm:h-[176px] flex items-center justify-center">
                 {previewMode === '3d' ? (
                   <VehiclePreview3DCanvas
                     vehicle={draft}
@@ -691,7 +730,7 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
                     ref={canvasRef}
                     width={340}
                     height={196}
-                    className="w-full h-auto block"
+                    className="w-full h-full object-contain block"
                   />
                 )}
               </div>
@@ -957,7 +996,7 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
           </div>
 
           {/* RIGHT: Parts Store & Preset/Slider Workshop */}
-          <div className="rounded-xl border-2 border-slate-300 bg-white p-3 sm:p-4 shadow-sm flex flex-col gap-3">
+          <div className={`${mobilePane === 'workshop' ? 'flex' : 'hidden md:flex'} h-full overflow-y-auto rounded-xl border-2 border-slate-300 bg-white p-3 sm:p-4 shadow-sm flex-col gap-3`}>
             {!canCraft ? (
               <div className="flex-1 flex flex-col items-center justify-center text-center p-6 bg-amber-50 rounded-xl border-2 border-dashed border-amber-300 space-y-2.5">
                 <div className="w-12 h-12 rounded-2xl bg-amber-200 flex items-center justify-center text-2xl">
