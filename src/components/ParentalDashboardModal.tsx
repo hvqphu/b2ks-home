@@ -249,6 +249,18 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
     }
   }, [state.visitorSettingsUpdatedAt]);
 
+  useEffect(() => {
+    setFamilyNameDraft(bridge.getFamilyName?.() || bridge.getState().familyName || 'B2KS');
+  }, [state.familyNameUpdatedAt]);
+
+  useEffect(() => {
+    setGamePwDraft(bridge.getState().gamePassword || '1111');
+  }, [state.gamePasswordUpdatedAt]);
+
+  useEffect(() => {
+    setParentPinDraft(bridge.getState().parentPin || '1234');
+  }, [state.parentPinUpdatedAt]);
+
   const handleAdjustKidPoints = (kidId: string, nextPointsRaw: number, reasonText?: string) => {
     const kid = state.members.find((m) => m.id === kidId);
     if (!kid) return;

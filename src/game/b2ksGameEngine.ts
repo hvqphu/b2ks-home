@@ -582,13 +582,75 @@ export function initB2KSGameEngine() {
   let pendingBagDeleteKey: string | null = null;
   let isGameUnlocked = false;
   let hasHydratedRemote = false;
+  let hasCompletedInitialPull = false;
+  let activePullPromise: Promise<void> | null = null;
   let hasLocalSaveFile = false;
   let currentWeather: WeatherInfo | null = getCachedWeatherInfo();
   const livePosTimestamps = new Map<string, number>();
   let lastSavedPointsMap: Record<string, number> = {};
   let lastPushedMemberUpdatedAt: Record<string, number> = {};
   const dirtyMemberIds = new Set<string>();
+  const dirtyAuthMetaFields = new Set<'familyName' | 'gamePassword' | 'parentPin' | 'visitorSettings'>();
+  const dirtySharedKeys = new Set<string>();
+  let lastSyncedFieldSigs: Record<string, string | number> = {};
+  let lastMemberPersistentSigs: Record<string, string> = {};
   let lastZoneExitCheckAt = 0;
+
+  function sanitizeSyncTs(raw: unknown): number {
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    if (n > Date.now() + 86400_000) return 0;
+    return n;
+  }
+
+  function computeMemberPersistentSig(m: Member): string {
+    return JSON.stringify([
+      m.name, m.nameUpdatedAt || 0, m.role, m.age, m.points, m.pointsUpdatedAt || 0, m.adminPointsUpdatedAt || 0,
+      m.outfit || '', m.hairStyle, m.hairColor, m.skinTone || '', m.eyeStyle || '', m.eyeColor || '',
+      m.mouthStyle || '', m.cheekStyle || '', m.faceAccessory || '', m.shirtColor, m.shirtPattern,
+      m.pantsColor, m.pantsStyle, m.roomUnlocked, m.roomWall,
+      m.inventory || [], m.vouchers || [], m.customLabItems || [], m.roomSlots || {}, m.roomSlotSpecs || {},
+      m.roomDecor || [], m.roomDecorSpecs || {}, m.pets || [], m.activePetId ?? null, m.petAccessories || [],
+      m.petFoodInventory || {}, m.unlockedZooAnimals || [], m.englishProgress || {}, m.bibleProgress || {},
+      m.englishQuizHistory?.length || 0, m.unlockedAchievements?.length || 0, m.completedTaskCount || 0,
+      m.speakingLevel || 1, m.speakingStreak || 0, m.helperRobot || null,
+      m.ownedGarageParts || [], m.garageVehicles || [], m.activeVehicleId ?? null, m.parkedVehicleSlots || {},
+      m.appliedPayoutIds?.length || 0, m.comicReadStats?.completedIds?.length || 0
+    ]);
+  }
+
+  function snapshotMemberPersistentSigs() {
+    const next: Record<string, string> = {};
+    state.members.forEach((m) => {
+      next[m.id] = computeMemberPersistentSig(m);
+    });
+    lastMemberPersistentSigs = next;
+  }
+
+  function computeCurrentSharedFieldSigs(): Record<string, string | number> {
+    return {
+      tasks: `${state.tasksUpdatedAt || 0}:${(state.tasks || []).length}`,
+      buildingLayouts: state.buildingLayoutsUpdatedAt || 0,
+      decorativeBuildings: state.decorativeBuildingsUpdatedAt || 0,
+      billboards: `${state.billboardsUpdatedAt || 0}:${state.billboardUpdatedAt || 0}`,
+      mapTheme: state.mapThemeUpdatedAt || 0,
+      house: `${state.houseUpdatedAt || 0}:${state.house?.plotIndex ?? 1}:${state.house?.style ?? 'modern'}`,
+      parentLimits: `${state.maxParentPointsUpdatedAt || 0}:${state.maxParentPoints ?? MAX_PARENT_POINTS}:${state.dailyParentAllowance ?? DAILY_PARENT_ALLOWANCE}`,
+      activityConfigs: state.activityConfigsUpdatedAt || 0,
+      lastDailyReset: state.lastDailyReset || '',
+      familyMessages: `${(state.familyMessages || []).length}:${(state.familyMessages?.[0] as { id?: string } | undefined)?.id || ''}`,
+      chatHistory: `${(state.chatHistory || []).length}:${state.chatHistory?.[state.chatHistory.length - 1]?.ts || ''}`,
+      membersStructure: state.members.map((m) => m.id).join(','),
+      familyName: state.familyNameUpdatedAt || 0,
+      gamePassword: state.gamePasswordUpdatedAt || 0,
+      parentPin: state.parentPinUpdatedAt || 0,
+      visitorSettings: `${state.visitorSettingsUpdatedAt || 0}:${state.allowVisitors !== false}:${state.visitorPasscode || ''}`
+    };
+  }
+
+  function snapshotSyncedFieldSigs() {
+    lastSyncedFieldSigs = computeCurrentSharedFieldSigs();
+  }
 
   const seenTaskIds = new Set<number>();
   let hasInitializedSeenTasks = false;
@@ -3489,46 +3551,149 @@ export function initB2KSGameEngine() {
   }
 
   /* ==================== 4. FIREBASE REALTIME DB SYNC ==================== */
-  function syncToFirebase(extraMemberIds: string[] = []) {
+  function syncToFirebase(extraMemberIds: string[] = [], forceFullUpload = false) {
     if (!deviceConfig.firebaseUrl) return;
     const fbBase = getFirebaseBasePath();
     const cur = getCurrentUser();
-    const { englishQuestions: _omitEng, ...rawShared } = state;
-    const sharedPayload = {
-      ...rawShared,
-      members: state.members.map((m) => ({ ...m, isDrivingVehicle: false }))
-    };
-    fetch(`${deviceConfig.firebaseUrl}/${fbBase}/shared.json`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(sharedPayload)
-    }).catch(() => {});
 
-    fetch(`${deviceConfig.firebaseUrl}/${fbBase}/auth_meta.json`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        familyName: state.familyName || 'B2KS',
-        familyNameUpdatedAt: state.familyNameUpdatedAt || 0,
-        gamePassword: state.gamePassword || '1111',
-        gamePasswordUpdatedAt: state.gamePasswordUpdatedAt || 0,
-        parentPin: state.parentPin || '1234',
-        parentPinUpdatedAt: state.parentPinUpdatedAt || 0,
-        allowVisitors: state.allowVisitors !== false,
-        visitorPasscode: state.visitorPasscode || '',
-        visitorSettingsUpdatedAt: state.visitorSettingsUpdatedAt || 0
-      })
-    }).catch(() => {});
+    if (forceFullUpload) {
+      const { englishQuestions: _omitEng, ...rawShared } = state;
+      const sharedPayload = {
+        ...rawShared,
+        members: state.members.map((m) => ({ ...m, isDrivingVehicle: false }))
+      };
+      fetch(`${deviceConfig.firebaseUrl}/${fbBase}/shared.json`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(sharedPayload)
+      }).catch(() => {});
+
+      fetch(`${deviceConfig.firebaseUrl}/${fbBase}/auth_meta.json`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          familyName: state.familyName || 'B2KS',
+          familyNameUpdatedAt: state.familyNameUpdatedAt || 0,
+          gamePassword: state.gamePassword || '1111',
+          gamePasswordUpdatedAt: state.gamePasswordUpdatedAt || 0,
+          parentPin: state.parentPin || '1234',
+          parentPinUpdatedAt: state.parentPinUpdatedAt || 0,
+          allowVisitors: state.allowVisitors !== false,
+          visitorPasscode: state.visitorPasscode || '',
+          visitorSettingsUpdatedAt: state.visitorSettingsUpdatedAt || 0
+        })
+      }).catch(() => {});
+      dirtyAuthMetaFields.clear();
+      dirtySharedKeys.clear();
+    } else {
+      const authPatch: Record<string, any> = {};
+      const sharedPatch: Record<string, any> = {};
+
+      if (dirtyAuthMetaFields.has('familyName')) {
+        authPatch.familyName = state.familyName || 'B2KS';
+        authPatch.familyNameUpdatedAt = state.familyNameUpdatedAt || 0;
+        sharedPatch.familyName = authPatch.familyName;
+        sharedPatch.familyNameUpdatedAt = authPatch.familyNameUpdatedAt;
+      }
+      if (dirtyAuthMetaFields.has('gamePassword')) {
+        authPatch.gamePassword = state.gamePassword || '1111';
+        authPatch.gamePasswordUpdatedAt = state.gamePasswordUpdatedAt || 0;
+        sharedPatch.gamePassword = authPatch.gamePassword;
+        sharedPatch.gamePasswordUpdatedAt = authPatch.gamePasswordUpdatedAt;
+      }
+      if (dirtyAuthMetaFields.has('parentPin')) {
+        authPatch.parentPin = state.parentPin || '1234';
+        authPatch.parentPinUpdatedAt = state.parentPinUpdatedAt || 0;
+        sharedPatch.parentPin = authPatch.parentPin;
+        sharedPatch.parentPinUpdatedAt = authPatch.parentPinUpdatedAt;
+      }
+      if (dirtyAuthMetaFields.has('visitorSettings')) {
+        authPatch.allowVisitors = state.allowVisitors !== false;
+        authPatch.visitorPasscode = state.visitorPasscode || '';
+        authPatch.visitorSettingsUpdatedAt = state.visitorSettingsUpdatedAt || 0;
+        sharedPatch.allowVisitors = authPatch.allowVisitors;
+        sharedPatch.visitorPasscode = authPatch.visitorPasscode;
+        sharedPatch.visitorSettingsUpdatedAt = authPatch.visitorSettingsUpdatedAt;
+      }
+      if (Object.keys(authPatch).length > 0) {
+        dirtyAuthMetaFields.clear();
+        fetch(`${deviceConfig.firebaseUrl}/${fbBase}/auth_meta.json`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(authPatch)
+        }).catch(() => {});
+      }
+
+      if (dirtySharedKeys.has('tasks')) {
+        sharedPatch.tasks = state.tasks || [];
+        sharedPatch.tasksUpdatedAt = state.tasksUpdatedAt || 0;
+      }
+      if (dirtySharedKeys.has('buildingLayouts')) {
+        sharedPatch.buildingLayouts = state.buildingLayouts || {};
+        sharedPatch.buildingLayoutsUpdatedAt = state.buildingLayoutsUpdatedAt || 0;
+      }
+      if (dirtySharedKeys.has('decorativeBuildings')) {
+        sharedPatch.decorativeBuildings = state.decorativeBuildings || [];
+        sharedPatch.decorativeBuildingsInitialized = true;
+        sharedPatch.decorativeBuildingsUpdatedAt = state.decorativeBuildingsUpdatedAt || 0;
+      }
+      if (dirtySharedKeys.has('billboards')) {
+        sharedPatch.billboardText = state.billboardText || DEFAULT_BILLBOARD_TEXT;
+        sharedPatch.billboardUpdatedAt = state.billboardUpdatedAt || 0;
+        sharedPatch.billboards = state.billboards;
+        sharedPatch.billboardsUpdatedAt = state.billboardsUpdatedAt || 0;
+      }
+      if (dirtySharedKeys.has('mapTheme')) {
+        sharedPatch.mapTheme = state.mapTheme || 'classic';
+        sharedPatch.mapThemeUpdatedAt = state.mapThemeUpdatedAt || 0;
+      }
+      if (dirtySharedKeys.has('house')) {
+        sharedPatch.house = state.house;
+        sharedPatch.houseUpdatedAt = state.houseUpdatedAt || 0;
+      }
+      if (dirtySharedKeys.has('parentLimits')) {
+        sharedPatch.maxParentPoints = getMaxParentPoints();
+        sharedPatch.maxParentPointsUpdatedAt = state.maxParentPointsUpdatedAt || 0;
+        sharedPatch.dailyParentAllowance = getDailyParentAllowance();
+      }
+      if (dirtySharedKeys.has('activityConfigs')) {
+        sharedPatch.activityConfigs = state.activityConfigs;
+        sharedPatch.activityConfigsUpdatedAt = state.activityConfigsUpdatedAt || 0;
+      }
+      if (dirtySharedKeys.has('lastDailyReset')) {
+        sharedPatch.lastDailyReset = state.lastDailyReset || new Date().toDateString();
+      }
+      if (dirtySharedKeys.has('familyMessages')) {
+        sharedPatch.familyMessages = state.familyMessages || [];
+      }
+      if (dirtySharedKeys.has('chatHistory')) {
+        sharedPatch.chatHistory = state.chatHistory || [];
+      }
+      if (dirtySharedKeys.has('membersStructure')) {
+        sharedPatch.members = state.members.map((m) => ({ ...m, isDrivingVehicle: false }));
+      }
+      dirtySharedKeys.clear();
+
+      if (Object.keys(sharedPatch).length > 0 || extraMemberIds.length > 0) {
+        sharedPatch.updatedAt = state.updatedAt || Date.now();
+        fetch(`${deviceConfig.firebaseUrl}/${fbBase}/shared.json`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(sharedPatch)
+        }).catch(() => {});
+      }
+    }
 
     const memberIdsToPush = new Set<string>(extraMemberIds);
     state.members.forEach((m) => {
-      if (lastPushedMemberUpdatedAt[m.id] === undefined || (m.memberUpdatedAt || 0) > (lastPushedMemberUpdatedAt[m.id] || 0)) {
+      if (
+        forceFullUpload ||
+        lastPushedMemberUpdatedAt[m.id] === undefined ||
+        (m.memberUpdatedAt || 0) > (lastPushedMemberUpdatedAt[m.id] || 0)
+      ) {
         memberIdsToPush.add(m.id);
       }
     });
-    if (memberIdsToPush.size === 0 && cur) {
-      memberIdsToPush.add(cur.id);
-    }
 
     memberIdsToPush.forEach((mId) => {
       const mObj = state.members.find((x) => x.id === mId);
@@ -3652,16 +3817,35 @@ export function initB2KSGameEngine() {
     try {
       const now = Date.now();
       state.updatedAt = now;
-      const changedPointMembers: string[] = [];
+      const changedMembers: string[] = [];
       state.members.forEach((m) => {
-        if (lastSavedPointsMap[m.id] !== undefined && m.points !== lastSavedPointsMap[m.id]) {
-          m.pointsUpdatedAt = now;
+        const pointsChanged = lastSavedPointsMap[m.id] !== undefined && m.points !== lastSavedPointsMap[m.id];
+        const sigNow = computeMemberPersistentSig(m);
+        const persistentChanged = lastMemberPersistentSigs[m.id] !== undefined && sigNow !== lastMemberPersistentSigs[m.id];
+        if (pointsChanged) {
+          m.pointsUpdatedAt = Math.max(now, (m.pointsUpdatedAt || 0) + 1);
+        }
+        if (pointsChanged || persistentChanged) {
           touchMemberData(m, now);
-          changedPointMembers.push(m.id);
+          changedMembers.push(m.id);
+        }
+      });
+
+      const curFieldSigs = computeCurrentSharedFieldSigs();
+      (['tasks', 'buildingLayouts', 'decorativeBuildings', 'billboards', 'mapTheme', 'house', 'parentLimits', 'activityConfigs', 'lastDailyReset', 'familyMessages', 'chatHistory', 'membersStructure'] as const).forEach((k) => {
+        if (lastSyncedFieldSigs[k] !== undefined && curFieldSigs[k] !== lastSyncedFieldSigs[k]) {
+          dirtySharedKeys.add(k);
+        }
+      });
+      (['familyName', 'gamePassword', 'parentPin', 'visitorSettings'] as const).forEach((ak) => {
+        if (lastSyncedFieldSigs[ak] !== undefined && curFieldSigs[ak] !== lastSyncedFieldSigs[ak]) {
+          dirtyAuthMetaFields.add(ak);
         }
       });
 
       snapshotSavedPointsMap();
+      snapshotSyncedFieldSigs();
+      snapshotMemberPersistentSigs();
       hasLocalSaveFile = true;
       const { englishQuestions: _omitLocalEng, ...rawLocalPayload } = state;
       const localPayload = {
@@ -3673,7 +3857,7 @@ export function initB2KSGameEngine() {
       persistDurableSecrets();
       persistDurableMemberArchive();
 
-      const extraToSync = Array.from(new Set([...changedPointMembers, ...Array.from(dirtyMemberIds)]));
+      const extraToSync = Array.from(new Set([...changedMembers, ...Array.from(dirtyMemberIds)]));
       dirtyMemberIds.clear();
       if (pushCloud && deviceConfig.firebaseUrl) {
         syncToFirebase(extraToSync);
@@ -9335,15 +9519,28 @@ export function initB2KSGameEngine() {
     AudioEngine.playSuccess();
     showToast('✅ Đã lưu mã PIN Phụ huynh mới thành công!');
   };
-  w.saveFirebaseUrl = () => {
+  w.saveFirebaseUrl = async () => {
     let url = (document.getElementById('firebase-url-input') as HTMLInputElement)?.value.trim() || '';
     if (url && !url.startsWith('http')) url = `https://${url}`;
     url = url.replace(/\/+$/, '');
     deviceConfig.firebaseUrl = url;
     saveDeviceConfig();
     renderFamilySyncModal();
-    if (url) { syncToFirebase(); showToast('☁️ Đã lưu link Firebase! Đang đồng bộ các máy...'); }
-    else showToast('⚪ Đã ngắt kết nối Firebase.');
+    if (url) {
+      try {
+        const res = await fetch(`${url}/${getFirebaseBasePath()}/shared.json`, { cache: 'no-store' });
+        const remote = await res.json().catch(() => null);
+        if (remote && Array.isArray(remote.members) && remote.members.length > 0) {
+          await pullFromFirebase();
+          showToast('☁️ Đã kết nối & tải dữ liệu mới nhất từ Firebase!');
+          return;
+        }
+      } catch {
+        // ignore check error
+      }
+      syncToFirebase([], true);
+      showToast('☁️ Đã lưu link Firebase! Đang đồng bộ các máy...');
+    } else showToast('⚪ Đã ngắt kết nối Firebase.');
   };
   w.exportFamilyCode = () => {
     const codeStr = btoa(unescape(encodeURIComponent(JSON.stringify(state))));
@@ -11335,13 +11532,15 @@ export function initB2KSGameEngine() {
 
       // Compute expected gamePassword without touching active state yet
       let expectedPw = String(localParsedState?.gamePassword || '1111');
-      let expectedPwTs = Number(localParsedState?.gamePasswordUpdatedAt || 0);
-      if (localSecrets && (localSecrets.gamePasswordUpdatedAt || 0) >= expectedPwTs && localSecrets.gamePassword) {
+      let expectedPwTs = sanitizeSyncTs(localParsedState?.gamePasswordUpdatedAt);
+      const localSecretPwTs = sanitizeSyncTs(localSecrets?.gamePasswordUpdatedAt);
+      if (localSecrets && localSecretPwTs >= expectedPwTs && localSecrets.gamePassword) {
         expectedPw = String(localSecrets.gamePassword);
-        expectedPwTs = Number(localSecrets.gamePasswordUpdatedAt || 0);
+        expectedPwTs = localSecretPwTs;
       }
       if (remoteAuthMeta && typeof remoteAuthMeta === 'object') {
-        if ((remoteAuthMeta.gamePasswordUpdatedAt || 0) >= expectedPwTs && remoteAuthMeta.gamePassword) {
+        const remotePwTs = sanitizeSyncTs(remoteAuthMeta.gamePasswordUpdatedAt);
+        if (remotePwTs >= expectedPwTs && remoteAuthMeta.gamePassword) {
           expectedPw = String(remoteAuthMeta.gamePassword);
         }
       }
@@ -11365,33 +11564,39 @@ export function initB2KSGameEngine() {
       }
       loadGame(cleanFamily);
       if (remoteAuthMeta && typeof remoteAuthMeta === 'object') {
-        if ((remoteAuthMeta.gamePasswordUpdatedAt || 0) >= (state.gamePasswordUpdatedAt || 0) && remoteAuthMeta.gamePassword) {
+        const remotePwTs = sanitizeSyncTs(remoteAuthMeta.gamePasswordUpdatedAt);
+        const remotePinTs = sanitizeSyncTs(remoteAuthMeta.parentPinUpdatedAt);
+        const remoteFamTs = sanitizeSyncTs(remoteAuthMeta.familyNameUpdatedAt);
+        const remoteVisTs = sanitizeSyncTs(remoteAuthMeta.visitorSettingsUpdatedAt);
+        if (remotePwTs >= sanitizeSyncTs(state.gamePasswordUpdatedAt) && remoteAuthMeta.gamePassword) {
           state.gamePassword = String(remoteAuthMeta.gamePassword);
-          state.gamePasswordUpdatedAt = remoteAuthMeta.gamePasswordUpdatedAt || 0;
+          state.gamePasswordUpdatedAt = remotePwTs;
         }
-        if ((remoteAuthMeta.parentPinUpdatedAt || 0) >= (state.parentPinUpdatedAt || 0) && remoteAuthMeta.parentPin) {
+        if (remotePinTs >= sanitizeSyncTs(state.parentPinUpdatedAt) && remoteAuthMeta.parentPin) {
           state.parentPin = String(remoteAuthMeta.parentPin);
-          state.parentPinUpdatedAt = remoteAuthMeta.parentPinUpdatedAt || 0;
+          state.parentPinUpdatedAt = remotePinTs;
         }
-        if ((remoteAuthMeta.familyNameUpdatedAt || 0) >= (state.familyNameUpdatedAt || 0) && remoteAuthMeta.familyName) {
+        if (remoteFamTs >= sanitizeSyncTs(state.familyNameUpdatedAt) && remoteAuthMeta.familyName) {
           state.familyName = String(remoteAuthMeta.familyName);
-          state.familyNameUpdatedAt = remoteAuthMeta.familyNameUpdatedAt || 0;
+          state.familyNameUpdatedAt = remoteFamTs;
         }
-        if ((remoteAuthMeta.visitorSettingsUpdatedAt || 0) >= (state.visitorSettingsUpdatedAt || 0)) {
+        if (remoteVisTs >= sanitizeSyncTs(state.visitorSettingsUpdatedAt)) {
           state.allowVisitors = remoteAuthMeta.allowVisitors !== false;
           if (typeof remoteAuthMeta.visitorPasscode === 'string') {
             state.visitorPasscode = remoteAuthMeta.visitorPasscode;
           }
-          state.visitorSettingsUpdatedAt = remoteAuthMeta.visitorSettingsUpdatedAt || 0;
+          state.visitorSettingsUpdatedAt = remoteVisTs;
         }
       } else if (fbUrl && !hasLocalSaveFile) {
         try {
-          const r = await fetch(`${fbUrl}/${fbPath}/shared.json`);
+          const r = await fetch(`${fbUrl}/${fbPath}/shared.json`, { cache: 'no-store' });
           const remoteShared = await r.json();
           if (remoteShared && Array.isArray(remoteShared.members)) {
             state = { ...state, ...remoteShared };
             ensureStateArrays();
             snapshotSavedPointsMap();
+            snapshotSyncedFieldSigs();
+            snapshotMemberPersistentSigs();
             hasHydratedRemote = true;
           }
         } catch {
@@ -11407,7 +11612,6 @@ export function initB2KSGameEngine() {
       saveDeviceConfig();
       persistDurableSecrets();
       persistDurableMemberArchive();
-      publishFamilyDirectorySummary();
       AudioEngine.init();
       AudioEngine.playSuccess();
       syncSeenTasksBaseline();
@@ -11419,7 +11623,14 @@ export function initB2KSGameEngine() {
       fetchGlobalActivityConfigs(true);
       fetchGlobalFleaMarketListings(true);
       refreshGlobalLeaderboardDirectory(true);
-      pullFromFirebase();
+      await Promise.race([
+        pullFromFirebase(),
+        new Promise<void>((resolve) => setTimeout(resolve, 2500))
+      ]);
+      if (hasCompletedInitialPull || !fbUrl) {
+        checkDailyAllowance(true);
+      }
+      publishFamilyDirectorySummary();
       notifySubscribers();
       return {
         ok: true,
@@ -12381,13 +12592,17 @@ export function initB2KSGameEngine() {
     const famName = (overrideFamilyName ?? localStorage.getItem(LAST_FAMILY_KEY) ?? deviceConfig.lastFamilyName ?? 'B2KS').trim() || 'B2KS';
     state = createFreshDefaultState(famName);
     hasHydratedRemote = false;
+    hasCompletedInitialPull = false;
+    dirtyAuthMetaFields.clear();
+    dirtySharedKeys.clear();
+    dirtyMemberIds.clear();
 
     const storageKey = getFamilyStorageKey(famName);
     const saved = localStorage.getItem(storageKey);
     hasLocalSaveFile = Boolean(saved);
 
     const localPin = localStorage.getItem('b2ks_parent_pin');
-    const localPinTs = parseInt(localStorage.getItem('b2ks_parent_pin_ts') || '0', 10);
+    const localPinTs = sanitizeSyncTs(localStorage.getItem('b2ks_parent_pin_ts') || '0');
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
@@ -12397,7 +12612,12 @@ export function initB2KSGameEngine() {
           delete parsed.englishQuestions;
           state = { ...state, ...parsed };
           state.englishQuestions = globalEnglishBank;
-          const parsedPinTs = parsed.parentPinUpdatedAt || 0;
+          state.updatedAt = sanitizeSyncTs(state.updatedAt);
+          state.familyNameUpdatedAt = sanitizeSyncTs(state.familyNameUpdatedAt);
+          state.gamePasswordUpdatedAt = sanitizeSyncTs(state.gamePasswordUpdatedAt);
+          state.parentPinUpdatedAt = sanitizeSyncTs(state.parentPinUpdatedAt);
+          state.visitorSettingsUpdatedAt = sanitizeSyncTs(state.visitorSettingsUpdatedAt);
+          const parsedPinTs = sanitizeSyncTs(parsed.parentPinUpdatedAt);
           if (localPin && localPin.length >= 4 && localPinTs >= parsedPinTs) {
             state.parentPin = localPin;
             state.parentPinUpdatedAt = localPinTs;
@@ -12405,6 +12625,10 @@ export function initB2KSGameEngine() {
           if (state.house && (state.house.plotIndex < 0 || state.house.plotIndex >= PLOTS.length)) state.house.plotIndex = 1;
           if (Array.isArray(state.members)) {
             state.members.forEach((m) => {
+              m.pointsUpdatedAt = sanitizeSyncTs(m.pointsUpdatedAt);
+              m.adminPointsUpdatedAt = sanitizeSyncTs(m.adminPointsUpdatedAt);
+              m.memberUpdatedAt = sanitizeSyncTs(m.memberUpdatedAt);
+              m.nameUpdatedAt = sanitizeSyncTs(m.nameUpdatedAt);
               if (!m.scene) m.scene = 'neighborhood';
               if (m.scene === 'neighborhood') {
                 m.x = Math.max(60, Math.min(STREET_WORLD.width - 60, m.x || 860));
@@ -12424,24 +12648,35 @@ export function initB2KSGameEngine() {
       if (secRaw) {
         const sec = JSON.parse(secRaw);
         if (sec && typeof sec === 'object') {
-          if ((sec.familyNameUpdatedAt || 0) >= (state.familyNameUpdatedAt || 0) && sec.familyName) {
+          const secFamTs = sanitizeSyncTs(sec.familyNameUpdatedAt);
+          const secPwTs = sanitizeSyncTs(sec.gamePasswordUpdatedAt);
+          const secPinTs = sanitizeSyncTs(sec.parentPinUpdatedAt);
+          const secVisTs = sanitizeSyncTs(sec.visitorSettingsUpdatedAt);
+          if (secFamTs >= sanitizeSyncTs(state.familyNameUpdatedAt) && sec.familyName) {
             state.familyName = String(sec.familyName);
-            state.familyNameUpdatedAt = sec.familyNameUpdatedAt || 0;
+            state.familyNameUpdatedAt = secFamTs;
           }
-          if ((sec.gamePasswordUpdatedAt || 0) >= (state.gamePasswordUpdatedAt || 0) && sec.gamePassword) {
+          if (secPwTs >= sanitizeSyncTs(state.gamePasswordUpdatedAt) && sec.gamePassword) {
             state.gamePassword = String(sec.gamePassword);
-            state.gamePasswordUpdatedAt = sec.gamePasswordUpdatedAt || 0;
+            state.gamePasswordUpdatedAt = secPwTs;
           }
-          if ((sec.parentPinUpdatedAt || 0) >= (state.parentPinUpdatedAt || 0) && sec.parentPin) {
+          if (secPinTs >= sanitizeSyncTs(state.parentPinUpdatedAt) && sec.parentPin) {
             state.parentPin = String(sec.parentPin);
-            state.parentPinUpdatedAt = sec.parentPinUpdatedAt || 0;
+            state.parentPinUpdatedAt = secPinTs;
           }
-          if ((sec.visitorSettingsUpdatedAt || 0) >= (state.visitorSettingsUpdatedAt || 0)) {
+          if (secVisTs >= sanitizeSyncTs(state.visitorSettingsUpdatedAt)) {
             state.allowVisitors = sec.allowVisitors !== false;
             if (typeof sec.visitorPasscode === 'string') {
               state.visitorPasscode = sec.visitorPasscode;
             }
-            state.visitorSettingsUpdatedAt = sec.visitorSettingsUpdatedAt || 0;
+            state.visitorSettingsUpdatedAt = secVisTs;
+          }
+          // Scrub any corrupted future timestamps cached locally
+          if (
+            Number(sec.gamePasswordUpdatedAt) > Date.now() + 86400_000 ||
+            Number(sec.parentPinUpdatedAt) > Date.now() + 86400_000
+          ) {
+            persistDurableSecrets();
           }
         }
       }
@@ -12458,12 +12693,14 @@ export function initB2KSGameEngine() {
           state.members.forEach((m) => {
             const entry = ledger[m.id];
             if (entry && typeof entry.points === 'number') {
-              const entryTs = Math.max(entry.pointsUpdatedAt || 0, entry.adminPointsUpdatedAt || 0);
-              const curTs = Math.max(m.pointsUpdatedAt || 0, m.adminPointsUpdatedAt || 0);
+              const ePtsTs = sanitizeSyncTs(entry.pointsUpdatedAt);
+              const eAdminTs = sanitizeSyncTs(entry.adminPointsUpdatedAt);
+              const entryTs = Math.max(ePtsTs, eAdminTs);
+              const curTs = Math.max(sanitizeSyncTs(m.pointsUpdatedAt), sanitizeSyncTs(m.adminPointsUpdatedAt));
               if (entryTs > curTs) {
                 m.points = entry.points;
-                m.pointsUpdatedAt = entry.pointsUpdatedAt || entryTs;
-                m.adminPointsUpdatedAt = Math.max(m.adminPointsUpdatedAt || 0, entry.adminPointsUpdatedAt || 0);
+                m.pointsUpdatedAt = ePtsTs || entryTs;
+                m.adminPointsUpdatedAt = Math.max(sanitizeSyncTs(m.adminPointsUpdatedAt), eAdminTs);
               }
             }
           });
@@ -12481,6 +12718,8 @@ export function initB2KSGameEngine() {
     });
     snapshotSavedPointsMap();
     snapshotPushedMemberTimestamps();
+    snapshotSyncedFieldSigs();
+    snapshotMemberPersistentSigs();
     syncSeenTasksBaseline();
     pruneExpiredFamilyMessages();
     if (deviceConfig.currentMemberId && state.members.some((m) => m.id === deviceConfig.currentMemberId)) {
@@ -12488,7 +12727,10 @@ export function initB2KSGameEngine() {
     }
     // Restore ONLY vehicles parked inside Parking Lot slots; street-parked cars return to Garage
     syncParkedSlotVehiclesForCurrentUser(getCurrentUser());
-    checkDailyAllowance(false);
+    // When Firebase sync is enabled, defer daily allowance until after initial remote pull so multi-device never double-grants or overwrites
+    if (!deviceConfig.firebaseUrl) {
+      checkDailyAllowance(false);
+    }
     const cur = getCurrentUser();
     if (cur && cur.scene === 'house') {
       const startRoom = getRoomAtPosition(cur.x, cur.y);
@@ -12552,237 +12794,321 @@ export function initB2KSGameEngine() {
     if (phoneModal && phoneModal.style.display === 'flex') renderSmartphoneScreen(true);
   }
 
-  function pullFromFirebase() {
-    if (!deviceConfig.firebaseUrl) return;
+  function pullFromFirebase(): Promise<void> {
+    if (!deviceConfig.firebaseUrl) return Promise.resolve();
+    if (activePullPromise) return activePullPromise;
     const fbBase = getFirebaseBasePath();
     const curId = getCurrentUser().id || deviceConfig.currentMemberId;
 
-    fetch(`${deviceConfig.firebaseUrl}/${fbBase}/auth_meta.json`, { cache: 'no-store' })
-      .then((r) => r.json())
-      .then((meta) => {
-        if (!meta || typeof meta !== 'object') return;
-        let metaChanged = false;
-        if ((meta.familyNameUpdatedAt || 0) > (state.familyNameUpdatedAt || 0) && meta.familyName) {
-          state.familyName = String(meta.familyName);
-          state.familyNameUpdatedAt = meta.familyNameUpdatedAt || 0;
-          metaChanged = true;
-        }
-        if ((meta.gamePasswordUpdatedAt || 0) > (state.gamePasswordUpdatedAt || 0) && meta.gamePassword) {
-          state.gamePassword = String(meta.gamePassword);
-          state.gamePasswordUpdatedAt = meta.gamePasswordUpdatedAt || 0;
-          metaChanged = true;
-        }
-        if ((meta.parentPinUpdatedAt || 0) > (state.parentPinUpdatedAt || 0) && meta.parentPin) {
-          state.parentPin = String(meta.parentPin);
-          state.parentPinUpdatedAt = meta.parentPinUpdatedAt || 0;
-          metaChanged = true;
-        }
-        if ((meta.visitorSettingsUpdatedAt || 0) > (state.visitorSettingsUpdatedAt || 0)) {
-          state.allowVisitors = meta.allowVisitors !== false;
-          if (typeof meta.visitorPasscode === 'string') {
-            state.visitorPasscode = meta.visitorPasscode;
-          }
-          state.visitorSettingsUpdatedAt = meta.visitorSettingsUpdatedAt || 0;
-          metaChanged = true;
-        }
-        if (metaChanged) {
-          persistDurableSecrets();
-          updateFamilyBrandingDOM();
-          notifySubscribers();
-        }
-      })
-      .catch(() => {});
+    const runPull = async () => {
+      const [metaRes, sharedRes, memberRes] = await Promise.allSettled([
+        fetch(`${deviceConfig.firebaseUrl}/${fbBase}/auth_meta.json`, { cache: 'no-store' }).then((r) => r.json()),
+        fetch(`${deviceConfig.firebaseUrl}/${fbBase}/shared.json`, { cache: 'no-store' }).then((r) => r.json()),
+        fetch(`${deviceConfig.firebaseUrl}/${fbBase}/member_data.json`, { cache: 'no-store' }).then((r) => r.json())
+      ]);
 
-    fetch(`${deviceConfig.firebaseUrl}/${fbBase}/shared.json`, { cache: 'no-store' })
-      .then((r) => r.json())
-      .then((remote) => {
-        if (!remote || typeof remote !== 'object') return;
+      const meta = metaRes.status === 'fulfilled' ? metaRes.value : null;
+      const remote = sharedRes.status === 'fulfilled' ? sharedRes.value : null;
+      const memberMap = memberRes.status === 'fulfilled' ? memberRes.value : null;
+      const sharedFetchedOk = sharedRes.status === 'fulfilled';
+
+      let anyStateChanged = false;
+      let anyHudOrBrandingChanged = false;
+      let anyCurMemberChanged = false;
+
+      // 1. Apply shared.json atomically
+      if (remote && typeof remote === 'object') {
+        const remoteUpdatedTs = sanitizeSyncTs(remote.updatedAt);
+        const localUpdatedTs = sanitizeSyncTs(state.updatedAt);
         const shouldHydrate =
           Array.isArray(remote.members) &&
-          ((!hasLocalSaveFile && !hasHydratedRemote) || (remote.updatedAt || 0) > (state.updatedAt || 0));
+          ((!hasLocalSaveFile && !hasHydratedRemote) || remoteUpdatedTs > localUpdatedTs);
 
         if (!shouldHydrate) {
-          let sideChanged = false;
-          if ((remote.tasksUpdatedAt || 0) > (state.tasksUpdatedAt || 0) && Array.isArray(remote.tasks)) {
+          if (sanitizeSyncTs(remote.tasksUpdatedAt) > sanitizeSyncTs(state.tasksUpdatedAt) && Array.isArray(remote.tasks)) {
             state.tasks = remote.tasks;
-            state.tasksUpdatedAt = remote.tasksUpdatedAt || 0;
+            state.tasksUpdatedAt = sanitizeSyncTs(remote.tasksUpdatedAt);
             detectAndNotifyNewTasks();
-            sideChanged = true;
+            anyStateChanged = true;
           }
-          if ((remote.buildingLayoutsUpdatedAt || 0) > (state.buildingLayoutsUpdatedAt || 0)) {
+          if (sanitizeSyncTs(remote.buildingLayoutsUpdatedAt) > sanitizeSyncTs(state.buildingLayoutsUpdatedAt)) {
             state.buildingLayouts =
               remote.buildingLayouts && typeof remote.buildingLayouts === 'object' ? { ...remote.buildingLayouts } : {};
-            state.buildingLayoutsUpdatedAt = remote.buildingLayoutsUpdatedAt || 0;
+            state.buildingLayoutsUpdatedAt = sanitizeSyncTs(remote.buildingLayoutsUpdatedAt);
             if (activeNavTargetId && state.buildingLayouts?.[activeNavTargetId]?.hidden) {
               activeNavTargetId = null;
             }
-            sideChanged = true;
+            anyStateChanged = true;
           }
-          if ((remote.decorativeBuildingsUpdatedAt || 0) > (state.decorativeBuildingsUpdatedAt || 0) && Array.isArray(remote.decorativeBuildings)) {
+          if (
+            sanitizeSyncTs(remote.decorativeBuildingsUpdatedAt) > sanitizeSyncTs(state.decorativeBuildingsUpdatedAt) &&
+            Array.isArray(remote.decorativeBuildings)
+          ) {
             state.decorativeBuildings = normalizeDecorativeBuildings(remote.decorativeBuildings);
             state.decorativeBuildingsInitialized = true;
-            state.decorativeBuildingsUpdatedAt = remote.decorativeBuildingsUpdatedAt || 0;
-            sideChanged = true;
+            state.decorativeBuildingsUpdatedAt = sanitizeSyncTs(remote.decorativeBuildingsUpdatedAt);
+            anyStateChanged = true;
           }
-          if ((remote.billboardUpdatedAt || 0) > (state.billboardUpdatedAt || 0) && typeof remote.billboardText === 'string' && remote.billboardText.trim()) {
+          if (
+            sanitizeSyncTs(remote.billboardUpdatedAt) > sanitizeSyncTs(state.billboardUpdatedAt) &&
+            typeof remote.billboardText === 'string' &&
+            remote.billboardText.trim()
+          ) {
             state.billboardText = remote.billboardText.trim();
-            state.billboardUpdatedAt = remote.billboardUpdatedAt || 0;
-            sideChanged = true;
+            state.billboardUpdatedAt = sanitizeSyncTs(remote.billboardUpdatedAt);
+            anyStateChanged = true;
           }
-          if ((remote.billboardsUpdatedAt || 0) > (state.billboardsUpdatedAt || 0) && remote.billboards && typeof remote.billboards === 'object') {
+          if (
+            sanitizeSyncTs(remote.billboardsUpdatedAt) > sanitizeSyncTs(state.billboardsUpdatedAt) &&
+            remote.billboards &&
+            typeof remote.billboards === 'object'
+          ) {
             state.billboards = normalizeBillboardSettings(remote.billboards, state.billboardText);
-            state.billboardsUpdatedAt = remote.billboardsUpdatedAt || 0;
-            sideChanged = true;
+            state.billboardsUpdatedAt = sanitizeSyncTs(remote.billboardsUpdatedAt);
+            anyStateChanged = true;
           }
-          if ((remote.mapThemeUpdatedAt || 0) > (state.mapThemeUpdatedAt || 0) && remote.mapTheme) {
+          if (sanitizeSyncTs(remote.mapThemeUpdatedAt) > sanitizeSyncTs(state.mapThemeUpdatedAt) && remote.mapTheme) {
             state.mapTheme = normalizeMapTerrainTheme(remote.mapTheme);
-            state.mapThemeUpdatedAt = remote.mapThemeUpdatedAt || 0;
-            sideChanged = true;
+            state.mapThemeUpdatedAt = sanitizeSyncTs(remote.mapThemeUpdatedAt);
+            anyStateChanged = true;
           }
-          if ((remote.houseUpdatedAt || 0) > (state.houseUpdatedAt || 0) && remote.house && typeof remote.house === 'object') {
+          if (
+            sanitizeSyncTs(remote.houseUpdatedAt) > sanitizeSyncTs(state.houseUpdatedAt) &&
+            remote.house &&
+            typeof remote.house === 'object'
+          ) {
             state.house = { ...remote.house };
-            state.houseUpdatedAt = remote.houseUpdatedAt || 0;
-            sideChanged = true;
+            state.houseUpdatedAt = sanitizeSyncTs(remote.houseUpdatedAt);
+            anyStateChanged = true;
           }
-          if ((remote.maxParentPointsUpdatedAt || 0) > (state.maxParentPointsUpdatedAt || 0) && typeof remote.maxParentPoints === 'number') {
+          if (
+            sanitizeSyncTs(remote.maxParentPointsUpdatedAt) > sanitizeSyncTs(state.maxParentPointsUpdatedAt) &&
+            typeof remote.maxParentPoints === 'number'
+          ) {
             state.maxParentPoints = Math.max(0, Math.round(remote.maxParentPoints));
-            state.maxParentPointsUpdatedAt = remote.maxParentPointsUpdatedAt || 0;
-            sideChanged = true;
+            state.maxParentPointsUpdatedAt = sanitizeSyncTs(remote.maxParentPointsUpdatedAt);
+            anyStateChanged = true;
+          }
+          if (
+            typeof remote.dailyParentAllowance === 'number' &&
+            remoteUpdatedTs > localUpdatedTs &&
+            remote.dailyParentAllowance !== state.dailyParentAllowance
+          ) {
+            state.dailyParentAllowance = Math.max(0, Math.round(remote.dailyParentAllowance));
+            anyStateChanged = true;
+          }
+          if (
+            sanitizeSyncTs(remote.activityConfigsUpdatedAt) > sanitizeSyncTs(state.activityConfigsUpdatedAt) &&
+            remote.activityConfigs &&
+            typeof remote.activityConfigs === 'object'
+          ) {
+            state.activityConfigs = normalizeActivityConfigsMap(remote.activityConfigs);
+            state.activityConfigsUpdatedAt = sanitizeSyncTs(remote.activityConfigsUpdatedAt);
+            anyStateChanged = true;
+          }
+          if (remote.lastDailyReset === new Date().toDateString() && state.lastDailyReset !== remote.lastDailyReset) {
+            state.lastDailyReset = remote.lastDailyReset;
+            anyStateChanged = true;
+          }
+          if (sanitizeSyncTs(remote.familyNameUpdatedAt) > sanitizeSyncTs(state.familyNameUpdatedAt) && remote.familyName) {
+            state.familyName = String(remote.familyName);
+            state.familyNameUpdatedAt = sanitizeSyncTs(remote.familyNameUpdatedAt);
+            anyStateChanged = true;
+            anyHudOrBrandingChanged = true;
+          }
+          if (sanitizeSyncTs(remote.gamePasswordUpdatedAt) > sanitizeSyncTs(state.gamePasswordUpdatedAt) && remote.gamePassword) {
+            state.gamePassword = String(remote.gamePassword);
+            state.gamePasswordUpdatedAt = sanitizeSyncTs(remote.gamePasswordUpdatedAt);
+            anyStateChanged = true;
+          }
+          if (sanitizeSyncTs(remote.parentPinUpdatedAt) > sanitizeSyncTs(state.parentPinUpdatedAt) && remote.parentPin) {
+            state.parentPin = String(remote.parentPin);
+            state.parentPinUpdatedAt = sanitizeSyncTs(remote.parentPinUpdatedAt);
+            anyStateChanged = true;
+          }
+          if (sanitizeSyncTs(remote.visitorSettingsUpdatedAt) > sanitizeSyncTs(state.visitorSettingsUpdatedAt)) {
+            state.allowVisitors = remote.allowVisitors !== false;
+            if (typeof remote.visitorPasscode === 'string') {
+              state.visitorPasscode = remote.visitorPasscode;
+            }
+            state.visitorSettingsUpdatedAt = sanitizeSyncTs(remote.visitorSettingsUpdatedAt);
+            anyStateChanged = true;
+          }
+          if (Array.isArray(remote.familyMessages) && remote.familyMessages.length > 0) {
+            const seenMsg = new Set(
+              (state.familyMessages || [])
+                .map((m: unknown) => (m as { id?: string })?.id)
+                .filter((id): id is string => Boolean(id))
+            );
+            let msgAdded = false;
+            remote.familyMessages.forEach((fm: unknown) => {
+              const msgObj = fm as { id?: string };
+              if (msgObj && msgObj.id && !seenMsg.has(msgObj.id)) {
+                seenMsg.add(msgObj.id);
+                state.familyMessages.push(fm as never);
+                msgAdded = true;
+              }
+            });
+            if (msgAdded) {
+              pruneExpiredFamilyMessages();
+              anyStateChanged = true;
+            }
           }
           if (Array.isArray(remote.members)) {
             remote.members.forEach((rm: Member) => {
               const lm = state.members.find((x) => x.id === rm.id);
-              if (lm && (rm.nameUpdatedAt || 0) > (lm.nameUpdatedAt || 0) && rm.name) {
+              if (lm && sanitizeSyncTs(rm.nameUpdatedAt) > sanitizeSyncTs(lm.nameUpdatedAt) && rm.name) {
                 lm.name = rm.name;
-                lm.nameUpdatedAt = rm.nameUpdatedAt || 0;
-                sideChanged = true;
+                lm.nameUpdatedAt = sanitizeSyncTs(rm.nameUpdatedAt);
+                anyStateChanged = true;
               }
             });
           }
-          if (sideChanged) {
-            const { englishQuestions: _omitSideEq, ...sidePayload } = state;
-            localStorage.setItem(getFamilyStorageKey(), JSON.stringify(sidePayload));
-            persistDurableMemberArchive();
-            lastHudSignature = '';
-            updateHUD();
-            refreshOpenMemberViews();
-            notifySubscribers();
-          }
-          return;
-        }
-
-        if (shouldHydrate) {
+        } else {
           hasHydratedRemote = true;
           const localMembersBackup = state.members.map((m) => ({ ...m }));
           const localMe = localMembersBackup.find((m) => m.id === curId);
           const localPin = state.parentPin;
-          const localPinTs = state.parentPinUpdatedAt || parseInt(localStorage.getItem('b2ks_parent_pin_ts') || '0', 10);
+          const localPinTs = Math.max(
+            sanitizeSyncTs(state.parentPinUpdatedAt),
+            sanitizeSyncTs(localStorage.getItem('b2ks_parent_pin_ts') || '0')
+          );
           const localGamePw = state.gamePassword;
-          const localGamePwTs = state.gamePasswordUpdatedAt || 0;
+          const localGamePwTs = sanitizeSyncTs(state.gamePasswordUpdatedAt);
           const localFamName = state.familyName;
-          const localFamNameTs = state.familyNameUpdatedAt || 0;
+          const localFamNameTs = sanitizeSyncTs(state.familyNameUpdatedAt);
           const localLayouts = state.buildingLayouts;
-          const localLayoutsTs = state.buildingLayoutsUpdatedAt || 0;
+          const localLayoutsTs = sanitizeSyncTs(state.buildingLayoutsUpdatedAt);
           const localDecor = state.decorativeBuildings;
           const localDecorInit = state.decorativeBuildingsInitialized;
-          const localDecorTs = state.decorativeBuildingsUpdatedAt || 0;
+          const localDecorTs = sanitizeSyncTs(state.decorativeBuildingsUpdatedAt);
           const localBillboardText = state.billboardText;
-          const localBillboardTs = state.billboardUpdatedAt || 0;
+          const localBillboardTs = sanitizeSyncTs(state.billboardUpdatedAt);
           const localBillboards = state.billboards;
-          const localBillboardsTs = state.billboardsUpdatedAt || 0;
+          const localBillboardsTs = sanitizeSyncTs(state.billboardsUpdatedAt);
           const localMapTheme = state.mapTheme;
-          const localMapThemeTs = state.mapThemeUpdatedAt || 0;
+          const localMapThemeTs = sanitizeSyncTs(state.mapThemeUpdatedAt);
           const localHouse = state.house;
-          const localHouseTs = state.houseUpdatedAt || 0;
+          const localHouseTs = sanitizeSyncTs(state.houseUpdatedAt);
           const localMaxParentPts = state.maxParentPoints;
-          const localMaxParentPtsTs = state.maxParentPointsUpdatedAt || 0;
+          const localMaxParentPtsTs = sanitizeSyncTs(state.maxParentPointsUpdatedAt);
           const localActCfg = state.activityConfigs;
-          const localActCfgTs = state.activityConfigsUpdatedAt || 0;
+          const localActCfgTs = sanitizeSyncTs(state.activityConfigsUpdatedAt);
           const localAllowVisitors = state.allowVisitors;
           const localVisitorPasscode = state.visitorPasscode;
-          const localVisitorSettingsTs = state.visitorSettingsUpdatedAt || 0;
+          const localVisitorSettingsTs = sanitizeSyncTs(state.visitorSettingsUpdatedAt);
+          const localTasks = state.tasks;
+          const localTasksTs = sanitizeSyncTs(state.tasksUpdatedAt);
+          const localMsgs = state.familyMessages || [];
           const prevUnread = getUnreadMessageCount(getCurrentUser());
 
           const { englishQuestions: _ignoreRemoteEq, ...remoteRest } = remote;
           state = { ...state, ...remoteRest };
           state.englishQuestions = globalEnglishBank;
           state.currentUserId = curId;
+          state.updatedAt = remoteUpdatedTs;
           ensureStateArrays();
 
-          if (localVisitorSettingsTs > (remote.visitorSettingsUpdatedAt || 0)) {
+          if (localTasksTs > sanitizeSyncTs(remote.tasksUpdatedAt) && Array.isArray(localTasks)) {
+            state.tasks = localTasks;
+            state.tasksUpdatedAt = localTasksTs;
+          } else {
+            state.tasksUpdatedAt = sanitizeSyncTs(remote.tasksUpdatedAt);
+          }
+
+          if (localVisitorSettingsTs > sanitizeSyncTs(remote.visitorSettingsUpdatedAt)) {
             state.allowVisitors = localAllowVisitors;
             state.visitorPasscode = localVisitorPasscode;
             state.visitorSettingsUpdatedAt = localVisitorSettingsTs;
+          } else {
+            state.visitorSettingsUpdatedAt = sanitizeSyncTs(remote.visitorSettingsUpdatedAt);
           }
-          if (localActCfg && localActCfgTs > (remote.activityConfigsUpdatedAt || 0)) {
+          if (localActCfg && localActCfgTs > sanitizeSyncTs(remote.activityConfigsUpdatedAt)) {
             state.activityConfigs = localActCfg;
             state.activityConfigsUpdatedAt = localActCfgTs;
+          } else {
+            state.activityConfigsUpdatedAt = sanitizeSyncTs(remote.activityConfigsUpdatedAt);
           }
-          if (localFamNameTs > (remote.familyNameUpdatedAt || 0) && localFamName) {
+          if (localFamNameTs > sanitizeSyncTs(remote.familyNameUpdatedAt) && localFamName) {
             state.familyName = localFamName;
             state.familyNameUpdatedAt = localFamNameTs;
+          } else {
+            state.familyNameUpdatedAt = sanitizeSyncTs(remote.familyNameUpdatedAt);
           }
-          if (localGamePwTs > (remote.gamePasswordUpdatedAt || 0) && localGamePw) {
+          if (localGamePwTs > sanitizeSyncTs(remote.gamePasswordUpdatedAt) && localGamePw) {
             state.gamePassword = localGamePw;
             state.gamePasswordUpdatedAt = localGamePwTs;
+          } else {
+            state.gamePasswordUpdatedAt = sanitizeSyncTs(remote.gamePasswordUpdatedAt);
           }
-          if (localLayoutsTs > (remote.buildingLayoutsUpdatedAt || 0)) {
+          if (localLayoutsTs > sanitizeSyncTs(remote.buildingLayoutsUpdatedAt)) {
             state.buildingLayouts = localLayouts || {};
             state.buildingLayoutsUpdatedAt = localLayoutsTs;
           } else {
             state.buildingLayouts =
               remote.buildingLayouts && typeof remote.buildingLayouts === 'object' ? { ...remote.buildingLayouts } : {};
-            state.buildingLayoutsUpdatedAt = remote.buildingLayoutsUpdatedAt || 0;
+            state.buildingLayoutsUpdatedAt = sanitizeSyncTs(remote.buildingLayoutsUpdatedAt);
           }
-          if (localDecorTs > (remote.decorativeBuildingsUpdatedAt || 0) && Array.isArray(localDecor)) {
+          if (localDecorTs > sanitizeSyncTs(remote.decorativeBuildingsUpdatedAt) && Array.isArray(localDecor)) {
             state.decorativeBuildings = normalizeDecorativeBuildings(localDecor);
             state.decorativeBuildingsInitialized = Boolean(localDecorInit ?? true);
             state.decorativeBuildingsUpdatedAt = localDecorTs;
           } else if (Array.isArray(remote.decorativeBuildings)) {
             state.decorativeBuildings = normalizeDecorativeBuildings(remote.decorativeBuildings);
             state.decorativeBuildingsInitialized = true;
-            state.decorativeBuildingsUpdatedAt = remote.decorativeBuildingsUpdatedAt || 0;
+            state.decorativeBuildingsUpdatedAt = sanitizeSyncTs(remote.decorativeBuildingsUpdatedAt);
           }
-          if (localBillboardTs > (remote.billboardUpdatedAt || 0) && localBillboardText) {
+          if (localBillboardTs > sanitizeSyncTs(remote.billboardUpdatedAt) && localBillboardText) {
             state.billboardText = localBillboardText;
             state.billboardUpdatedAt = localBillboardTs;
           } else if (typeof remote.billboardText === 'string' && remote.billboardText.trim()) {
             state.billboardText = remote.billboardText.trim();
-            state.billboardUpdatedAt = remote.billboardUpdatedAt || 0;
+            state.billboardUpdatedAt = sanitizeSyncTs(remote.billboardUpdatedAt);
           }
-          if (localBillboardsTs > (remote.billboardsUpdatedAt || 0) && localBillboards) {
+          if (localBillboardsTs > sanitizeSyncTs(remote.billboardsUpdatedAt) && localBillboards) {
             state.billboards = normalizeBillboardSettings(localBillboards, state.billboardText);
             state.billboardsUpdatedAt = localBillboardsTs;
           } else if (remote.billboards && typeof remote.billboards === 'object') {
             state.billboards = normalizeBillboardSettings(remote.billboards, state.billboardText);
-            state.billboardsUpdatedAt = remote.billboardsUpdatedAt || 0;
+            state.billboardsUpdatedAt = sanitizeSyncTs(remote.billboardsUpdatedAt);
           }
-          if (localMapThemeTs > (remote.mapThemeUpdatedAt || 0) && localMapTheme) {
+          if (localMapThemeTs > sanitizeSyncTs(remote.mapThemeUpdatedAt) && localMapTheme) {
             state.mapTheme = normalizeMapTerrainTheme(localMapTheme);
             state.mapThemeUpdatedAt = localMapThemeTs;
           } else if (remote.mapTheme) {
             state.mapTheme = normalizeMapTerrainTheme(remote.mapTheme);
-            state.mapThemeUpdatedAt = remote.mapThemeUpdatedAt || 0;
+            state.mapThemeUpdatedAt = sanitizeSyncTs(remote.mapThemeUpdatedAt);
           }
-          if (localHouseTs > (remote.houseUpdatedAt || 0) && localHouse) {
+          if (localHouseTs > sanitizeSyncTs(remote.houseUpdatedAt) && localHouse) {
             state.house = localHouse;
             state.houseUpdatedAt = localHouseTs;
+          } else {
+            state.houseUpdatedAt = sanitizeSyncTs(remote.houseUpdatedAt);
           }
-          if (localMaxParentPtsTs > (remote.maxParentPointsUpdatedAt || 0) && typeof localMaxParentPts === 'number') {
+          if (localMaxParentPtsTs > sanitizeSyncTs(remote.maxParentPointsUpdatedAt) && typeof localMaxParentPts === 'number') {
             state.maxParentPoints = localMaxParentPts;
             state.maxParentPointsUpdatedAt = localMaxParentPtsTs;
+          } else {
+            state.maxParentPointsUpdatedAt = sanitizeSyncTs(remote.maxParentPointsUpdatedAt);
           }
 
-          const remotePinTs = remote.parentPinUpdatedAt || 0;
+          const remotePinTs = sanitizeSyncTs(remote.parentPinUpdatedAt);
           if (localPinTs > remotePinTs && String(localPin || '').length >= 4) {
             state.parentPin = localPin;
             state.parentPinUpdatedAt = localPinTs;
           } else if (remote.parentPin && String(remote.parentPin).length >= 4) {
+            state.parentPinUpdatedAt = remotePinTs;
             localStorage.setItem('b2ks_parent_pin', String(remote.parentPin));
             localStorage.setItem('b2ks_parent_pin_ts', String(remotePinTs));
           } else {
             state.parentPin = localStorage.getItem('b2ks_parent_pin') || '1234';
           }
+
+          const msgById = new Map<string, any>();
+          [...(state.familyMessages || []), ...localMsgs].forEach((fm: any) => {
+            if (fm && fm.id) msgById.set(fm.id, fm);
+          });
+          state.familyMessages = Array.from(msgById.values()).sort((a, b) => (b.ts || 0) - (a.ts || 0));
           pruneExpiredFamilyMessages();
           if (getUnreadMessageCount(getCurrentUser()) > prevUnread) AudioEngine.playTone(784, 'sine', 0.12, 0.06);
 
@@ -12801,21 +13127,25 @@ export function initB2KSGameEngine() {
               lm.comicReadStats?.completedIds || [],
               rm.comicReadStats?.completedIds || []
             );
-            const mergedLab = (lm.memberUpdatedAt || 0) === 0 && (rm.memberUpdatedAt || 0) === 0
+            const lmMemTs = sanitizeSyncTs(lm.memberUpdatedAt);
+            const rmMemTs = sanitizeSyncTs(rm.memberUpdatedAt);
+            const mergedLab = lmMemTs === 0 && rmMemTs === 0
               ? mergeCustomLabItems(lm.customLabItems, rm.customLabItems)
-              : ((lm.memberUpdatedAt || 0) >= (rm.memberUpdatedAt || 0) ? (lm.customLabItems || []) : (rm.customLabItems || []));
-            const mergedInv = (lm.memberUpdatedAt || 0) === 0 && (rm.memberUpdatedAt || 0) === 0
+              : (lmMemTs >= rmMemTs ? (lm.customLabItems || []) : (rm.customLabItems || []));
+            const mergedInv = lmMemTs === 0 && rmMemTs === 0
               ? unionStringLists(lm.inventory, rm.inventory)
-              : ((lm.memberUpdatedAt || 0) >= (rm.memberUpdatedAt || 0) ? (lm.inventory || []) : (rm.inventory || []));
+              : (lmMemTs >= rmMemTs ? (lm.inventory || []) : (rm.inventory || []));
             const mergedAch = mergeAchievementsList(lm.unlockedAchievements, rm.unlockedAchievements);
             const mergedWords = unionStringLists(lm.englishWordsUsed, rm.englishWordsUsed).slice(-2500);
             const maxTasksDone = Math.max(lm.completedTaskCount || 0, rm.completedTaskCount || 0);
-            const localIsNewer = (lm.memberUpdatedAt || 0) >= (rm.memberUpdatedAt || 0);
-            const localNameNewer = (lm.nameUpdatedAt || 0) >= (rm.nameUpdatedAt || 0);
+            const localIsNewer = lmMemTs >= rmMemTs;
+            const lmNameTs = sanitizeSyncTs(lm.nameUpdatedAt);
+            const rmNameTs = sanitizeSyncTs(rm.nameUpdatedAt);
+            const localNameNewer = lmNameTs >= rmNameTs;
             const resolvedName = localNameNewer ? (lm.name || rm.name) : (rm.name || lm.name);
-            const resolvedNameTs = Math.max(lm.nameUpdatedAt || 0, rm.nameUpdatedAt || 0);
-            const remotePtsTs = Math.max(rm.adminPointsUpdatedAt || 0, rm.pointsUpdatedAt || 0);
-            const localPtsTs = Math.max(lm.adminPointsUpdatedAt || 0, lm.pointsUpdatedAt || 0);
+            const resolvedNameTs = Math.max(lmNameTs, rmNameTs);
+            const remotePtsTs = Math.max(sanitizeSyncTs(rm.adminPointsUpdatedAt), sanitizeSyncTs(rm.pointsUpdatedAt));
+            const localPtsTs = Math.max(sanitizeSyncTs(lm.adminPointsUpdatedAt), sanitizeSyncTs(lm.pointsUpdatedAt));
             const remotePointsNewer = remotePtsTs > localPtsTs;
             const localPointsNewer = localPtsTs > remotePtsTs;
 
@@ -12882,19 +13212,20 @@ export function initB2KSGameEngine() {
                 rm.shirtPattern = lm.shirtPattern;
                 rm.pantsColor = lm.pantsColor;
                 rm.pantsStyle = lm.pantsStyle;
-                rm.memberUpdatedAt = lm.memberUpdatedAt;
+                rm.memberUpdatedAt = lmMemTs;
                 if (!remotePointsNewer) {
                   rm.points = lm.points;
-                  rm.pointsUpdatedAt = lm.pointsUpdatedAt;
-                  rm.adminPointsUpdatedAt = lm.adminPointsUpdatedAt;
+                  rm.pointsUpdatedAt = sanitizeSyncTs(lm.pointsUpdatedAt);
+                  rm.adminPointsUpdatedAt = sanitizeSyncTs(lm.adminPointsUpdatedAt);
                 }
               } else {
                 rm.name = resolvedName;
                 rm.nameUpdatedAt = resolvedNameTs;
+                rm.memberUpdatedAt = rmMemTs;
                 if (localPointsNewer) {
                   rm.points = lm.points;
-                  rm.pointsUpdatedAt = lm.pointsUpdatedAt;
-                  rm.adminPointsUpdatedAt = Math.max(rm.adminPointsUpdatedAt || 0, lm.adminPointsUpdatedAt || 0);
+                  rm.pointsUpdatedAt = sanitizeSyncTs(lm.pointsUpdatedAt);
+                  rm.adminPointsUpdatedAt = Math.max(sanitizeSyncTs(rm.adminPointsUpdatedAt), sanitizeSyncTs(lm.adminPointsUpdatedAt));
                 }
               }
             } else if (localIsNewer) {
@@ -12902,6 +13233,7 @@ export function initB2KSGameEngine() {
                 ...lm,
                 name: resolvedName,
                 nameUpdatedAt: resolvedNameTs,
+                memberUpdatedAt: lmMemTs,
                 pets: mergedPets,
                 petAccessories: mergedAcc,
                 unlockedZooAnimals: mergedZoo,
@@ -12917,12 +13249,13 @@ export function initB2KSGameEngine() {
               };
               if (remotePointsNewer) {
                 state.members[idx].points = rm.points;
-                state.members[idx].pointsUpdatedAt = rm.pointsUpdatedAt;
-                state.members[idx].adminPointsUpdatedAt = rm.adminPointsUpdatedAt;
+                state.members[idx].pointsUpdatedAt = sanitizeSyncTs(rm.pointsUpdatedAt);
+                state.members[idx].adminPointsUpdatedAt = sanitizeSyncTs(rm.adminPointsUpdatedAt);
               }
             } else {
               rm.name = resolvedName;
               rm.nameUpdatedAt = resolvedNameTs;
+              rm.memberUpdatedAt = rmMemTs;
               rm.pets = mergedPets;
               rm.petAccessories = mergedAcc;
               rm.unlockedZooAnimals = mergedZoo;
@@ -12938,8 +13271,8 @@ export function initB2KSGameEngine() {
               if (rm.comicReadStats) rm.comicReadStats.completedIds = mergedComics;
               if (localPointsNewer) {
                 rm.points = lm.points;
-                rm.pointsUpdatedAt = lm.pointsUpdatedAt;
-                rm.adminPointsUpdatedAt = lm.adminPointsUpdatedAt;
+                rm.pointsUpdatedAt = sanitizeSyncTs(lm.pointsUpdatedAt);
+                rm.adminPointsUpdatedAt = sanitizeSyncTs(lm.adminPointsUpdatedAt);
               }
             }
             ensureMemberProps(state.members[idx]);
@@ -12949,28 +13282,14 @@ export function initB2KSGameEngine() {
           });
 
           detectAndNotifyNewTasks();
-          snapshotSavedPointsMap();
-          const { englishQuestions: _omitSavedEq, ...localStatePayload } = state;
-          localStorage.setItem(getFamilyStorageKey(), JSON.stringify(localStatePayload));
-          persistPointsLedger();
-          persistDurableSecrets();
-          persistDurableMemberArchive();
-          lastHudSignature = '';
-          updateFamilyBrandingDOM();
-          updateHUD();
-          refreshOpenMemberViews();
-          notifySubscribers();
+          anyStateChanged = true;
+          anyHudOrBrandingChanged = true;
+          anyCurMemberChanged = true;
         }
-      })
-      .catch(() => {});
+      }
 
-    // Pull authoritative per-member snapshots for ALL members (ensures inventory, room decor, points & pets sync reliably across devices)
-    fetch(`${deviceConfig.firebaseUrl}/${fbBase}/member_data.json`, { cache: 'no-store' })
-      .then((r) => r.json())
-      .then((memberMap) => {
-        if (!memberMap || typeof memberMap !== 'object') return;
-        let changed = false;
-        let curMemberChanged = false;
+      // 2. Merge authoritative per-member snapshots for ALL members AFTER shared hydration
+      if (memberMap && typeof memberMap === 'object') {
         state.members.forEach((m) => {
           const remoteM = memberMap[m.id] as Member | undefined;
           if (!remoteM) return;
@@ -12985,46 +13304,46 @@ export function initB2KSGameEngine() {
           ) {
             m.pets = mergedPets;
             m.petAccessories = mergedAcc;
-            changed = true;
+            anyStateChanged = true;
           }
 
           const mergedZoo = unionStringLists(m.unlockedZooAnimals, remoteM.unlockedZooAnimals);
           if (mergedZoo.length !== (m.unlockedZooAnimals || []).length) {
             m.unlockedZooAnimals = mergedZoo;
-            changed = true;
+            anyStateChanged = true;
           }
           const mergedEngProg = mergeEnglishProgressMaps(m.englishProgress, remoteM.englishProgress);
           if (JSON.stringify(mergedEngProg) !== JSON.stringify(m.englishProgress)) {
             m.englishProgress = mergedEngProg;
-            changed = true;
+            anyStateChanged = true;
           }
           const mergedBibleProg = mergeBibleProgress(m.bibleProgress, remoteM.bibleProgress);
           if (JSON.stringify(mergedBibleProg) !== JSON.stringify(m.bibleProgress)) {
             m.bibleProgress = mergedBibleProg;
-            changed = true;
+            anyStateChanged = true;
           }
           const mergedAch = mergeAchievementsList(m.unlockedAchievements, remoteM.unlockedAchievements);
           if (mergedAch.length !== (m.unlockedAchievements || []).length) {
             m.unlockedAchievements = mergedAch;
-            changed = true;
+            anyStateChanged = true;
           }
           const mergedWords = unionStringLists(m.englishWordsUsed, remoteM.englishWordsUsed).slice(-2500);
           if (mergedWords.length !== (m.englishWordsUsed || []).length) {
             m.englishWordsUsed = mergedWords;
-            changed = true;
+            anyStateChanged = true;
           }
           if ((remoteM.completedTaskCount || 0) > (m.completedTaskCount || 0)) {
             m.completedTaskCount = remoteM.completedTaskCount;
-            changed = true;
+            anyStateChanged = true;
           }
           if ((remoteM.speakingLevel || 1) > (m.speakingLevel || 1)) {
             m.speakingLevel = remoteM.speakingLevel;
             m.speakingStreak = remoteM.speakingStreak || 0;
-            changed = true;
+            anyStateChanged = true;
           }
           if (remoteM.helperRobot && (!m.helperRobot || (remoteM.helperRobot.updatedAt || 0) > (m.helperRobot.updatedAt || 0))) {
             m.helperRobot = remoteM.helperRobot;
-            changed = true;
+            anyStateChanged = true;
           }
           const mergedComics = unionStringLists(
             m.comicReadStats?.completedIds || [],
@@ -13032,28 +13351,34 @@ export function initB2KSGameEngine() {
           );
           if (m.comicReadStats && mergedComics.length !== m.comicReadStats.completedIds.length) {
             m.comicReadStats.completedIds = mergedComics;
-            changed = true;
+            anyStateChanged = true;
           }
 
-          const remotePtsTs = Math.max(remoteM.adminPointsUpdatedAt || 0, remoteM.pointsUpdatedAt || 0);
-          const localPtsTs = Math.max(m.adminPointsUpdatedAt || 0, m.pointsUpdatedAt || 0);
+          const remotePtsTs = Math.max(sanitizeSyncTs(remoteM.adminPointsUpdatedAt), sanitizeSyncTs(remoteM.pointsUpdatedAt));
+          const localPtsTs = Math.max(sanitizeSyncTs(m.adminPointsUpdatedAt), sanitizeSyncTs(m.pointsUpdatedAt));
           if (remotePtsTs > localPtsTs && typeof remoteM.points === 'number') {
             m.points = remoteM.points;
-            m.pointsUpdatedAt = remoteM.pointsUpdatedAt || remotePtsTs;
-            m.adminPointsUpdatedAt = Math.max(m.adminPointsUpdatedAt || 0, remoteM.adminPointsUpdatedAt || 0);
-            changed = true;
+            m.pointsUpdatedAt = sanitizeSyncTs(remoteM.pointsUpdatedAt) || remotePtsTs;
+            m.adminPointsUpdatedAt = Math.max(sanitizeSyncTs(m.adminPointsUpdatedAt), sanitizeSyncTs(remoteM.adminPointsUpdatedAt));
+            anyStateChanged = true;
+            if (m.id === curId) anyCurMemberChanged = true;
           }
 
-          if ((remoteM.nameUpdatedAt || 0) > (m.nameUpdatedAt || 0) && remoteM.name) {
+          const rNameTs = sanitizeSyncTs(remoteM.nameUpdatedAt);
+          const lNameTs = sanitizeSyncTs(m.nameUpdatedAt);
+          if (rNameTs > lNameTs && remoteM.name) {
             m.name = remoteM.name;
-            m.nameUpdatedAt = remoteM.nameUpdatedAt;
-            changed = true;
+            m.nameUpdatedAt = rNameTs;
+            anyStateChanged = true;
+            if (m.id === curId) anyCurMemberChanged = true;
           }
 
-          if ((remoteM.memberUpdatedAt || 0) > (m.memberUpdatedAt || 0)) {
-            if (remoteM.name && (remoteM.nameUpdatedAt || 0) >= (m.nameUpdatedAt || 0)) {
+          const rMemTs = sanitizeSyncTs(remoteM.memberUpdatedAt);
+          const lMemTs = sanitizeSyncTs(m.memberUpdatedAt);
+          if (rMemTs > lMemTs) {
+            if (remoteM.name && rNameTs >= lNameTs) {
               m.name = remoteM.name;
-              if (typeof remoteM.nameUpdatedAt === 'number') m.nameUpdatedAt = remoteM.nameUpdatedAt;
+              if (typeof remoteM.nameUpdatedAt === 'number') m.nameUpdatedAt = rNameTs;
             }
             m.age = remoteM.age || m.age;
             m.role = remoteM.role || m.role;
@@ -13095,31 +13420,87 @@ export function initB2KSGameEngine() {
             if (m.scene !== 'neighborhood') {
               m.isDrivingVehicle = false;
             }
-            m.memberUpdatedAt = remoteM.memberUpdatedAt;
-            lastPushedMemberUpdatedAt[m.id] = Math.max(lastPushedMemberUpdatedAt[m.id] || 0, remoteM.memberUpdatedAt || 0);
-            if (m.id === curId) curMemberChanged = true;
-            changed = true;
+            m.memberUpdatedAt = rMemTs;
+            lastPushedMemberUpdatedAt[m.id] = Math.max(lastPushedMemberUpdatedAt[m.id] || 0, rMemTs);
+            if (m.id === curId) anyCurMemberChanged = true;
+            anyStateChanged = true;
           }
           const mergedGParts = unionStringLists(m.ownedGarageParts || [], remoteM.ownedGarageParts || []);
           if (mergedGParts.length !== (m.ownedGarageParts || []).length) {
             m.ownedGarageParts = mergedGParts;
-            changed = true;
+            anyStateChanged = true;
           }
           ensureMemberProps(m);
         });
-        if (changed) {
-          snapshotSavedPointsMap();
-          const { englishQuestions: _omitMemberSyncEq, ...localPayload2 } = state;
-          localStorage.setItem(getFamilyStorageKey(), JSON.stringify(localPayload2));
-          persistPointsLedger();
-          persistDurableMemberArchive();
-          lastHudSignature = '';
-          updateHUD();
-          if (curMemberChanged) refreshOpenMemberViews();
-          notifySubscribers();
+      }
+
+      // 3. Apply authoritative auth_meta LAST so stale shared.json never overrides passwords/PIN/familyName
+      if (meta && typeof meta === 'object') {
+        const mFamTs = sanitizeSyncTs(meta.familyNameUpdatedAt);
+        const mPwTs = sanitizeSyncTs(meta.gamePasswordUpdatedAt);
+        const mPinTs = sanitizeSyncTs(meta.parentPinUpdatedAt);
+        const mVisTs = sanitizeSyncTs(meta.visitorSettingsUpdatedAt);
+        if (mFamTs > sanitizeSyncTs(state.familyNameUpdatedAt) && meta.familyName) {
+          state.familyName = String(meta.familyName);
+          state.familyNameUpdatedAt = mFamTs;
+          anyStateChanged = true;
+          anyHudOrBrandingChanged = true;
         }
-      })
-      .catch(() => {});
+        if (mPwTs > sanitizeSyncTs(state.gamePasswordUpdatedAt) && meta.gamePassword) {
+          state.gamePassword = String(meta.gamePassword);
+          state.gamePasswordUpdatedAt = mPwTs;
+          anyStateChanged = true;
+        }
+        if (mPinTs > sanitizeSyncTs(state.parentPinUpdatedAt) && meta.parentPin) {
+          state.parentPin = String(meta.parentPin);
+          state.parentPinUpdatedAt = mPinTs;
+          anyStateChanged = true;
+        }
+        if (mVisTs > sanitizeSyncTs(state.visitorSettingsUpdatedAt)) {
+          state.allowVisitors = meta.allowVisitors !== false;
+          if (typeof meta.visitorPasscode === 'string') {
+            state.visitorPasscode = meta.visitorPasscode;
+          }
+          state.visitorSettingsUpdatedAt = mVisTs;
+          anyStateChanged = true;
+        }
+      }
+
+      if (sharedFetchedOk) {
+        hasCompletedInitialPull = true;
+      }
+
+      if (anyStateChanged) {
+        snapshotSavedPointsMap();
+        snapshotPushedMemberTimestamps();
+        snapshotSyncedFieldSigs();
+        snapshotMemberPersistentSigs();
+        const { englishQuestions: _omitSyncEq, ...localStatePayload } = state;
+        try {
+          localStorage.setItem(getFamilyStorageKey(), JSON.stringify(localStatePayload));
+        } catch {
+          // ignore quota error
+        }
+        persistPointsLedger();
+        persistDurableSecrets();
+        persistDurableMemberArchive();
+        lastHudSignature = '';
+        if (anyHudOrBrandingChanged) updateFamilyBrandingDOM();
+        updateHUD();
+        if (anyCurMemberChanged) refreshOpenMemberViews();
+        notifySubscribers();
+      }
+
+      if (isGameUnlocked && hasCompletedInitialPull) {
+        checkDailyAllowance(true);
+      }
+    };
+
+    activePullPromise = runPull()
+      .catch(() => {})
+      .finally(() => {
+        activePullPromise = null;
+      });
 
     // Pull shared global English bank metadata only when changed (saves bandwidth on 1,920-question bank)
     const nowMetaCheck = Date.now();
@@ -13459,6 +13840,7 @@ export function initB2KSGameEngine() {
         })
         .catch(() => {});
     }
+    return activePullPromise;
   }
 
   window.setInterval(pullFromFirebase, 2500);
