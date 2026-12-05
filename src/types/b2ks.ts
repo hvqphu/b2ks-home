@@ -715,6 +715,7 @@ export interface Member {
   isDrivingVehicle?: boolean;
   altitude?: number;
   memberUpdatedAt?: number;
+  positionResetAt?: number;
   nameUpdatedAt?: number;
   pointsUpdatedAt?: number;
   adminPointsUpdatedAt?: number;
@@ -857,7 +858,8 @@ export interface ActivityLogEntry {
     | 'admin_points'
     | 'read_comic'
     | 'member_add'
-    | 'member_remove';
+    | 'member_remove'
+    | 'member_reset_pos';
   detail: string;
   taskId?: number;
   pointsDelta?: number;
@@ -1103,6 +1105,8 @@ export interface B2KSBridge {
   updateMemberProfile?: (memberId: string, updates: { name?: string; age?: number; role?: string }) => { ok: boolean; msg: string };
   addMember?: (name: string, role: string, age?: number) => { ok: boolean; msg: string; member?: Member };
   removeMember?: (memberId: string) => { ok: boolean; msg: string };
+  resetMemberPosition?: (memberId: string) => { ok: boolean; msg: string };
+  resetAllMemberPositions?: () => { ok: boolean; count: number; msg: string };
   fetchOtherFamiliesDirectory?: () => Promise<OtherFamilySummary[]>;
   getBgmTheme?: () => BgmThemeId;
   setBgmTheme?: (themeId: BgmThemeId) => void;

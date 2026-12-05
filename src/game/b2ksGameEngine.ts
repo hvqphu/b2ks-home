@@ -616,6 +616,7 @@ export function initB2KSGameEngine() {
       m.englishQuizHistory?.length || 0, m.unlockedAchievements?.length || 0, m.completedTaskCount || 0,
       m.speakingLevel || 1, m.speakingStreak || 0, m.helperRobot || null,
       m.ownedGarageParts || [], m.garageVehicles || [], m.activeVehicleId ?? null, m.parkedVehicleSlots || {},
+      m.positionResetAt || 0,
       m.appliedPayoutIds?.length || 0, m.comicReadStats?.completedIds?.length || 0
     ]);
   }
@@ -3412,6 +3413,12 @@ export function initB2KSGameEngine() {
           garageVehicles: m.garageVehicles || prev?.garageVehicles || [],
           activeVehicleId: m.activeVehicleId ?? prev?.activeVehicleId ?? null,
           parkedVehicleSlots: m.parkedVehicleSlots || prev?.parkedVehicleSlots || {},
+          positionResetAt: m.positionResetAt || 0,
+          scene: m.scene || 'neighborhood',
+          privateRoomId: m.privateRoomId ?? null,
+          x: m.x,
+          y: m.y,
+          dir: m.dir || 'down',
           appliedPayoutIds: unionStringLists(prev?.appliedPayoutIds || [], m.appliedPayoutIds || []).slice(-250)
         };
       });
@@ -3537,6 +3544,17 @@ export function initB2KSGameEngine() {
         }
         if (Array.isArray(entry.ownedGarageParts)) {
           m.ownedGarageParts = unionStringLists(m.ownedGarageParts || [], entry.ownedGarageParts);
+        }
+        const entryResetTs = sanitizeSyncTs(entry.positionResetAt);
+        if (entryResetTs > sanitizeSyncTs(m.positionResetAt)) {
+          m.positionResetAt = entryResetTs;
+          m.scene = entry.scene || 'neighborhood';
+          m.privateRoomId = entry.privateRoomId ?? null;
+          if (typeof entry.x === 'number' && Number.isFinite(entry.x)) m.x = entry.x;
+          if (typeof entry.y === 'number' && Number.isFinite(entry.y)) m.y = entry.y;
+          if (entry.dir) m.dir = entry.dir;
+          m.isDrivingVehicle = false;
+          m.altitude = 0;
         }
         ensureMemberProps(m);
       });
@@ -3796,6 +3814,7 @@ export function initB2KSGameEngine() {
           speech: cur.speech || null,
           isDrivingVehicle: Boolean(liveVeh),
           activeVehicle: liveVeh,
+          positionResetAt: sanitizeSyncTs(cur.positionResetAt),
           ts: liveTs
         })
       }).catch(() => {});
@@ -10144,6 +10163,52 @@ export function initB2KSGameEngine() {
       saveGame(true);
       return { ok: true, msg: `🗑️ Đã xóa thành viên "${target.name}" khỏi gia đình.` };
     },
+    resetMemberPosition: (memberId: string) => {
+      const target = state.members.find((m) => m.id === memberId);
+      if (!target) return { ok: false, msg: 'Không tìm thấy thành viên cần reset vị trí!' };
+      const now = Math.max(Date.now(), (target.positionResetAt || 0) + 1, (target.memberUpdatedAt || 0) + 1);
+      const gatePos = resolveHouseGateSpawnPosition(0, 1);
+      applyPositionResetToMember(target, gatePos, now, target.id === getCurrentUser().id);
+      touchMemberData(target, now);
+      pushResetLivePosToFirebase(target, now);
+      logActivity({
+        memberId: target.id,
+        memberName: target.name,
+        action: 'member_reset_pos',
+        detail: `${getCurrentUser().name} đã reset vị trí của ${target.name} về trước cổng nhà`
+      });
+      lastHudSignature = '';
+      AudioEngine.playSuccess();
+      updateHUD();
+      saveGame(true);
+      notifySubscribers();
+      return { ok: true, msg: `🏠 Đã đưa ${target.name} về trước cổng nhà!` };
+    },
+    resetAllMemberPositions: () => {
+      if (!state.members.length) return { ok: false, count: 0, msg: 'Không có thành viên nào trong gia đình!' };
+      const total = state.members.length;
+      const baseNow = Date.now();
+      const curIdNow = getCurrentUser().id;
+      state.members.forEach((m, idx) => {
+        const ts = Math.max(baseNow, (m.positionResetAt || 0) + 1, (m.memberUpdatedAt || 0) + 1);
+        const gatePos = resolveHouseGateSpawnPosition(idx, total);
+        applyPositionResetToMember(m, gatePos, ts, m.id === curIdNow);
+        touchMemberData(m, ts);
+        pushResetLivePosToFirebase(m, ts);
+      });
+      logActivity({
+        memberId: curIdNow,
+        memberName: getCurrentUser().name,
+        action: 'member_reset_pos',
+        detail: `${getCurrentUser().name} đã reset vị trí toàn bộ ${total} thành viên về trước cổng nhà`
+      });
+      lastHudSignature = '';
+      AudioEngine.playSuccess();
+      updateHUD();
+      saveGame(true);
+      notifySubscribers();
+      return { ok: true, count: total, msg: `🏠 Đã đưa toàn bộ ${total} thành viên về trước cổng nhà!` };
+    },
     fetchOtherFamiliesDirectory: () => fetchOtherFamiliesDirectoryInternal(),
     getBgmTheme: () => AudioEngine.themeId,
     setBgmTheme: (themeId: BgmThemeId) => {
@@ -12791,6 +12856,7 @@ export function initB2KSGameEngine() {
               m.pointsUpdatedAt = sanitizeSyncTs(m.pointsUpdatedAt);
               m.adminPointsUpdatedAt = sanitizeSyncTs(m.adminPointsUpdatedAt);
               m.memberUpdatedAt = sanitizeSyncTs(m.memberUpdatedAt);
+              m.positionResetAt = sanitizeSyncTs(m.positionResetAt);
               m.nameUpdatedAt = sanitizeSyncTs(m.nameUpdatedAt);
               if (!m.scene) m.scene = 'neighborhood';
               if (m.scene === 'neighborhood') {
@@ -12941,6 +13007,103 @@ export function initB2KSGameEngine() {
 
   function mergeAccessoryLists(a: string[] = [], b: string[] = []): string[] {
     return Array.from(new Set([...(a || []), ...(b || [])]));
+  }
+
+  function resolveHouseGateSpawnPosition(slotIndex = 0, totalSlots = 1): { x: number; y: number; dir: 'down' | 'up' | 'left' | 'right' } {
+    const allLocs = resolveNeighborhoodLocations(state, true);
+    const houseLoc = allLocs.find((l) => l.id === 'house');
+    const plot = PLOTS[state.house?.plotIndex ?? 1] || PLOTS[1];
+    const ent = houseLoc ? getLocationEntrancePos(houseLoc) : { x: plot.x, y: plot.y + 85 };
+    const hRot = houseLoc?.rotY || 0;
+    const fwdX = Math.sin(hRot);
+    const fwdY = Math.cos(hRot);
+    const perpX = Math.cos(hRot);
+    const perpY = -Math.sin(hRot);
+    const spreadOffset = totalSlots > 1 ? (slotIndex - (totalSlots - 1) / 2) * 26 : 0;
+
+    let gx = Math.round(ent.x + fwdX * 22 + perpX * spreadOffset);
+    let gy = Math.round(ent.y + fwdY * 22 + perpY * spreadOffset);
+    gx = Math.max(50, Math.min(STREET_WORLD.width - 50, gx));
+    gy = Math.max(275, Math.min(STREET_WORLD.height - 50, gy));
+
+    if (isPointInBlockedWater(gx, gy, state.mapTheme)) {
+      let foundSafe = false;
+      const radii = [0, 24, 48, 76, 110, 150];
+      for (const r of radii) {
+        const steps = r === 0 ? 1 : 12;
+        for (let i = 0; i < steps; i++) {
+          const ang = (i / steps) * Math.PI * 2;
+          const cx = Math.max(50, Math.min(STREET_WORLD.width - 50, Math.round(ent.x + Math.cos(ang) * r)));
+          const cy = Math.max(275, Math.min(STREET_WORLD.height - 50, Math.round(ent.y + Math.sin(ang) * r)));
+          if (!isPointInBlockedWater(cx, cy, state.mapTheme)) {
+            gx = cx;
+            gy = cy;
+            foundSafe = true;
+            break;
+          }
+        }
+        if (foundSafe) break;
+      }
+    }
+
+    const dir: 'down' | 'up' | 'left' | 'right' =
+      Math.abs(fwdX) > Math.abs(fwdY) ? (fwdX > 0 ? 'right' : 'left') : fwdY >= 0 ? 'down' : 'up';
+    return { x: gx, y: gy, dir };
+  }
+
+  function applyPositionResetToMember(
+    target: Member,
+    pos: { x: number; y: number; dir?: string },
+    resetTs: number,
+    isLocalCurrentUser: boolean
+  ) {
+    target.scene = 'neighborhood';
+    target.privateRoomId = null;
+    target.x = Number.isFinite(pos.x) ? pos.x : 1020;
+    target.y = Number.isFinite(pos.y) ? pos.y : 680;
+    target.dir = pos.dir || 'down';
+    target.isDrivingVehicle = false;
+    target.altitude = 0;
+    target.positionResetAt = resetTs;
+    memberMoveState.delete(target.id);
+
+    if (isLocalCurrentUser) {
+      if (visitingWorld) {
+        visitingWorld = null;
+        visitorPresenceMap = {};
+        visitorMessages = [];
+      }
+      activePrivateRoomId = null;
+      controller3d?.clearTapTarget?.();
+      exitVehicleOnSceneOrMemberChange(target);
+      deployedVehicles = deployedVehicles.filter(
+        (dv) => dv.ownerMemberId !== target.id || (Boolean(dv.parkedLotId) && !isPointInBlockedWater(dv.x, dv.y, state.mapTheme))
+      );
+      syncPrivateRoomToolbar();
+    }
+  }
+
+  function pushResetLivePosToFirebase(target: Member, resetTs: number) {
+    if (!deviceConfig.firebaseUrl) return;
+    const fbBase = getFirebaseBasePath();
+    livePosTimestamps.set(target.id, resetTs);
+    fetch(`${deviceConfig.firebaseUrl}/${fbBase}/live_pos/${target.id}.json`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        x: Math.round(target.x),
+        y: Math.round(target.y),
+        dir: target.dir || 'down',
+        scene: target.scene || 'neighborhood',
+        privateRoomId: null,
+        speech: target.speech || null,
+        isDrivingVehicle: false,
+        activeVehicle: null,
+        altitude: 0,
+        positionResetAt: resetTs,
+        ts: resetTs
+      })
+    }).catch(() => {});
   }
 
   function refreshOpenMemberViews() {
@@ -13120,9 +13283,32 @@ export function initB2KSGameEngine() {
           if (Array.isArray(remote.members)) {
             remote.members.forEach((rm: Member) => {
               const lm = state.members.find((x) => x.id === rm.id);
-              if (lm && sanitizeSyncTs(rm.nameUpdatedAt) > sanitizeSyncTs(lm.nameUpdatedAt) && rm.name) {
+              if (!lm) return;
+              if (sanitizeSyncTs(rm.nameUpdatedAt) > sanitizeSyncTs(lm.nameUpdatedAt) && rm.name) {
                 lm.name = rm.name;
                 lm.nameUpdatedAt = sanitizeSyncTs(rm.nameUpdatedAt);
+                anyStateChanged = true;
+              }
+              const rResetTs = sanitizeSyncTs(rm.positionResetAt);
+              if (rResetTs > sanitizeSyncTs(lm.positionResetAt)) {
+                const fallbackGate = resolveHouseGateSpawnPosition(0, 1);
+                applyPositionResetToMember(
+                  lm,
+                  {
+                    x: Number.isFinite(Number(rm.x)) ? Number(rm.x) : fallbackGate.x,
+                    y: Number.isFinite(Number(rm.y)) ? Number(rm.y) : fallbackGate.y,
+                    dir: rm.dir || fallbackGate.dir
+                  },
+                  rResetTs,
+                  lm.id === curId
+                );
+                if (lm.id === curId) {
+                  pushResetLivePosToFirebase(lm, rResetTs);
+                  showToast('🏠 Phụ huynh đã đưa bạn về trước cổng nhà!');
+                  AudioEngine.playTone(660, 'sine', 0.14, 0.06);
+                  anyCurMemberChanged = true;
+                  anyHudOrBrandingChanged = true;
+                }
                 anyStateChanged = true;
               }
             });
@@ -13314,12 +13500,32 @@ export function initB2KSGameEngine() {
 
             const mergedGarageParts = unionStringLists(lm.ownedGarageParts, rm.ownedGarageParts);
             if (rm.id === curId && localMe) {
-              rm.x = localMe.x;
-              rm.y = localMe.y;
-              rm.dir = localMe.dir;
-              rm.scene = localMe.scene;
-              rm.privateRoomId = localMe.privateRoomId;
-              rm.isDrivingVehicle = localMe.isDrivingVehicle;
+              const rResetTs = sanitizeSyncTs(rm.positionResetAt);
+              const lResetTs = sanitizeSyncTs(localMe.positionResetAt);
+              if (rResetTs > lResetTs) {
+                const fallbackGate = resolveHouseGateSpawnPosition(0, 1);
+                applyPositionResetToMember(
+                  rm,
+                  {
+                    x: Number.isFinite(Number(rm.x)) ? Number(rm.x) : fallbackGate.x,
+                    y: Number.isFinite(Number(rm.y)) ? Number(rm.y) : fallbackGate.y,
+                    dir: rm.dir || fallbackGate.dir
+                  },
+                  rResetTs,
+                  true
+                );
+                pushResetLivePosToFirebase(rm, rResetTs);
+                showToast('🏠 Phụ huynh đã đưa bạn về trước cổng nhà!');
+                AudioEngine.playTone(660, 'sine', 0.14, 0.06);
+              } else {
+                rm.x = localMe.x;
+                rm.y = localMe.y;
+                rm.dir = localMe.dir;
+                rm.scene = localMe.scene;
+                rm.privateRoomId = localMe.privateRoomId;
+                rm.isDrivingVehicle = localMe.isDrivingVehicle;
+                rm.positionResetAt = lResetTs;
+              }
               rm.pets = mergedPets;
               rm.petAccessories = mergedAcc;
               rm.unlockedZooAnimals = mergedZoo;
@@ -13392,8 +13598,20 @@ export function initB2KSGameEngine() {
                 }
               }
             } else if (localIsNewer) {
+              const rResetTs = sanitizeSyncTs(rm.positionResetAt);
+              const lResetTs = sanitizeSyncTs(lm.positionResetAt);
               state.members[idx] = {
                 ...lm,
+                ...(rResetTs > lResetTs
+                  ? {
+                      x: rm.x,
+                      y: rm.y,
+                      dir: rm.dir || 'down',
+                      scene: rm.scene || 'neighborhood',
+                      privateRoomId: rm.privateRoomId ?? null,
+                      positionResetAt: rResetTs,
+                    }
+                  : {}),
                 name: resolvedName,
                 nameUpdatedAt: resolvedNameTs,
                 memberUpdatedAt: lmMemTs,
@@ -13591,6 +13809,28 @@ export function initB2KSGameEngine() {
           const mergedGParts = unionStringLists(m.ownedGarageParts || [], remoteM.ownedGarageParts || []);
           if (mergedGParts.length !== (m.ownedGarageParts || []).length) {
             m.ownedGarageParts = mergedGParts;
+            anyStateChanged = true;
+          }
+          const rResetTs = sanitizeSyncTs(remoteM.positionResetAt);
+          if (rResetTs > sanitizeSyncTs(m.positionResetAt)) {
+            const fallbackGate = resolveHouseGateSpawnPosition(0, 1);
+            applyPositionResetToMember(
+              m,
+              {
+                x: Number.isFinite(Number(remoteM.x)) ? Number(remoteM.x) : fallbackGate.x,
+                y: Number.isFinite(Number(remoteM.y)) ? Number(remoteM.y) : fallbackGate.y,
+                dir: remoteM.dir || fallbackGate.dir
+              },
+              rResetTs,
+              m.id === curId
+            );
+            if (m.id === curId) {
+              pushResetLivePosToFirebase(m, rResetTs);
+              showToast('🏠 Phụ huynh đã đưa bạn về trước cổng nhà!');
+              AudioEngine.playTone(660, 'sine', 0.14, 0.06);
+              anyCurMemberChanged = true;
+              anyHudOrBrandingChanged = true;
+            }
             anyStateChanged = true;
           }
           ensureMemberProps(m);
@@ -13990,13 +14230,18 @@ export function initB2KSGameEngine() {
               presenceChanged = true;
             }
             if (m.id !== curId) {
-              m.x = entry.x;
-              m.y = entry.y;
-              m.dir = entry.dir || 'down';
-              m.scene = entry.scene || 'neighborhood';
-              m.privateRoomId = entry.privateRoomId || null;
-              m.isDrivingVehicle = Boolean(entry.isDrivingVehicle && m.scene === 'neighborhood');
-              m.altitude = typeof entry.altitude === 'number' ? entry.altitude : 0;
+              const entryResetTs = sanitizeSyncTs(entry.positionResetAt);
+              const localResetTs = sanitizeSyncTs(m.positionResetAt);
+              if (entryResetTs >= localResetTs) {
+                if (entryResetTs > localResetTs) m.positionResetAt = entryResetTs;
+                m.x = entry.x;
+                m.y = entry.y;
+                m.dir = entry.dir || 'down';
+                m.scene = entry.scene || 'neighborhood';
+                m.privateRoomId = entry.privateRoomId || null;
+                m.isDrivingVehicle = Boolean(entry.isDrivingVehicle && m.scene === 'neighborhood');
+                m.altitude = typeof entry.altitude === 'number' ? entry.altitude : 0;
+              }
               if (entry.speech && Date.now() < entry.speech.expiresAt) m.speech = entry.speech;
             }
           });
@@ -14028,6 +14273,7 @@ export function initB2KSGameEngine() {
         scene: cur.scene || 'neighborhood', privateRoomId: cur.privateRoomId || null,
         isDrivingVehicle: Boolean(liveVeh), activeVehicle: liveVeh,
         altitude: liveVeh && isFlyingVehicle(liveVeh) ? Number(flyingAltitude.toFixed(2)) : 0,
+        positionResetAt: sanitizeSyncTs(cur.positionResetAt),
         speech: cur.speech || null, ts
       })
     }).catch(() => {});

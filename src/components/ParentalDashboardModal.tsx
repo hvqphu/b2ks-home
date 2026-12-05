@@ -76,6 +76,7 @@ import {
   getTerrainLayoutConfig,
   getThemePresetBuildingLayouts,
   getThemePresetDecorativeBuildings,
+  isPointInBlockedWater,
   normalizeBillboardSettings,
   normalizeDecorativeBuildings,
   normalizeMapTerrainTheme,
@@ -1075,6 +1076,48 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          {(() => {
+            const stuckInWaterMembers = state.members.filter(
+              (m) => m.scene === 'neighborhood' && isPointInBlockedWater(m.x, m.y, state.mapTheme)
+            );
+            if (stuckInWaterMembers.length === 0) return null;
+            return (
+              <div className="rounded-xl border-2 border-rose-500 bg-rose-50 p-3 flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex items-start gap-2 min-w-0">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <div className="text-xs text-rose-950">
+                    <div className="font-extrabold">
+                      Phát hiện thành viên đang ở vùng sông / hồ:{' '}
+                      {stuckInWaterMembers.map((m) => m.name).join(', ')}
+                    </div>
+                    <div className="text-[11px] text-rose-800">
+                      Bấm nút bên cạnh để đưa nhân vật quay về đứng an toàn trước cổng nhà ngay.
+                    </div>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {stuckInWaterMembers.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        const res = bridge.resetMemberPosition?.(m.id);
+                        if (res) {
+                          bridge.showToast(res.msg);
+                          forceRefresh();
+                        }
+                      }}
+                      className="btn btn-sm btn-primary shrink-0"
+                    >
+                      <MapPin className="w-3.5 h-3.5" />
+                      <span>Đưa {m.name} về cổng nhà</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
+
           {tab === 'charts' && (
             <>
               {/* Friendly Sibling Leaderboard */}
@@ -1109,9 +1152,26 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                                 </div>
                               </div>
                             </div>
-                            <span className="text-base font-bold text-amber-600 tabular-nums">
-                              {kid.points}⭐
-                            </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const res = bridge.resetMemberPosition?.(kid.id);
+                                  if (res) {
+                                    bridge.showToast(res.msg);
+                                    forceRefresh();
+                                  }
+                                }}
+                                title={`Đưa ${kid.name} về trước cổng nhà`}
+                                className="px-2 py-1 rounded-lg border border-sky-400 bg-sky-50 hover:bg-sky-100 text-sky-900 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                              >
+                                <MapPin className="w-3 h-3" />
+                                <span>Về cổng nhà</span>
+                              </button>
+                              <span className="text-base font-bold text-amber-600 tabular-nums">
+                                {kid.points}⭐
+                              </span>
+                            </div>
                           </div>
                           <div className="flex flex-wrap gap-1 pt-1 border-t border-slate-100">
                             {([4, 5, 6, 7, 8, 9] as const).map((g) => {
@@ -2507,11 +2567,28 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-bold text-sm text-[#2C3E50] flex items-center gap-1.5">
                     <UserCog className="w-4 h-4 text-indigo-600" />
-                    <span>Quản Lý Thành Viên Gia Đình (Thêm / Bớt / Sửa Hồ Sơ)</span>
+                    <span>Quản Lý Thành Viên Gia Đình (Thêm / Bớt / Sửa Hồ Sơ / Reset Vị Trí)</span>
                   </h3>
-                  <span className="text-[11px] font-semibold text-slate-500">
-                    Tổng cộng: {state.members.length} thành viên
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-semibold text-slate-500">
+                      Tổng cộng: {state.members.length} thành viên
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const res = bridge.resetAllMemberPositions?.();
+                        if (res) {
+                          bridge.showToast(res.msg);
+                          forceRefresh();
+                        }
+                      }}
+                      title="Đưa tất cả thành viên về đứng trước cổng nhà"
+                      className="btn btn-sm bg-sky-100 text-sky-900 border border-sky-400 hover:bg-sky-200 text-[11px]"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Reset vị trí cả nhà về cổng</span>
+                    </button>
+                  </div>
                 </div>
 
                 {/* Add New Member Bar */}
@@ -2604,6 +2681,8 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                     const isLastParent = bridge.isParent(m) && parentCount <= 1;
                     const canRemove = !isSelf && !isLastParent && state.members.length > 1;
                     const isConfirmingDel = confirmDeleteMemberId === m.id;
+                    const isStuckWater = m.scene === 'neighborhood' && isPointInBlockedWater(m.x, m.y, state.mapTheme);
+                    const locLabel = bridge.getMemberLocationLabel?.(m) || (m.scene === 'neighborhood' ? '🏘️ Khu phố' : '🏠 Trong nhà');
                     return (
                       <div key={m.id} className="rounded-xl border-2 border-slate-300 bg-slate-50 p-2.5 space-y-1.5">
                         <div className="flex items-center justify-between text-xs font-bold gap-1">
@@ -2611,6 +2690,16 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                             {m.outfit || '🙂'} {m.name} {isSelf ? <span className="text-[10px] text-emerald-700">(Bạn)</span> : null}
                           </span>
                           <span className="text-[10.5px] text-amber-700 shrink-0">{m.points}⭐</span>
+                        </div>
+                        <div className="flex items-center justify-between gap-1 text-[10.5px]">
+                          <span className="truncate text-slate-600" title={`${locLabel} (${Math.round(m.x)}, ${Math.round(m.y)})`}>
+                            📍 {locLabel}
+                          </span>
+                          {isStuckWater && (
+                            <span className="px-1.5 py-0.2 rounded bg-rose-100 text-rose-800 border border-rose-300 font-bold text-[9.5px] shrink-0">
+                              ⚠️ Kẹt nước
+                            </span>
+                          )}
                         </div>
                         <input
                           type="text"
@@ -2708,6 +2797,25 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                             </button>
                           )}
                         </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const res = bridge.resetMemberPosition?.(m.id);
+                            if (res) {
+                              bridge.showToast(res.msg);
+                              forceRefresh();
+                            }
+                          }}
+                          title={`Đưa ${m.name} về đứng trước cổng nhà`}
+                          className={`btn btn-sm w-full justify-center text-[11px] ${
+                            isStuckWater
+                              ? 'bg-rose-600 text-white border border-rose-800 hover:bg-rose-700'
+                              : 'bg-sky-100 text-sky-900 border border-sky-400 hover:bg-sky-200'
+                          }`}
+                        >
+                          <MapPin className="w-3.5 h-3.5" />
+                          <span>{isStuckWater ? '🆘 Giải cứu về cổng nhà' : 'Reset vị trí về cổng nhà'}</span>
+                        </button>
                       </div>
                     );
                   })}
