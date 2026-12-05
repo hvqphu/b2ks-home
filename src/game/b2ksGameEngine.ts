@@ -673,6 +673,53 @@ export function initB2KSGameEngine() {
   let lastVisitorMessagesSig = '';
   let lastTasksModalListSig = '';
   const keys: Record<string, boolean> = {};
+  const keyCodes: Record<string, boolean> = {};
+  const CODE_TO_GAME_KEY: Record<string, string> = {
+    KeyW: 'w',
+    KeyA: 'a',
+    KeyS: 's',
+    KeyD: 'd',
+    KeyE: 'e',
+    KeyQ: 'q',
+    KeyR: 'r',
+    KeyF: 'f',
+    Space: ' ',
+    ShiftLeft: 'shift',
+    ShiftRight: 'shift',
+    ArrowUp: 'arrowup',
+    ArrowDown: 'arrowdown',
+    ArrowLeft: 'arrowleft',
+    ArrowRight: 'arrowright',
+    PageUp: 'pageup',
+    PageDown: 'pagedown'
+  };
+  const isSteerLeftKeyDown = () => Boolean(keys['a'] || keys['arrowleft'] || keyCodes['KeyA'] || keyCodes['ArrowLeft']);
+  const isSteerRightKeyDown = () => Boolean(keys['d'] || keys['arrowright'] || keyCodes['KeyD'] || keyCodes['ArrowRight']);
+  const isGasKeyDown = () => Boolean(keys['w'] || keys['arrowup'] || keyCodes['KeyW'] || keyCodes['ArrowUp']);
+  const isBrakeKeyDown = () => Boolean(keys['s'] || keys['arrowdown'] || keyCodes['KeyS'] || keyCodes['ArrowDown']);
+  const isFlightClimbKeyDown = () =>
+    Boolean(
+      keys[' '] ||
+        keys['e'] ||
+        keys['r'] ||
+        keys['pageup'] ||
+        keyCodes['Space'] ||
+        keyCodes['KeyE'] ||
+        keyCodes['KeyR'] ||
+        keyCodes['PageUp']
+    );
+  const isFlightDescendKeyDown = () =>
+    Boolean(
+      keys['shift'] ||
+        keys['q'] ||
+        keys['f'] ||
+        keys['pagedown'] ||
+        keyCodes['ShiftLeft'] ||
+        keyCodes['ShiftRight'] ||
+        keyCodes['KeyQ'] ||
+        keyCodes['KeyF'] ||
+        keyCodes['PageDown']
+    );
   let lastUserActivityAt = performance.now();
   const markUserActivity = () => {
     lastUserActivityAt = performance.now();
@@ -1086,14 +1133,40 @@ export function initB2KSGameEngine() {
     if (wheelSvg) {
       wheelSvg.style.transform = `rotate(${Math.round(fpSteerSmoothed * 55)}deg)`;
     }
-    const leftActive = Boolean(fpSteerHold < 0 || keys['a'] || keys['arrowleft']);
-    const rightActive = Boolean(fpSteerHold > 0 || keys['d'] || keys['arrowright']);
-    const gasActive = Boolean(fpGasHold || keys['w'] || keys['arrowup']);
-    const brakeActive = Boolean(fpBrakeHold || keys['s'] || keys['arrowdown']);
+    const leftKeyDown = isSteerLeftKeyDown();
+    const rightKeyDown = isSteerRightKeyDown();
+    const leftActive = Boolean(fpSteerHold < 0 || leftKeyDown || (snap.isFlying && flightJoyVec.x < -0.15));
+    const rightActive = Boolean(fpSteerHold > 0 || rightKeyDown || (snap.isFlying && flightJoyVec.x > 0.15));
+    const gasActive = Boolean(fpGasHold || isGasKeyDown());
+    const brakeActive = Boolean(fpBrakeHold || isBrakeKeyDown());
+    const climbActive = Boolean(snap.isFlying && (isFlightClimbKeyDown() || flightJoyVec.y < -0.15));
+    const descendActive = Boolean(snap.isFlying && (isFlightDescendKeyDown() || flightJoyVec.y > 0.15));
     leftBtn?.classList.toggle('is-active', leftActive);
     rightBtn?.classList.toggle('is-active', rightActive);
     gasBtn?.classList.toggle('is-active', gasActive);
     brakeBtn?.classList.toggle('is-active', brakeActive);
+    if (snap.isFlying) {
+      document.getElementById('flight-hint-up')?.classList.toggle('is-active', climbActive);
+      document.getElementById('flight-hint-down')?.classList.toggle('is-active', descendActive);
+      document.getElementById('flight-hint-left')?.classList.toggle('is-active', leftActive);
+      document.getElementById('flight-hint-right')?.classList.toggle('is-active', rightActive);
+      const fBase = document.getElementById('flight-joystick-base');
+      const fKnob = document.getElementById('flight-joystick-knob');
+      const keyJoyX = (leftKeyDown ? -1 : 0) + (rightKeyDown ? 1 : 0);
+      const keyJoyY = (isFlightClimbKeyDown() ? -1 : 0) + (isFlightDescendKeyDown() ? 1 : 0);
+      const keyJoyActive = keyJoyX !== 0 || keyJoyY !== 0;
+      fBase?.classList.toggle('is-active', flightJoyActive || keyJoyActive);
+      if (fKnob && !flightJoyActive) {
+        const mag = Math.hypot(keyJoyX, keyJoyY);
+        const kx = mag > 1 ? keyJoyX / mag : keyJoyX;
+        const ky = mag > 1 ? keyJoyY / mag : keyJoyY;
+        fKnob.style.transform = `translate(${Math.round(kx * 24)}px, ${Math.round(ky * 24)}px)`;
+      }
+    }
+    const gasKbdEl = document.getElementById('fp-gas-kbd');
+    const brakeKbdEl = document.getElementById('fp-brake-kbd');
+    if (gasKbdEl) gasKbdEl.style.display = snap.isFlying ? 'inline-block' : 'none';
+    if (brakeKbdEl) brakeKbdEl.style.display = snap.isFlying ? 'inline-block' : 'none';
     if (gasLbl) {
       gasLbl.textContent = snap.isFlying ? 'Bay tới' : snap.isScooter ? 'Vặn ga' : 'Đạp ga';
     } else if (gasBtn) {
@@ -10618,7 +10691,9 @@ export function initB2KSGameEngine() {
         setDrivingViewModeRuntime('third_person');
         AudioEngine.playHorn();
         if (isFlyingTarget) {
-          showToast(`🚀 Đã lên "${targetDv.config.name}"! Trái: Lên/Xuống/Trái/Phải · Phải: Bay tới/Bay lui · C: Đổi 1P/3P.`);
+          showToast(
+            `🚀 Đã lên "${targetDv.config.name}"! Bay lên: Space/E · Hạ xuống: Shift/Q · Tới/Lui: W/S (↑/↓) · Rẽ: A/D (←/→) · C: 1P/3P.`
+          );
         } else {
           showToast(`🚗 Đã lên xe "${targetDv.config.name}" (+${getVehicleStats(targetDv.config).speedBonus} tốc độ)!`);
         }
@@ -12252,13 +12327,32 @@ export function initB2KSGameEngine() {
   window.addEventListener('touchstart', markUserActivity, { passive: true });
   window.addEventListener('wheel', markUserActivity, { passive: true });
 
+  const clearHeldFlightAndMoveKeys = () => {
+    for (const keyName of Object.keys(keys)) keys[keyName] = false;
+    for (const codeName of Object.keys(keyCodes)) keyCodes[codeName] = false;
+    fpSteerHold = 0;
+    fpGasHold = false;
+    fpBrakeHold = false;
+    flightJoyActive = false;
+    flightJoyVec = { x: 0, y: 0 };
+    const fKnob = document.getElementById('flight-joystick-knob');
+    if (fKnob) fKnob.style.transform = 'translate(0px, 0px)';
+    document.getElementById('flight-joystick-base')?.classList.remove('is-active');
+    document.getElementById('flight-hint-up')?.classList.remove('is-active');
+    document.getElementById('flight-hint-down')?.classList.remove('is-active');
+    document.getElementById('flight-hint-left')?.classList.remove('is-active');
+    document.getElementById('flight-hint-right')?.classList.remove('is-active');
+  };
+
   window.addEventListener('keydown', (e) => {
     markUserActivity();
     if (!isGameUnlocked) return;
     const tag = (document.activeElement as HTMLElement)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (typeof e.key !== 'string') return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
+    const code = typeof e.code === 'string' ? e.code : '';
     const soccerModal = document.getElementById('soccer-modal');
     if (soccerModal && soccerModal.style.display === 'flex') {
       if (soccerGame.handleKey(e.key, true)) {
@@ -12267,23 +12361,45 @@ export function initB2KSGameEngine() {
       }
     }
     keys[k] = true;
+    if (code) {
+      keyCodes[code] = true;
+      const mappedKey = CODE_TO_GAME_KEY[code];
+      if (mappedKey) keys[mappedKey] = true;
+    }
     const arcadeModal = document.getElementById('arcade-modal');
     if (arcadeModal && arcadeModal.style.display === 'flex' && arcadeEngine.getRoomState().status === 'playing') {
       arcadeEngine.handleArcadeKeyPress(k);
       return;
     }
-    if ((e.key === ' ' || e.key === 'Enter') && currentInteractTarget) {
+    const cur = getCurrentUser();
+    const activeVeh = cur.scene === 'neighborhood' && cur.isDrivingVehicle ? getActiveMemberVehicle(cur) : null;
+    const isFlyingActiveNow = Boolean(activeVeh && isFlyingVehicle(activeVeh));
+    const isSpaceKey = e.key === ' ' || code === 'Space';
+    const isFlightNavKey =
+      isSpaceKey ||
+      code === 'ArrowUp' ||
+      code === 'ArrowDown' ||
+      code === 'ArrowLeft' ||
+      code === 'ArrowRight' ||
+      code === 'PageUp' ||
+      code === 'PageDown';
+
+    if (isFlyingActiveNow && isFlightNavKey) {
+      e.preventDefault();
+    } else if (cur.isDrivingVehicle && isSpaceKey && !currentInteractTarget) {
+      e.preventDefault();
+    }
+
+    if ((isSpaceKey && !isFlyingActiveNow && currentInteractTarget) || (e.key === 'Enter' && currentInteractTarget)) {
       e.preventDefault();
       w.triggerInteraction();
-    } else if (k === 'v') {
-      const cur = getCurrentUser();
+    } else if (k === 'v' || code === 'KeyV') {
       if (cur.scene === 'neighborhood' && (cur.isDrivingVehicle || deployedVehicles.length > 0)) {
         e.preventDefault();
         bridge.toggleDrivingVehicle?.();
       }
-    } else if (k === 'c') {
-      const cur = getCurrentUser();
-      if (cur.scene === 'neighborhood' && cur.isDrivingVehicle && getActiveMemberVehicle(cur)) {
+    } else if (k === 'c' || code === 'KeyC') {
+      if (cur.scene === 'neighborhood' && cur.isDrivingVehicle && activeVeh) {
         e.preventDefault();
         bridge.toggleDrivingViewMode?.();
       }
@@ -12296,15 +12412,16 @@ export function initB2KSGameEngine() {
       soccerGame.handleKey(e.key, false);
     }
     keys[e.key.toLowerCase()] = false;
+    const code = typeof e.code === 'string' ? e.code : '';
+    if (code) {
+      keyCodes[code] = false;
+      const mappedKey = CODE_TO_GAME_KEY[code];
+      if (mappedKey) keys[mappedKey] = false;
+    }
   });
-  window.addEventListener('blur', () => {
-    fpSteerHold = 0;
-    fpGasHold = false;
-    fpBrakeHold = false;
-    flightJoyActive = false;
-    flightJoyVec = { x: 0, y: 0 };
-    const fKnob = document.getElementById('flight-joystick-knob');
-    if (fKnob) fKnob.style.transform = 'translate(0px, 0px)';
+  window.addEventListener('blur', clearHeldFlightAndMoveKeys);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearHeldFlightAndMoveKeys();
   });
 
   document.addEventListener('click', (e) => {
@@ -14626,12 +14743,12 @@ export function initB2KSGameEngine() {
     let drivingSteerTelemetry = 0;
 
     if (isFlyingDrivingNow) {
-      const keySteer = (keys['a'] || keys['arrowleft'] ? -1 : 0) + (keys['d'] || keys['arrowright'] ? 1 : 0);
+      const keySteer = (isSteerLeftKeyDown() ? -1 : 0) + (isSteerRightKeyDown() ? 1 : 0);
       const joySteer = Math.abs(flightJoyVec.x) > 0.08 ? flightJoyVec.x : 0;
       const rawSteer = Math.max(-1, Math.min(1, keySteer || fpSteerHold || joySteer));
       fpSteerSmoothed += (rawSteer - fpSteerSmoothed) * Math.min(1, deltaSec * 9.5);
 
-      const keyVert = (keys['e'] || keys['r'] || keys['pageup'] ? 1 : 0) + (keys['q'] || keys['f'] || keys['pagedown'] ? -1 : 0);
+      const keyVert = (isFlightClimbKeyDown() ? 1 : 0) + (isFlightDescendKeyDown() ? -1 : 0);
       const joyVert = Math.abs(flightJoyVec.y) > 0.08 ? -flightJoyVec.y : 0;
       const rawVert = Math.max(-1, Math.min(1, keyVert || joyVert));
       const climbRate = 4.8;
@@ -14649,8 +14766,8 @@ export function initB2KSGameEngine() {
         }
       }
 
-      const brakePressed = Boolean(fpBrakeHold || keys['s'] || keys['arrowdown']);
-      const gasPressed = Boolean(fpGasHold || keys['w'] || keys['arrowup']);
+      const brakePressed = Boolean(fpBrakeHold || isBrakeKeyDown());
+      const gasPressed = Boolean(fpGasHold || isGasKeyDown());
       const maxFlyPx = speed * 1.15;
       let targetSpeed = 0;
       if (gasPressed && !brakePressed) {
@@ -14699,12 +14816,12 @@ export function initB2KSGameEngine() {
       fpRollRad = 0;
       me.altitude = 0;
       const rawSteer =
-        (keys['a'] || keys['arrowleft'] ? -1 : 0) + (keys['d'] || keys['arrowright'] ? 1 : 0) || fpSteerHold;
+        (isSteerLeftKeyDown() ? -1 : 0) + (isSteerRightKeyDown() ? 1 : 0) || fpSteerHold;
       const clampedSteer = Math.max(-1, Math.min(1, rawSteer));
       fpSteerSmoothed += (clampedSteer - fpSteerSmoothed) * Math.min(1, deltaSec * 11);
 
-      const brakePressed = Boolean(fpBrakeHold || keys['s'] || keys['arrowdown']);
-      const gasPressed = Boolean(fpGasHold || keys['w'] || keys['arrowup']);
+      const brakePressed = Boolean(fpBrakeHold || isBrakeKeyDown());
+      const gasPressed = Boolean(fpGasHold || isGasKeyDown());
       const maxDrivePx = speed;
       let targetSpeed = (fpThrottlePct / 100) * maxDrivePx;
       if (gasPressed && !brakePressed) {

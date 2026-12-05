@@ -833,9 +833,21 @@
             letter-spacing: 0.1px;
         }
 
+        .fp-pedal-kbd {
+            font-size: 8.5px;
+            font-weight: 800;
+            padding: 1px 5px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.45);
+            border: 1px solid rgba(255, 255, 255, 0.45);
+            color: #F8FAFC;
+            line-height: 1.1;
+            margin-top: 1px;
+        }
+
         .fp-pedal-gas {
-            width: 66px;
-            height: 66px;
+            width: 70px;
+            height: 70px;
             background: radial-gradient(circle at 32% 28%, #10B981, #047857);
             color: #ECFDF5;
             border-color: #A7F3D0;
@@ -849,8 +861,8 @@
         }
 
         .fp-pedal-brake {
-            width: 58px;
-            height: 58px;
+            width: 62px;
+            height: 62px;
             background: radial-gradient(circle at 32% 28%, #EF4444, #991B1B);
             color: #FEF2F2;
             border-color: #FECACA;
@@ -886,7 +898,7 @@
         #flight-joystick-wrap {
             position: fixed;
             left: 16px;
-            bottom: 16px;
+            bottom: 14px;
             pointer-events: auto;
             display: none;
             flex-direction: column;
@@ -906,16 +918,16 @@
 
         .flight-joy-pad {
             position: relative;
-            width: 112px;
-            height: 112px;
+            width: 162px;
+            height: 132px;
             display: flex;
             align-items: center;
             justify-content: center;
         }
 
         #flight-joystick-base {
-            width: 102px;
-            height: 102px;
+            width: 92px;
+            height: 92px;
             border-radius: 50%;
             background: radial-gradient(circle at 35% 30%, rgba(30, 41, 59, 0.88), rgba(15, 23, 42, 0.82));
             backdrop-filter: blur(8px);
@@ -928,11 +940,17 @@
             touch-action: none;
             user-select: none;
             cursor: grab;
+            transition: border-color 0.12s ease, box-shadow 0.12s ease;
+        }
+
+        #flight-joystick-base.is-active {
+            border-color: #FDE047;
+            box-shadow: 0 8px 24px rgba(14, 165, 233, 0.55), inset 0 0 18px rgba(253, 224, 71, 0.3);
         }
 
         #flight-joystick-knob {
-            width: 44px;
-            height: 44px;
+            width: 42px;
+            height: 42px;
             border-radius: 50%;
             background: radial-gradient(circle at 32% 28%, #38BDF8, #0284C7);
             border: 2.5px solid #E0F2FE;
@@ -946,25 +964,47 @@
             font-size: 9.5px;
             font-weight: 800;
             color: #BAE6FD;
-            text-shadow: 0 1px 3px rgba(2, 6, 23, 0.9);
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid rgba(56, 189, 248, 0.45);
+            border-radius: 6px;
+            padding: 2px 6px;
+            text-shadow: 0 1px 2px rgba(2, 6, 23, 0.9);
             pointer-events: none;
-            line-height: 1;
+            line-height: 1.1;
+            white-space: nowrap;
+            transition: background 0.1s ease, color 0.1s ease, border-color 0.1s ease, transform 0.1s ease;
+            z-index: 2;
         }
 
-        .flight-joy-hint.is-up { top: -11px; left: 50%; transform: translateX(-50%); }
-        .flight-joy-hint.is-down { bottom: -11px; left: 50%; transform: translateX(-50%); }
-        .flight-joy-hint.is-left { left: -10px; top: 50%; transform: translateY(-50%); }
-        .flight-joy-hint.is-right { right: -10px; top: 50%; transform: translateY(-50%); }
+        .flight-joy-hint.is-up { top: -2px; left: 50%; transform: translateX(-50%); }
+        .flight-joy-hint.is-down { bottom: -2px; left: 50%; transform: translateX(-50%); }
+        .flight-joy-hint.is-left { left: 0; top: 50%; transform: translateY(-50%); }
+        .flight-joy-hint.is-right { right: 0; top: 50%; transform: translateY(-50%); }
+
+        .flight-joy-hint.is-active {
+            color: #0F172A;
+            background: #FDE047;
+            border-color: #FEF08A;
+            text-shadow: none;
+        }
+        .flight-joy-hint.is-up.is-active,
+        .flight-joy-hint.is-down.is-active {
+            transform: translateX(-50%) scale(1.06);
+        }
+        .flight-joy-hint.is-left.is-active,
+        .flight-joy-hint.is-right.is-active {
+            transform: translateY(-50%) scale(1.06);
+        }
 
         .flight-joy-caption {
-            margin-top: 8px;
+            margin-top: 6px;
             font-size: 10px;
             font-weight: 800;
             color: #E0F2FE;
-            background: rgba(15, 23, 42, 0.72);
+            background: rgba(15, 23, 42, 0.78);
             border: 1px solid rgba(56, 189, 248, 0.45);
             border-radius: 999px;
-            padding: 2px 8px;
+            padding: 2px 9px;
             white-space: nowrap;
         }
 
@@ -996,16 +1036,24 @@
                 bottom: 10px;
             }
             .flight-joy-pad {
-                width: 96px;
-                height: 96px;
+                width: 124px;
+                height: 108px;
             }
             #flight-joystick-base {
-                width: 88px;
-                height: 88px;
+                width: 78px;
+                height: 78px;
             }
             #flight-joystick-knob {
-                width: 38px;
-                height: 38px;
+                width: 34px;
+                height: 34px;
+            }
+            .flight-joy-hint {
+                font-size: 8.5px;
+                padding: 1px 4px;
+            }
+            .flight-joy-kbd-only,
+            .fp-pedal-kbd {
+                display: none !important;
             }
             .fp-throttle-group {
                 right: 10px;
@@ -2023,15 +2071,15 @@
 
         <div id="flight-joystick-wrap" aria-label="Cần lái xe bay">
             <div class="flight-joy-pad">
-                <span class="flight-joy-hint is-up">▲ Lên</span>
-                <span class="flight-joy-hint is-down">▼ Xuống</span>
-                <span class="flight-joy-hint is-left">◀</span>
-                <span class="flight-joy-hint is-right">▶</span>
-                <div id="flight-joystick-base" title="Kéo Lên/Xuống/Trái/Phải để điều khiển xe bay (phím E/Q, A/D)">
+                <span class="flight-joy-hint is-up" id="flight-hint-up">▲ Lên <span class="flight-joy-kbd-only">· Space/E</span></span>
+                <span class="flight-joy-hint is-down" id="flight-hint-down">▼ Xuống <span class="flight-joy-kbd-only">· Shift/Q</span></span>
+                <span class="flight-joy-hint is-left" id="flight-hint-left">◀ <span class="flight-joy-kbd-only">A</span></span>
+                <span class="flight-joy-hint is-right" id="flight-hint-right"><span class="flight-joy-kbd-only">D </span>▶</span>
+                <div id="flight-joystick-base" title="Kéo Lên/Xuống/Trái/Phải hoặc bấm phím: Space/E (Lên), Shift/Q (Xuống), A/D (Rẽ)">
                     <div id="flight-joystick-knob"></div>
                 </div>
             </div>
-            <div class="flight-joy-caption">Lên · Xuống · Trái · Phải</div>
+            <div class="flight-joy-caption">Lên · Xuống · Trái · Phải <span class="flight-joy-kbd-only">(R/F, PgUp/PgDn)</span></div>
         </div>
 
         <div class="fp-steer-group">
@@ -2066,13 +2114,15 @@
                 <input type="range" id="fp-throttle-slider" min="0" max="100" step="5" value="0" aria-label="Điều chỉnh mức tay ga hoặc chân ga" />
             </div>
             <div class="fp-pedals-col">
-                <button type="button" class="fp-pedal-btn fp-pedal-gas" id="fp-gas-btn" title="Đạp ga / Vặn ga (phím W / Mũi tên lên)">
+                <button type="button" class="fp-pedal-btn fp-pedal-gas" id="fp-gas-btn" title="Đạp ga / Bay tới (phím W / Mũi tên lên)">
                     <span class="fp-pedal-icon">⚡</span>
                     <span class="fp-pedal-text" id="fp-gas-lbl">Đạp ga</span>
+                    <span class="fp-pedal-kbd" id="fp-gas-kbd" style="display:none;">W / ↑</span>
                 </button>
-                <button type="button" class="fp-pedal-btn fp-pedal-brake" id="fp-brake-btn" title="Phanh / Lùi (phím S / Mũi tên xuống)">
+                <button type="button" class="fp-pedal-btn fp-pedal-brake" id="fp-brake-btn" title="Phanh / Bay lui (phím S / Mũi tên xuống)">
                     <span class="fp-pedal-icon">🛑</span>
                     <span class="fp-pedal-text">Phanh/Lùi</span>
+                    <span class="fp-pedal-kbd" id="fp-brake-kbd" style="display:none;">S / ↓</span>
                 </button>
             </div>
         </div>
@@ -2192,7 +2242,7 @@
                                 <li><b>Trang thiết kế trống &amp; 3 hệ xe độc lập:</b> Mọi nhân vật đều có thể vào Mini Garage thiết kế xe từ trang trống, chọn lắp <b>🛵 Scooter 2 bánh</b>, <b>🚗 Ô tô 4 bánh</b> hoặc <b>🚀 Xe Bay Không Trung</b> (giá cao gấp ~2 lần từ <b>380⭐</b>, dáng tối tân không bánh xe, 2 cánh nhỏ &amp; động cơ đẩy phía sau; không trộn lẫn phụ tùng khác hệ). Bộ phận chưa mua hiện <b>mờ/xám</b> trên bản xem trước 2D/3D.</li>
                                 <li><b>🏭 Xuất xưởng &amp; Bộ sưu tập:</b> Khi đã lắp và sở hữu đủ các nhóm bộ phận bắt buộc (4 nhóm cho Scooter/Ô tô; 3 nhóm Khung bay, Thân khí động &amp; Động cơ đẩy cho Xe bay), bấm <b>Xuất xưởng</b> để lưu vào Bộ sưu tập xe (các linh kiện vừa lắp sẽ được tiêu hao khỏi xưởng). Dùng nút <b>Mang xe ra đường / Cất xe</b> ngay trên từng thẻ xe.</li>
                                 <li><b>Lái xe, Va chạm &amp; Bãi đỗ 4 ô:</b> Mỗi người có thể mang tối đa <b>2 xe ra đường</b> cùng lúc; <b>chỉ chủ xe mới được lên xe của mình</b> (gần xe bấm <b>Lên xe / V</b>, thú cưng tự ẩn). Trên xe có bộ đếm số lần đụng người/xe khác — nếu đụng quá <b>5 lần</b>, khi xuống xe sẽ có bóng hội thoại nhắc nhở <i>"Bạn hãy học lái xe thêm nha!"</i>. Nếu để xe trong ô của <b>🅿️ Bãi Đỗ Xe</b> khi thoát, lần sau vào game xe sẽ ở đúng ô đó; mọi loại xe (kể cả Xe bay) đều đi qua được <b>🌀 Cánh Cửa Thần Kỳ</b> sang khu phố khác.</li>
-                                <li><b>🚀 Điều khiển Xe Bay &amp; Giới hạn độ cao:</b> Khi lên Xe bay, hệ thống chỉ dùng <b>2 góc nhìn</b> là <b>Thứ 1 (1P)</b> và <b>Thứ 3 sau lưng hơi cao (3P)</b> (đổi bằng <b>phím C / nút Sang 1P·3P</b>). Dùng <b>Joystick tròn bên trái</b> (hoặc phím <b>E/Q</b> lên-xuống, <b>A/D</b> rẽ) và 2 nút bên phải <b>Bay tới (W)</b> / <b>Bay lui (S)</b>. Độ cao tối đa giới hạn ở mức <b>26m</b> ngang tầm mái tòa nhà, và <b>không thể xuống xe khi đang ở trên không trung</b> (cần hạ sát mặt đất mới xuống xe được).</li>
+                                <li><b>🚀 Điều khiển Xe Bay &amp; Giới hạn độ cao:</b> Khi lên Xe bay, hệ thống chỉ dùng <b>2 góc nhìn</b> là <b>Thứ 1 (1P)</b> và <b>Thứ 3 sau lưng hơi cao (3P)</b> (đổi bằng <b>phím C / nút Sang 1P·3P</b>). Trên cảm ứng dùng <b>Joystick tròn bên trái</b> &amp; 2 nút <b>Bay tới / Bay lui</b> bên phải; trên <b>bàn phím máy tính</b> dùng <b>Space / E / R / PageUp</b> để <b>Bay lên</b>, <b>Shift / Q / F / PageDown</b> để <b>Hạ xuống</b>, <b>A / D</b> (hoặc <b>← / →</b>) để <b>Rẽ trái-phải</b> và <b>W / S</b> (hoặc <b>↑ / ↓</b>) để <b>Bay tới / Bay lui</b> (hỗ trợ cả khi đang bật gõ tiếng Việt Telex/VNI). Độ cao tối đa giới hạn ở mức <b>26m</b> ngang tầm mái tòa nhà, và <b>không thể xuống xe khi đang ở trên không trung</b> (cần hạ sát mặt đất rồi bấm <b>V / Xuống xe</b>).</li>
                                 <li><b>Góc nhìn 1P chuyên nghiệp (Scooter / Ô tô):</b> Nhấn <b>🎥 Góc nhìn 1P (phím C)</b> để ẩn thanh công cụ dưới cùng, lái bằng 2 nút mũi tên <b>Trái / Phải</b> bên trái và 2 nút tròn <b>Đạp ga / Vặn ga (trên)</b> — <b>Phanh / Lùi (dưới)</b> bên phải.</li>
                             </ul>
                         </li>
