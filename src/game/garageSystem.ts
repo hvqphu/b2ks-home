@@ -475,6 +475,7 @@ export function isScooterVehicle(vehicle: Partial<GarageVehicleConfig> | null | 
 
 export function isFlyingVehicle(vehicle: Partial<GarageVehicleConfig> | null | undefined): boolean {
   if (!vehicle) return false;
+  if (vehicle.vehicleType === 'flying') return true;
   const ch = getGaragePart(vehicle.chassisId);
   const bd = getGaragePart(vehicle.bodyId);
   const eng = getGaragePart(vehicle.engineId);
@@ -695,6 +696,7 @@ export function createStarterVehicleConfig(name = 'Xe Gia Đình Đầu Tiên'):
   return {
     id: `veh_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     name,
+    vehicleType: 'car',
     chassisId: 'ch_mini',
     bodyId: 'bd_open',
     wheelsId: 'wh_classic',
@@ -717,39 +719,61 @@ export function createStarterVehicleConfig(name = 'Xe Gia Đình Đầu Tiên'):
 export function normalizeGarageVehicleConfig(raw: unknown): GarageVehicleConfig | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Partial<GarageVehicleConfig>;
-  let chassisId = GARAGE_PARTS_BY_ID[String(r.chassisId || '')]?.slot === 'chassis' ? String(r.chassisId) : 'ch_mini';
-  let bodyId = GARAGE_PARTS_BY_ID[String(r.bodyId || '')]?.slot === 'body' ? String(r.bodyId) : 'bd_open';
-  let wheelsId = GARAGE_PARTS_BY_ID[String(r.wheelsId || '')]?.slot === 'wheels' ? String(r.wheelsId) : '';
-  let engineId = GARAGE_PARTS_BY_ID[String(r.engineId || '')]?.slot === 'engine' ? String(r.engineId) : 'eng_eco';
+  const rawChassis = String(r.chassisId || '').trim();
+  const rawBody = String(r.bodyId || '').trim();
+  const rawWheels = String(r.wheelsId || '').trim();
+  const rawEngine = String(r.engineId || '').trim();
+
+  const knownChassis = GARAGE_PARTS_BY_ID[rawChassis]?.slot === 'chassis' ? GARAGE_PARTS_BY_ID[rawChassis] : undefined;
+  const knownBody = GARAGE_PARTS_BY_ID[rawBody]?.slot === 'body' ? GARAGE_PARTS_BY_ID[rawBody] : undefined;
+  const knownWheels = GARAGE_PARTS_BY_ID[rawWheels]?.slot === 'wheels' ? GARAGE_PARTS_BY_ID[rawWheels] : undefined;
+  const knownEngine = GARAGE_PARTS_BY_ID[rawEngine]?.slot === 'engine' ? GARAGE_PARTS_BY_ID[rawEngine] : undefined;
+
+  let chassisId = knownChassis ? knownChassis.id : 'ch_mini';
+  let bodyId = knownBody ? knownBody.id : 'bd_open';
+  let wheelsId = knownWheels ? knownWheels.id : '';
+  let engineId = knownEngine ? knownEngine.id : 'eng_eco';
   let addonId = GARAGE_PARTS_BY_ID[String(r.addonId || '')]?.slot === 'addon' ? String(r.addonId) : 'ad_none';
 
-  const chPart = GARAGE_PARTS_BY_ID[chassisId];
-  const bdPart = GARAGE_PARTS_BY_ID[bodyId];
-  const engPart = GARAGE_PARTS_BY_ID[engineId];
-  const looksFlying =
-    chPart?.compat === 'flying' || (!r.chassisId && (bdPart?.compat === 'flying' || engPart?.compat === 'flying'));
+  const hasFlyingHint =
+    r.vehicleType === 'flying' ||
+    knownChassis?.compat === 'flying' ||
+    (!knownChassis &&
+      (knownBody?.compat === 'flying' ||
+        knownEngine?.compat === 'flying' ||
+        /^ch_(sky|aero)/i.test(rawChassis) ||
+        /^bd_(hover|star)/i.test(rawBody) ||
+        /^eng_(ion|plasma)/i.test(rawEngine)));
 
   // Enforce coherent scooter vs flying vs car parts for finalized vehicles
-  if (looksFlying) {
-    if (chPart?.compat !== 'flying') chassisId = 'ch_skyframe';
-    if (bdPart?.compat !== 'flying') bodyId = 'bd_hoverjet';
+  if (hasFlyingHint) {
+    if (knownChassis?.compat !== 'flying') chassisId = 'ch_skyframe';
+    if (knownBody?.compat !== 'flying') bodyId = 'bd_hoverjet';
     wheelsId = '';
-    if (engPart?.compat !== 'flying') engineId = 'eng_ion';
+    if (knownEngine?.compat !== 'flying') engineId = 'eng_ion';
     if (addonId === 'ad_bumper') addonId = 'ad_none';
   } else if (chassisId === 'ch_scooter') {
     bodyId = 'bd_scooter';
     wheelsId = 'wh_scooter';
-    if (engPart?.compat === 'flying') engineId = 'eng_eco';
+    if (knownEngine?.compat === 'flying') engineId = 'eng_eco';
   } else {
-    if (bdPart?.compat === 'scooter' || bdPart?.compat === 'flying') bodyId = 'bd_open';
+    if (knownBody?.compat === 'scooter' || knownBody?.compat === 'flying') bodyId = 'bd_open';
     if (!wheelsId || wheelsId === 'wh_scooter') wheelsId = 'wh_classic';
-    if (engPart?.compat === 'flying') engineId = 'eng_eco';
+    if (knownEngine?.compat === 'flying') engineId = 'eng_eco';
   }
+
+  const vehicleType: 'car' | 'scooter' | 'flying' = hasFlyingHint
+    ? 'flying'
+    : chassisId === 'ch_scooter'
+      ? 'scooter'
+      : 'car';
+
   const primaryColor = validHex(r.primaryColor, '#EF4444');
   const accentColor = validHex(r.accentColor, '#F59E0B');
   return {
     id: String(r.id || `veh_${Date.now()}`),
     name: String(r.name || 'Xe Tự Chế').trim().slice(0, 32) || 'Xe Tự Chế',
+    vehicleType,
     chassisId,
     bodyId,
     wheelsId,
@@ -767,6 +791,51 @@ export function normalizeGarageVehicleConfig(raw: unknown): GarageVehicleConfig 
     wheelScale: clampVehicleScale(r.wheelScale, 0.75, 1.5, 1.0),
     createdAt: Number(r.createdAt) || Date.now()
   };
+}
+
+export function isBareFallbackFourWheelCar(v: Partial<GarageVehicleConfig> | null | undefined): boolean {
+  if (!v || typeof v !== 'object') return false;
+  return (
+    v.chassisId === 'ch_mini' &&
+    v.bodyId === 'bd_open' &&
+    v.wheelsId === 'wh_classic' &&
+    v.engineId === 'eng_eco' &&
+    !v.vehicleType
+  );
+}
+
+/**
+ * Protects newer flying/scooter/custom vehicles against being overwritten by an older cached client
+ * that normalized unknown part IDs into the bare 4-wheel fallback (`ch_mini` + `bd_open` + `wh_classic` + `eng_eco`).
+ */
+export function reconcileGarageVehicleLists(
+  incomingList: GarageVehicleConfig[] | undefined | null,
+  preservedList: GarageVehicleConfig[] | undefined | null
+): GarageVehicleConfig[] {
+  const incoming = Array.isArray(incomingList) ? incomingList : [];
+  const preservedById = new Map<string, GarageVehicleConfig>();
+  (Array.isArray(preservedList) ? preservedList : []).forEach((pv) => {
+    if (pv && pv.id) preservedById.set(pv.id, pv);
+  });
+
+  return incoming
+    .map((rawInc) => {
+      if (!rawInc || typeof rawInc !== 'object') return null;
+      const pv = rawInc.id ? preservedById.get(rawInc.id) : undefined;
+      if (pv && isBareFallbackFourWheelCar(rawInc) && (isFlyingVehicle(pv) || isScooterVehicle(pv))) {
+        return normalizeGarageVehicleConfig({
+          ...rawInc,
+          vehicleType: isFlyingVehicle(pv) ? 'flying' : 'scooter',
+          chassisId: pv.chassisId,
+          bodyId: pv.bodyId,
+          wheelsId: pv.wheelsId,
+          engineId: pv.engineId
+        });
+      }
+      return normalizeGarageVehicleConfig(rawInc);
+    })
+    .filter((v): v is GarageVehicleConfig => Boolean(v))
+    .slice(0, GARAGE_MAX_SAVED_VEHICLES);
 }
 
 export function isVehicleCompleteWithInventory(

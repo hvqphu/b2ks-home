@@ -123,7 +123,8 @@ import {
   isFlyingVehicle,
   isGarageConfigCompatible,
   isScooterVehicle,
-  normalizeGarageVehicleConfig
+  normalizeGarageVehicleConfig,
+  reconcileGarageVehicleLists
 } from './garageSystem';
 import {
   CURRICULUM_BANK_VERSION,
@@ -1915,8 +1916,22 @@ export function initB2KSGameEngine() {
   }
 
   if (typeof window !== 'undefined') {
-    window.addEventListener('beforeunload', () => {
+    const flushStateOnLeave = () => {
+      if (isGameUnlocked && !visitingWorld) {
+        try {
+          saveGame(true);
+        } catch {
+          // ignore
+        }
+      }
       if (visitingWorld) cleanupVisitorPresence(visitingWorld.visitFbRoot, true);
+    };
+    window.addEventListener('beforeunload', flushStateOnLeave);
+    window.addEventListener('pagehide', flushStateOnLeave);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        flushStateOnLeave();
+      }
     });
   }
 
@@ -3357,6 +3372,15 @@ export function initB2KSGameEngine() {
       state.members.forEach((m) => {
         ensureMemberProps(m);
         const prev = existing[m.id];
+        const prevMemTs = sanitizeSyncTs(prev?.memberUpdatedAt);
+        const curMemTs = sanitizeSyncTs(m.memberUpdatedAt);
+        if (prev && prevMemTs > curMemTs) {
+          existing[m.id] = {
+            ...prev,
+            garageVehicles: reconcileGarageVehicleLists(prev.garageVehicles, m.garageVehicles)
+          };
+          return;
+        }
         existing[m.id] = {
           id: m.id,
           name: m.name,
@@ -3409,8 +3433,11 @@ export function initB2KSGameEngine() {
           speakingStreak: m.speakingStreak || 0,
           speakingHistory: (m.speakingHistory || []).slice(0, 60),
           helperRobot: m.helperRobot || prev?.helperRobot,
-          ownedGarageParts: unionStringLists(prev?.ownedGarageParts || [], m.ownedGarageParts || []),
-          garageVehicles: m.garageVehicles || prev?.garageVehicles || [],
+          ownedGarageParts:
+            curMemTs === 0 && prevMemTs === 0
+              ? unionStringLists(prev?.ownedGarageParts || [], m.ownedGarageParts || [])
+              : [...(m.ownedGarageParts || [])],
+          garageVehicles: reconcileGarageVehicleLists(m.garageVehicles || prev?.garageVehicles || [], prev?.garageVehicles),
           activeVehicleId: m.activeVehicleId ?? prev?.activeVehicleId ?? null,
           parkedVehicleSlots: m.parkedVehicleSlots || prev?.parkedVehicleSlots || {},
           positionResetAt: m.positionResetAt || 0,
@@ -3532,7 +3559,10 @@ export function initB2KSGameEngine() {
               ? { ...entry.petFoodInventory }
               : {};
           if (Array.isArray(entry.garageVehicles)) {
-            m.garageVehicles = entry.garageVehicles;
+            m.garageVehicles = reconcileGarageVehicleLists(entry.garageVehicles, m.garageVehicles);
+          }
+          if (Array.isArray(entry.ownedGarageParts)) {
+            m.ownedGarageParts = [...entry.ownedGarageParts];
           }
           if (entry.activeVehicleId !== undefined) {
             m.activeVehicleId = entry.activeVehicleId ?? null;
@@ -3541,9 +3571,17 @@ export function initB2KSGameEngine() {
             m.parkedVehicleSlots = { ...entry.parkedVehicleSlots };
           }
           m.memberUpdatedAt = entry.memberUpdatedAt;
-        }
-        if (Array.isArray(entry.ownedGarageParts)) {
-          m.ownedGarageParts = unionStringLists(m.ownedGarageParts || [], entry.ownedGarageParts);
+        } else {
+          if (Array.isArray(entry.garageVehicles) && (m.garageVehicles || []).length > 0) {
+            m.garageVehicles = reconcileGarageVehicleLists(m.garageVehicles, entry.garageVehicles);
+          }
+          if (
+            sanitizeSyncTs(entry.memberUpdatedAt) === 0 &&
+            sanitizeSyncTs(m.memberUpdatedAt) === 0 &&
+            Array.isArray(entry.ownedGarageParts)
+          ) {
+            m.ownedGarageParts = unionStringLists(m.ownedGarageParts || [], entry.ownedGarageParts);
+          }
         }
         const entryResetTs = sanitizeSyncTs(entry.positionResetAt);
         if (entryResetTs > sanitizeSyncTs(m.positionResetAt)) {
@@ -3768,10 +3806,12 @@ export function initB2KSGameEngine() {
 
       if (Object.keys(sharedPatch).length > 0 || extraMemberIds.length > 0) {
         sharedPatch.updatedAt = state.updatedAt || Date.now();
+        const sharedBody = JSON.stringify(sharedPatch);
         fetch(`${deviceConfig.firebaseUrl}/${fbBase}/shared.json`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(sharedPatch)
+          body: sharedBody,
+          ...(sharedBody.length < 60000 ? { keepalive: true } : {})
         }).catch(() => {});
       }
     }
@@ -3791,10 +3831,12 @@ export function initB2KSGameEngine() {
       const mObj = state.members.find((x) => x.id === mId);
       if (!mObj) return;
       lastPushedMemberUpdatedAt[mObj.id] = mObj.memberUpdatedAt || 0;
+      const memberBody = JSON.stringify({ ...mObj, isDrivingVehicle: false });
       fetch(`${deviceConfig.firebaseUrl}/${fbBase}/member_data/${mObj.id}.json`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...mObj, isDrivingVehicle: false })
+        body: memberBody,
+        ...(memberBody.length < 60000 ? { keepalive: true } : {})
       }).catch(() => {});
     });
 
@@ -13498,7 +13540,14 @@ export function initB2KSGameEngine() {
             const remotePointsNewer = remotePtsTs > localPtsTs;
             const localPointsNewer = localPtsTs > remotePtsTs;
 
-            const mergedGarageParts = unionStringLists(lm.ownedGarageParts, rm.ownedGarageParts);
+            const mergedGarageParts =
+              lmMemTs === 0 && rmMemTs === 0
+                ? unionStringLists(lm.ownedGarageParts, rm.ownedGarageParts)
+                : lmMemTs >= rmMemTs
+                  ? [...(lm.ownedGarageParts || [])]
+                  : [...(rm.ownedGarageParts || [])];
+            const protectedLocalVehicles = reconcileGarageVehicleLists(lm.garageVehicles, rm.garageVehicles);
+            const protectedRemoteVehicles = reconcileGarageVehicleLists(rm.garageVehicles, lm.garageVehicles);
             if (rm.id === curId && localMe) {
               const rResetTs = sanitizeSyncTs(rm.positionResetAt);
               const lResetTs = sanitizeSyncTs(localMe.positionResetAt);
@@ -13553,7 +13602,7 @@ export function initB2KSGameEngine() {
                 rm.role = lm.role;
                 rm.activePetId = lm.activePetId;
                 rm.petFoodInventory = lm.petFoodInventory;
-                rm.garageVehicles = lm.garageVehicles;
+                rm.garageVehicles = protectedLocalVehicles;
                 rm.activeVehicleId = lm.activeVehicleId;
                 rm.parkedVehicleSlots = lm.parkedVehicleSlots;
                 rm.vouchers = lm.vouchers;
@@ -13590,6 +13639,7 @@ export function initB2KSGameEngine() {
               } else {
                 rm.name = resolvedName;
                 rm.nameUpdatedAt = resolvedNameTs;
+                rm.garageVehicles = protectedRemoteVehicles;
                 rm.memberUpdatedAt = rmMemTs;
                 if (localPointsNewer) {
                   rm.points = lm.points;
@@ -13624,6 +13674,7 @@ export function initB2KSGameEngine() {
                 customLabItems: mergedLab,
                 inventory: mergedInv,
                 ownedGarageParts: mergedGarageParts,
+                garageVehicles: protectedLocalVehicles,
                 unlockedAchievements: mergedAch,
                 englishWordsUsed: mergedWords,
                 completedTaskCount: maxTasksDone
@@ -13646,6 +13697,7 @@ export function initB2KSGameEngine() {
               rm.customLabItems = mergedLab;
               rm.inventory = mergedInv;
               rm.ownedGarageParts = mergedGarageParts;
+              rm.garageVehicles = protectedRemoteVehicles;
               rm.unlockedAchievements = mergedAch;
               rm.englishWordsUsed = mergedWords;
               rm.completedTaskCount = maxTasksDone;
@@ -13792,8 +13844,13 @@ export function initB2KSGameEngine() {
             if (typeof remoteM.inventoryConsumedMigrated === 'boolean') m.inventoryConsumedMigrated = remoteM.inventoryConsumedMigrated;
             if (remoteM.roomWall) m.roomWall = remoteM.roomWall;
             if (typeof remoteM.roomUnlocked === 'boolean') m.roomUnlocked = remoteM.roomUnlocked;
-            m.ownedGarageParts = unionStringLists(m.ownedGarageParts || [], remoteM.ownedGarageParts || []);
-            m.garageVehicles = Array.isArray(remoteM.garageVehicles) ? [...remoteM.garageVehicles] : [];
+            m.ownedGarageParts =
+              rMemTs === 0 && lMemTs === 0
+                ? unionStringLists(m.ownedGarageParts || [], remoteM.ownedGarageParts || [])
+                : Array.isArray(remoteM.ownedGarageParts)
+                  ? [...remoteM.ownedGarageParts]
+                  : [];
+            m.garageVehicles = reconcileGarageVehicleLists(remoteM.garageVehicles, m.garageVehicles);
             m.activeVehicleId = remoteM.activeVehicleId ?? null;
             if (remoteM.parkedVehicleSlots && typeof remoteM.parkedVehicleSlots === 'object') {
               m.parkedVehicleSlots = { ...remoteM.parkedVehicleSlots };
@@ -13805,11 +13862,19 @@ export function initB2KSGameEngine() {
             lastPushedMemberUpdatedAt[m.id] = Math.max(lastPushedMemberUpdatedAt[m.id] || 0, rMemTs);
             if (m.id === curId) anyCurMemberChanged = true;
             anyStateChanged = true;
-          }
-          const mergedGParts = unionStringLists(m.ownedGarageParts || [], remoteM.ownedGarageParts || []);
-          if (mergedGParts.length !== (m.ownedGarageParts || []).length) {
-            m.ownedGarageParts = mergedGParts;
-            anyStateChanged = true;
+          } else {
+            const protectedVehicles = reconcileGarageVehicleLists(m.garageVehicles, remoteM.garageVehicles);
+            if (JSON.stringify(protectedVehicles) !== JSON.stringify(m.garageVehicles || [])) {
+              m.garageVehicles = protectedVehicles;
+              anyStateChanged = true;
+            }
+            if (rMemTs === 0 && lMemTs === 0) {
+              const mergedGParts = unionStringLists(m.ownedGarageParts || [], remoteM.ownedGarageParts || []);
+              if (mergedGParts.length !== (m.ownedGarageParts || []).length) {
+                m.ownedGarageParts = mergedGParts;
+                anyStateChanged = true;
+              }
+            }
           }
           const rResetTs = sanitizeSyncTs(remoteM.positionResetAt);
           if (rResetTs > sanitizeSyncTs(m.positionResetAt)) {

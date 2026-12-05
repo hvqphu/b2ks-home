@@ -605,6 +605,7 @@ export interface GaragePartDef {
 export interface GarageVehicleConfig {
   id: string;
   name: string;
+  vehicleType?: 'car' | 'scooter' | 'flying';
   chassisId: string;
   bodyId: string;
   wheelsId: string;
