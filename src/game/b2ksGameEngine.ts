@@ -752,6 +752,8 @@ export function initB2KSGameEngine() {
   let flightJoyVec = { x: 0, y: 0 };
   let lastCeilingToastAt = 0;
   let lastSidewalkToastAt = 0;
+  let lastFpHeaderTopPx = -1;
+  let lastFpMinimapTopPx = -1;
   let drivingHitCount = 0;
   let drivingPeopleHitCount = 0;
   let drivingVehicleHitCount = 0;
@@ -1076,6 +1078,25 @@ export function initB2KSGameEngine() {
       fpHud.classList.toggle('is-flight-mode', Boolean(snap.isFlying));
     }
     if (!isFpVisible) return;
+
+    const topHudEl = document.getElementById('top-hud');
+    const fpHeaderEl = fpHud?.querySelector('.fp-hud-header') as HTMLElement | null;
+    if (fpHud && topHudEl) {
+      const topRect = topHudEl.getBoundingClientRect();
+      const headerTop = Math.max(48, Math.round((topRect.bottom > 0 ? topRect.bottom : 46) + 6));
+      if (lastFpHeaderTopPx !== headerTop) {
+        lastFpHeaderTopPx = headerTop;
+        fpHud.style.setProperty('--fp-hud-top', `${headerTop}px`);
+      }
+      if (fpHeaderEl && document.body) {
+        const hdrRect = fpHeaderEl.getBoundingClientRect();
+        const mmTop = Math.max(headerTop + 42, Math.round((hdrRect.bottom > 0 ? hdrRect.bottom : headerTop + 40) + 6));
+        if (lastFpMinimapTopPx !== mmTop) {
+          lastFpMinimapTopPx = mmTop;
+          document.body.style.setProperty('--fp-minimap-top', `${mmTop}px`);
+        }
+      }
+    }
 
     const vehIconEl = document.getElementById('fp-veh-icon');
     const vehNameEl = document.getElementById('fp-veh-name');

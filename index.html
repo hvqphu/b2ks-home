@@ -578,7 +578,7 @@
         #fp-driving-hud {
             position: fixed;
             inset: 0;
-            z-index: 96;
+            z-index: 99;
             pointer-events: none;
             display: none;
             user-select: none;
@@ -586,23 +586,23 @@
 
         .fp-hud-header {
             position: fixed;
-            top: 56px;
+            top: var(--fp-hud-top, 56px);
             left: 50%;
             transform: translateX(-50%);
             pointer-events: auto;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 8px;
+            gap: 6px 8px;
             padding: 5px 10px;
-            max-width: calc(100vw - 24px);
-            background: rgba(15, 23, 42, 0.78);
+            max-width: calc(100vw - 16px);
+            background: rgba(15, 23, 42, 0.84);
             backdrop-filter: blur(8px);
             color: #F8FAFC;
             border: 1.5px solid rgba(250, 204, 21, 0.85);
             border-radius: 999px;
             box-shadow: 0 4px 12px rgba(2, 6, 23, 0.38);
-            flex-wrap: nowrap;
+            flex-wrap: wrap;
         }
 
         .fp-hud-brand {
@@ -1010,26 +1010,33 @@
 
         @media (max-width: 680px), (max-height: 480px) {
             .fp-hud-header {
-                top: 50px;
+                top: var(--fp-hud-top, 88px);
+                width: max-content;
+                max-width: calc(100vw - 14px);
                 padding: 4px 8px;
-                gap: 6px;
+                gap: 4px 6px;
+                border-radius: 16px;
             }
             #fp-veh-name {
-                max-width: 72px;
+                max-width: 64px;
+            }
+            .fp-quick-btn {
+                padding: 3px 8px;
+                font-size: 10.5px;
             }
             .fp-steer-group {
-                left: 10px;
+                left: 8px;
                 bottom: 10px;
                 padding: 5px 6px;
-                gap: 6px;
+                gap: 5px;
             }
             .fp-steer-btn {
-                width: 50px;
-                height: 44px;
+                width: 44px;
+                height: 40px;
             }
             .fp-wheel-gauge {
-                width: 28px;
-                height: 28px;
+                width: 26px;
+                height: 26px;
             }
             #flight-joystick-wrap {
                 left: 10px;
@@ -1056,21 +1063,21 @@
                 display: none !important;
             }
             .fp-throttle-group {
-                right: 10px;
+                right: 8px;
                 bottom: 10px;
-                gap: 7px;
+                gap: 6px;
             }
             .fp-throttle-cruise {
-                width: 96px;
-                padding: 5px 7px;
+                width: 84px;
+                padding: 5px 6px;
             }
             .fp-pedal-gas {
-                width: 58px;
-                height: 58px;
+                width: 56px;
+                height: 56px;
             }
             .fp-pedal-brake {
-                width: 52px;
-                height: 52px;
+                width: 50px;
+                height: 50px;
             }
         }
 
@@ -1874,6 +1881,12 @@
         body.fp-driving-active #hud-bottom-dock,
         body.fp-driving-active #zoom-controls {
             display: none !important;
+        }
+        @media (max-width: 720px) {
+            body.fp-driving-active #minimap-collapsed-pill,
+            body.fp-driving-active #minimap-container {
+                top: var(--fp-minimap-top, 146px) !important;
+            }
         }
     </style>
 </head>
