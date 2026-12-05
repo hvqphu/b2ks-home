@@ -11805,18 +11805,23 @@ export async function createScene3D(canvasEl) {
     const meEntry = memberMeshes.get(me.id);
     const activeMyVeh = inNeighborhood && me.isDrivingVehicle ? getActiveMemberVehicle(me) : null;
     const isMyFlyingNow = Boolean(activeMyVeh && isFlyingVehicle(activeMyVeh));
+    const isMyScooterNow = Boolean(activeMyVeh && isScooterVehicle(activeMyVeh));
     const inFirstPersonCockpit =
       inNeighborhood &&
       Boolean(activeMyVeh) &&
       drivingViewMode === 'first_person' &&
       Boolean(meEntry && meEntry.vehMesh);
-    const inThirdPersonFlyingChase =
+    const inThirdPersonVehicleChase =
       inNeighborhood &&
-      isMyFlyingNow &&
+      Boolean(activeMyVeh) &&
       drivingViewMode !== 'first_person' &&
       Boolean(meEntry && meEntry.vehMesh);
 
-    if (tapTarget && !inFirstPersonCockpit && !inThirdPersonFlyingChase) {
+    if (!inThirdPersonVehicleChase) {
+      camState.flyChaseYaw = null;
+    }
+
+    if (tapTarget && !inFirstPersonCockpit && !inThirdPersonVehicleChase) {
       tapMarker.visible = true;
       tapMarker.position.set(tapTarget.x * WORLD_SCALE, 0.02, tapTarget.y * WORLD_SCALE);
       const pulse = 0.85 + Math.sin(nowMs * 0.01) * 0.18;
@@ -11827,7 +11832,7 @@ export async function createScene3D(canvasEl) {
       tapMarker.visible = false;
     }
 
-    // 6. Camera follow + 1P Cockpit / 3P Behind-and-Above Flying Chase Camera / ISO 45° & XCity
+    // 6. Camera follow + 1P Cockpit / 3P Behind-and-Above Chase Camera / ISO 45° & XCity
     let activeCamera;
     if (inFirstPersonCockpit) {
       activeCamera = perspCamera;
@@ -11858,7 +11863,7 @@ export async function createScene3D(canvasEl) {
       perspCamera.lookAt(lookX, lookY, lookZ);
       camState.targetX = carX;
       camState.targetZ = carZ;
-    } else if (inThirdPersonFlyingChase) {
+    } else if (inThirdPersonVehicleChase) {
       activeCamera = perspCamera;
       const driverUd = meEntry.mesh.userData;
       const carX = meEntry.mesh.position.x;
@@ -11872,17 +11877,21 @@ export async function createScene3D(canvasEl) {
       let yDiff = carYaw - camState.flyChaseYaw;
       while (yDiff > Math.PI) yDiff -= Math.PI * 2;
       while (yDiff < -Math.PI) yDiff += Math.PI * 2;
-      camState.flyChaseYaw += yDiff * Math.min(1, deltaSec * 6.5);
+      camState.flyChaseYaw += yDiff * Math.min(1, deltaSec * 6.8);
       camState.zoom = THREE.MathUtils.damp(camState.zoom, camState.targetZoom, 12, deltaSec);
 
-      const desiredFov = 54 + Math.min(8, Math.abs(drivingTelemetry?.speed || 0) * 0.7);
+      const desiredFov = (isMyFlyingNow ? 54 : 56) + Math.min(8, Math.abs(drivingTelemetry?.speed || 0) * 0.75);
       if (Math.abs(perspCamera.fov - desiredFov) > 0.15) {
         perspCamera.fov = desiredFov;
         perspCamera.updateProjectionMatrix();
       }
       const zoomFactor = Math.max(0.65, Math.min(1.65, camState.zoom || 1.0));
-      const distBack = 9.0 / zoomFactor;
-      const heightAbove = 3.45 / Math.max(0.75, Math.min(1.4, zoomFactor));
+      const baseDist = isMyFlyingNow ? 9.0 : isMyScooterNow ? 6.2 : 7.6;
+      const baseHeight = isMyFlyingNow ? 3.45 : isMyScooterNow ? 2.65 : 3.05;
+      const distBack = baseDist / zoomFactor;
+      const heightAbove = baseHeight / Math.max(0.75, Math.min(1.4, zoomFactor));
+      const lookAhead = isMyFlyingNow ? 4.2 : isMyScooterNow ? 4.6 : 4.8;
+      const lookUp = isMyFlyingNow ? 0.85 : 1.0;
       const chaseYaw = camState.flyChaseYaw;
       perspCamera.position.set(
         carX - Math.sin(chaseYaw) * distBack,
@@ -11890,9 +11899,9 @@ export async function createScene3D(canvasEl) {
         carZ - Math.cos(chaseYaw) * distBack
       );
       perspCamera.lookAt(
-        carX + Math.sin(chaseYaw) * 4.2,
-        carY + 0.85,
-        carZ + Math.cos(chaseYaw) * 4.2
+        carX + Math.sin(chaseYaw) * lookAhead,
+        carY + lookUp,
+        carZ + Math.cos(chaseYaw) * lookAhead
       );
       camState.targetX = carX;
       camState.targetZ = carZ;

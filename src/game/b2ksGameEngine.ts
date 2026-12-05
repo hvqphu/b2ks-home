@@ -787,9 +787,8 @@ export function initB2KSGameEngine() {
     drivingViewMode = mode;
     const cur = typeof state !== 'undefined' && state?.members?.length ? getCurrentUser() : null;
     const curVeh = cur && cur.scene === 'neighborhood' && cur.isDrivingVehicle ? getActiveMemberVehicle(cur) : null;
-    const isFlying = Boolean(curVeh && isFlyingVehicle(curVeh));
     const isFp = Boolean(isGameUnlocked && cur && curVeh && mode === 'first_person');
-    const lockOrbitTap = Boolean(isGameUnlocked && cur && curVeh && (mode === 'first_person' || isFlying));
+    const lockOrbitTap = Boolean(isGameUnlocked && cur && curVeh);
     controller3d?.setFirstPersonDriving?.(isFp);
     controller3d?.setFlightChaseActive?.(lockOrbitTap);
     if (!lockOrbitTap) {
@@ -1068,7 +1067,7 @@ export function initB2KSGameEngine() {
   function syncFpCockpitLiveUI(me: Member) {
     const snap = buildDrivingHudSnapshot(me);
     const fpHud = document.getElementById('fp-driving-hud');
-    const isFpVisible = Boolean(isGameUnlocked && snap.isDriving && (snap.viewMode === 'first_person' || snap.isFlying));
+    const isFpVisible = Boolean(isGameUnlocked && snap.isDriving);
     if (typeof document !== 'undefined' && document.body) {
       document.body.classList.toggle('fp-driving-active', isFpVisible);
     }
@@ -1165,8 +1164,8 @@ export function initB2KSGameEngine() {
     }
     const gasKbdEl = document.getElementById('fp-gas-kbd');
     const brakeKbdEl = document.getElementById('fp-brake-kbd');
-    if (gasKbdEl) gasKbdEl.style.display = snap.isFlying ? 'inline-block' : 'none';
-    if (brakeKbdEl) brakeKbdEl.style.display = snap.isFlying ? 'inline-block' : 'none';
+    if (gasKbdEl) gasKbdEl.style.display = 'inline-block';
+    if (brakeKbdEl) brakeKbdEl.style.display = 'inline-block';
     if (gasLbl) {
       gasLbl.textContent = snap.isFlying ? 'Bay tới' : snap.isScooter ? 'Vặn ga' : 'Đạp ga';
     } else if (gasBtn) {
@@ -1778,7 +1777,7 @@ export function initB2KSGameEngine() {
       playerWorldAngle = Math.PI / 2 - fpHeadingYaw;
       smoothPlayerWorldAngle = playerWorldAngle;
       fpSpeedPx = 0;
-      setDrivingViewModeRuntime(isFlyingVehicle(wasDrivingVeh) ? drivingViewMode : 'third_person');
+      setDrivingViewModeRuntime(drivingViewMode);
     } else {
       syncParkedSlotVehiclesForCurrentUser(me);
       exitVehicleOnSceneOrMemberChange(me);
@@ -1952,7 +1951,7 @@ export function initB2KSGameEngine() {
         playerWorldAngle = Math.PI / 2 - fpHeadingYaw;
         smoothPlayerWorldAngle = playerWorldAngle;
         fpSpeedPx = 0;
-        setDrivingViewModeRuntime(isFlyingVehicle(drivingVeh) ? drivingViewMode : 'third_person');
+        setDrivingViewModeRuntime(drivingViewMode);
       } else {
         deployedVehicles = [];
         exitVehicleOnSceneOrMemberChange(me);
@@ -10572,7 +10571,7 @@ export function initB2KSGameEngine() {
           showToast('🌊 Không thể hạ cánh xuống mặt nước! Hãy bay vào đất liền hoặc bãi đỗ xe trước.');
           return { ok: false, driving: true, msg: 'Hãy bay vào đất liền trước khi xuống xe!' };
         }
-        const parkYaw = (drivingViewMode === 'first_person' || isFlying) ? fpHeadingYaw : (Math.PI / 2 - smoothPlayerWorldAngle);
+        const parkYaw = fpHeadingYaw;
         const rideHitCount = drivingHitCount;
         const shouldRemindDriving = rideHitCount > 5;
         let parkedSlotMsg = '';
@@ -10695,7 +10694,10 @@ export function initB2KSGameEngine() {
             `🚀 Đã lên "${targetDv.config.name}"! Bay lên: Space/E · Hạ xuống: Shift/Q · Tới/Lui: W/S (↑/↓) · Rẽ: A/D (←/→) · C: 1P/3P.`
           );
         } else {
-          showToast(`🚗 Đã lên xe "${targetDv.config.name}" (+${getVehicleStats(targetDv.config).speedBonus} tốc độ)!`);
+          const icon = isScooterVehicle(targetDv.config) ? '🛵' : '🚗';
+          showToast(
+            `${icon} Đã lên "${targetDv.config.name}" (+${getVehicleStats(targetDv.config).speedBonus} tốc độ)! Rẽ: A/D (←/→) · Ga/Lùi: W/S (↑/↓) · C: 1P/3P · V: Xuống xe.`
+          );
         }
       }
       lastHudSignature = '';
@@ -10720,22 +10722,18 @@ export function initB2KSGameEngine() {
           : drivingViewMode === 'first_person'
             ? 'third_person'
             : 'first_person';
+      resetDrivingTelemetry(true);
+      controller3d?.clearTapTarget?.();
       if (isFlying) {
-        resetDrivingTelemetry(true);
-        controller3d?.clearTapTarget?.();
         showToast(
           nextMode === 'first_person'
             ? '🎥 Góc nhìn Thứ Nhất (1P) Xe Bay!'
             : '🎥 Góc nhìn Thứ Ba (3P) sau lưng & trên cao!'
         );
       } else if (nextMode === 'first_person') {
-        fpHeadingYaw = Math.PI / 2 - smoothPlayerWorldAngle;
-        resetDrivingTelemetry();
-        controller3d?.clearTapTarget?.();
-        showToast('🎥 Góc nhìn Thứ Nhất (1P)! Dùng nút Rẽ & Tay ga/Chân ga để lái.');
+        showToast('🎥 Góc nhìn Thứ Nhất (1P)! Dùng chung nút Rẽ & Tay ga/Chân ga như 3P.');
       } else {
-        resetDrivingTelemetry();
-        showToast('🎥 Đã chuyển về Góc nhìn Thứ Ba (3P).');
+        showToast('🎥 Góc nhìn Thứ Ba (3P) sau xe! Dùng chung nút Rẽ & Tay ga/Chân ga như 1P.');
       }
       setDrivingViewModeRuntime(nextMode);
       AudioEngine.playClick();
@@ -14704,7 +14702,7 @@ export function initB2KSGameEngine() {
     const speed = 3.6 + myPetBonus.speedBonus + vehBonus;
     const houseMetrics = getHouseLayoutMetrics();
     const isFlyingDrivingNow = Boolean(isDrivingNow && activeVehSpeed && isFlyingVehicle(activeVehSpeed));
-    const isFpDrivingNow = Boolean(isDrivingNow && !isFlyingDrivingNow && drivingViewMode === 'first_person');
+    const isGroundDrivingNow = Boolean(isDrivingNow && !isFlyingDrivingNow);
     const curActiveTheme = isVisitingWorld() && visitingWorld ? visitingWorld.hostMapTheme : state.mapTheme;
     const activeWorldLocsForDriving = resolveNeighborhoodLocations(getActiveWorldLocationsState());
 
@@ -14810,7 +14808,7 @@ export function initB2KSGameEngine() {
       if (isMeMoving) lastUserActivityAt = nowPerf;
       drivingSteerTelemetry = fpSteerSmoothed;
       syncFpCockpitLiveUI(me);
-    } else if (isFpDrivingNow) {
+    } else if (isGroundDrivingNow) {
       flyingAltitude = 0;
       fpPitchRad = 0;
       fpRollRad = 0;
@@ -14969,7 +14967,7 @@ export function initB2KSGameEngine() {
       if (activeDep) {
         activeDep.x = me.x;
         activeDep.y = me.y;
-        activeDep.yaw = isFpDrivingNow || isFlyingDrivingNow ? fpHeadingYaw : Math.PI / 2 - smoothPlayerWorldAngle;
+        activeDep.yaw = isGroundDrivingNow || isFlyingDrivingNow ? fpHeadingYaw : Math.PI / 2 - smoothPlayerWorldAngle;
         activeDep.altitude = isFlyingDrivingNow ? flyingAltitude : 0;
       }
     }
@@ -15407,9 +15405,9 @@ export function initB2KSGameEngine() {
       deployedVehicles: me.scene === 'neighborhood' ? deployedVehicles : [],
       drivingViewMode: isDrivingNow ? drivingViewMode : 'third_person',
       drivingTelemetry: {
-        headingYaw: isDrivingNow ? (isFpDrivingNow || isFlyingDrivingNow ? fpHeadingYaw : Math.PI / 2 - smoothPlayerWorldAngle) : undefined,
+        headingYaw: isDrivingNow ? (isGroundDrivingNow || isFlyingDrivingNow ? fpHeadingYaw : Math.PI / 2 - smoothPlayerWorldAngle) : undefined,
         steer: drivingSteerTelemetry,
-        speed: isDrivingNow ? (isFpDrivingNow || isFlyingDrivingNow ? fpSpeedPx : isMeMoving ? speed : 0) : 0,
+        speed: isDrivingNow ? (isGroundDrivingNow || isFlyingDrivingNow ? fpSpeedPx : isMeMoving ? speed : 0) : 0,
         altitude: isFlyingDrivingNow ? flyingAltitude : 0,
         pitch: isFlyingDrivingNow ? fpPitchRad : 0,
         roll: isFlyingDrivingNow ? fpRollRad : 0
