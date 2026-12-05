@@ -1,5 +1,7 @@
 # B2KS Daily Routines — Webgame RPG Gia Đình & Học Tập
 
+![B2KS Daily Routines — Giới thiệu đầy đủ tính năng game](./public/promo/b2ks-intro-poster.jpg)
+
 Webgame nhập vai (RPG) dành cho gia đình (Bố, Mẹ và các con) kết hợp rèn luyện thói quen hằng ngày, học Tiếng Anh, nuôi thú cưng, sáng tạo vật phẩm và đồng bộ thời gian thực trên nhiều thiết bị (điện thoại, máy tính bảng, PC).
 
 ---
@@ -45,7 +47,7 @@ Webgame nhập vai (RPG) dành cho gia đình (Bố, Mẹ và các con) kết h�
   - Phụ huynh có thể **bật/tắt quyền ghé thăm** hoặc đặt **Mật khẩu khách** riêng tại **📊 Phụ Huynh → Gia Đình & Nhật Ký**.
 - **Bảng Điều Khiển Phụ Huynh, Công Cụ Admin, Góp Ý & Mini Window**:
   - Mở bảng Phụ Huynh bằng nút **📊 Phụ Huynh** (Passcode mặc định: **`1234`**).
-  - **Menu Gia Đình & Nhật Ký**: Quản lý Tên gia đình, 2 Mật khẩu (*Mật khẩu vào Khu Phố* và *Passcode Phụ Huynh*), bật/tắt **Cánh Cửa Thần Kỳ** & **Mật khẩu khách**, **điều chỉnh điểm thưởng/phạt hiện tại cho các con**, thêm/bớt/sửa tên & tuổi thành viên, chọn 5 chủ đề Nhạc nền, xem Nhật Ký Gia Đình.
+  - **Menu Gia Đình & Nhật Ký**: Quản lý Tên gia đình, 2 Mật khẩu (*Mật khẩu vào Khu Phố* và *Passcode Phụ Huynh*), bật/tắt **Cánh Cửa Thần Kỳ** & **Mật khẩu khách**, **điều chỉnh điểm thưởng/phạt hiện tại cho các con**, thêm/bớt/sửa tên & tuổi thành viên, **reset vị trí thành viên (hoặc cả nhà) về trước cổng nhà** khi bị kẹt, chọn 5 chủ đề Nhạc nền, xem Nhật Ký Gia Đình.
   - **Menu Bản Đồ riêng biệt (Chuẩn tỉ lệ 1:1, 5 Địa hình mở rộng & Bãi Đỗ Xe)**: Bản đồ khu phố sạch sẽ vẽ các công trình đúng **tỉ lệ 1:1** ngoài bản đồ 3D kèm vỉa hè, hàng rào và **cảnh báo trùng/đè**; hỗ trợ thêm **🅿️ Bãi Đỗ Xe 4 ô tự nối đường**, chọn **5 dạng địa hình khu phố mở rộng vành đai**, kéo thả & tinh chỉnh tọa độ `±10px`, **xoay hướng cho cả công trình chức năng, công trình trang trí, Bãi đỗ xe, 2 Bảng Quảng Cáo LED và Bảng Xếp Hạng**, chọn **5 kiểu kiến trúc công trình** (bao gồm chủ đề **Giáng Sinh**), **thêm/xóa/tùy biến tòa nhà trang trí** từ thư viện kiến trúc hoặc **ẩn / thêm lại các tòa nhà chức năng** mà vẫn giữ nguyên 100% dữ liệu của mọi thành viên.
   - **2 Bảng Quảng Cáo LED Khu Phố**: Bố mẹ tùy chỉnh nội dung chạy chữ độc lập cho Bảng 1 & Bảng 2, cỡ chữ, màu chữ, màu nền, viền Neon, tốc độ chạy cũng như **vị trí và góc xoay** ngay trong menu Bản Đồ.
   - **Quản lý Ngân Hàng**: Xem tiến độ Lớp/Unit Tiếng Anh (Lớp 4–9) của các con, quản lý **Ngân Hàng Tiếng Anh (2.880 câu)**, **Speaking** & **Đố Kinh Thánh** (Xuất/Nhập CSV UTF-8 BOM).
