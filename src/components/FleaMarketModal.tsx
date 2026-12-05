@@ -10,6 +10,7 @@ import {
   GARAGE_MAX_SAVED_VEHICLES,
   drawVehicleSidePreview2D,
   getVehicleStats,
+  isFlyingVehicle,
   isScooterVehicle,
   normalizeGarageVehicleConfig
 } from '../game/garageSystem';
@@ -88,6 +89,7 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
     (user.garageVehicles || []).forEach((veh, vIdx) => {
       const stats = getVehicleStats(veh);
       const scooter = isScooterVehicle(veh);
+      const flying = isFlyingVehicle(veh);
       const isDeployed =
         deployedIds.has(veh.id) ||
         Boolean(user.parkedVehicleSlots && user.parkedVehicleSlots[veh.id] !== undefined) ||
@@ -97,8 +99,8 @@ export const FleaMarketModal: React.FC<Props> = ({ bridge, onClose }) => {
         itemKind: 'vehicle',
         itemId: veh.id,
         name: veh.name,
-        icon: scooter ? '🛵' : '🚗',
-        desc: `${scooter ? 'Xe Scooter 2 bánh' : 'Ô tô 4 bánh'} · ⚡+${stats.speedBonus} · 📏 ${stats.sizeTag} (Giá gốc ${stats.totalPrice}⭐)`,
+        icon: flying ? '🚀' : scooter ? '🛵' : '🚗',
+        desc: `${flying ? 'Xe bay không trung' : scooter ? 'Xe Scooter 2 bánh' : 'Ô tô 4 bánh'} · ⚡+${stats.speedBonus} · 📏 ${stats.sizeTag} (Giá gốc ${stats.totalPrice}⭐)`,
         defaultPrice: Math.max(80, stats.totalPrice),
         isVehicleDeployed: isDeployed,
         vehicleData: { ...veh }

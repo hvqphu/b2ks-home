@@ -27,6 +27,7 @@ import {
   getActiveMemberVehicle,
   getGaragePart,
   getVehicleVisualSignature,
+  isFlyingVehicle,
   isScooterVehicle,
   resolveVehicleColors,
 } from './garageSystem.ts';
@@ -2938,6 +2939,7 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
   const engTag = eng?.styleTag || 'eco';
   const adTag = ad?.styleTag || 'none';
   const isScooter = isScooterVehicle(vehicleCfg);
+  const isFlying = isFlyingVehicle(vehicleCfg);
 
   const makeSlotMat = (slot, hex, opts) => {
     if (unownedSlots[slot]) {
@@ -2970,25 +2972,290 @@ function buildCustomVehicle3D(THREE, mats, shadowTex, vehicleCfg, isNight = fals
     transparent: true,
     opacity: unownedSlots.body ? 0.22 : 0.32,
   });
-  const headMat = mats.get(bdTag === 'cyber' ? '#67E8F9' : '#FEF9C3', {
-    emissive: bdTag === 'cyber' ? '#06B6D4' : '#FDE047',
+  const headMat = mats.get(bdTag === 'cyber' || isFlying ? '#67E8F9' : '#FEF9C3', {
+    emissive: bdTag === 'cyber' || isFlying ? '#06B6D4' : '#FDE047',
     emissiveIntensity: unownedSlots.body ? 0.15 : isNight ? 2.8 : 0.9,
   });
   const tailMat = mats.get('#EF4444', { emissive: '#DC2626', emissiveIntensity: unownedSlots.body ? 0.15 : isNight ? 2.2 : 0.65 });
 
   const addGroundShadow = (sw, sl) => {
-    if (shadowTex) {
-      const sp = new THREE.Mesh(
-        new THREE.PlaneGeometry(sw, sl),
-        new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0.48 })
-      );
-      sp.rotation.x = -Math.PI / 2;
-      sp.position.y = 0.04;
-      g.add(sp);
-    }
+    if (!shadowTex) return null;
+    const sp = new THREE.Mesh(
+      new THREE.PlaneGeometry(sw, sl),
+      new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0.48 })
+    );
+    sp.rotation.x = -Math.PI / 2;
+    sp.position.y = 0.04;
+    g.add(sp);
+    return sp;
   };
 
   const wheelGeoCache = {};
+
+  // ==================== BRANCH 0: ZERO-WHEEL FUTURISTIC FLYING CRAFT ====================
+  if (isFlying) {
+    const craftLen = (chTag === 'aerocraft' ? 3.55 : 3.25) * lenScale;
+    const craftWid = 1.48;
+    const hoverY = 0.44 * htScale;
+    const hullTopY = hoverY + 0.50 * htScale;
+    const seatY = hoverY + 0.06 * htScale;
+    const seatZ = -craftLen * 0.04;
+    const groundShadow = addGroundShadow(craftWid * 1.45, craftLen * 1.15);
+
+    const repulsorMat = mats.get('#22D3EE', {
+      emissive: '#06B6D4',
+      emissiveIntensity: unownedSlots.chassis ? 0.2 : isNight ? 2.6 : 1.35,
+      roughness: 0.15,
+    });
+    const wingLedLeftMat = mats.get('#EF4444', { emissive: '#EF4444', emissiveIntensity: isNight ? 2.2 : 1.0 });
+    const wingLedRightMat = mats.get('#22D3EE', { emissive: '#06B6D4', emissiveIntensity: isNight ? 2.2 : 1.0 });
+
+    if (hasCh) {
+      // Anti-gravity twin lower hover rails (zero wheels!)
+      const keel = makeExtrudeZShapeToX(
+        THREE,
+        [
+          [-craftLen * 0.45, hoverY - 0.06],
+          [craftLen * 0.44, hoverY - 0.04],
+          [craftLen * 0.52, hoverY + 0.10],
+          [-craftLen * 0.47, hoverY + 0.12],
+        ],
+        craftWid * 0.72,
+        0.03,
+        0.025,
+        chMat
+      );
+      g.add(keel);
+
+      [-craftLen * 0.26, craftLen * 0.26].forEach((rz) => {
+        const podHousing = makeCyl(THREE, 0.36, 0.42, 0.09, 14, darkMetal);
+        podHousing.position.set(0, hoverY - 0.06, rz);
+        const padGlow = makeCyl(THREE, 0.28, 0.32, 0.05, 14, repulsorMat, false, false);
+        padGlow.position.set(0, hoverY - 0.10, rz);
+        g.add(podHousing, padGlow);
+      });
+
+      if (chTag === 'aerocraft') {
+        [-1, 1].forEach((side) => {
+          const canard = makeBox(THREE, 0.38, 0.05, 0.34, adMat);
+          canard.position.set(side * (craftWid * 0.48), hoverY + 0.16, craftLen * 0.34);
+          canard.rotation.y = side * -0.35;
+          g.add(canard);
+        });
+      }
+    }
+
+    let steerWheelInner = null;
+    if (hasBd) {
+      // Sculpted aerodynamic jet fuselage
+      const fuselageProfile =
+        bdTag === 'starwing'
+          ? [
+              [-craftLen * 0.48, hoverY + 0.04],
+              [craftLen * 0.42, hoverY + 0.04],
+              [craftLen * 0.58, hoverY + 0.22],
+              [craftLen * 0.24, hullTopY - 0.02],
+              [-craftLen * 0.36, hullTopY + 0.04],
+              [-craftLen * 0.49, hoverY + 0.26],
+            ]
+          : [
+              [-craftLen * 0.46, hoverY + 0.04],
+              [craftLen * 0.40, hoverY + 0.04],
+              [craftLen * 0.54, hoverY + 0.20],
+              [craftLen * 0.22, hullTopY - 0.02],
+              [-craftLen * 0.34, hullTopY + 0.02],
+              [-craftLen * 0.46, hoverY + 0.24],
+            ];
+      const hull = makeExtrudeZShapeToX(THREE, fuselageProfile, craftWid * 0.94, 0.04, 0.035, bdMat);
+      g.add(hull);
+
+      // Cockpit floor tub, pilot seat & futuristic flight yoke
+      const cockpitFloor = makeBox(THREE, craftWid * 0.58, 0.06, craftLen * 0.36, darkMetal);
+      cockpitFloor.position.set(0, hoverY + 0.16, seatZ + 0.10);
+      const seatBack = makeBox(THREE, 0.48, 0.48 * htScale, 0.12, leatherMat);
+      seatBack.rotation.x = -0.18;
+      seatBack.position.set(0, seatY + 0.38 * htScale, seatZ - 0.24);
+      const headrest = makeBox(THREE, 0.28, 0.16, 0.10, adMat);
+      headrest.position.set(0, seatY + 0.66 * htScale, seatZ - 0.29);
+      const yokeCol = makeCyl(THREE, 0.035, 0.035, 0.38 * htScale, 8, gunMetal);
+      yokeCol.rotation.x = 0.55;
+      yokeCol.position.set(0, hullTopY - 0.04, seatZ + 0.42);
+      steerWheelInner = new THREE.Group();
+      steerWheelInner.position.set(0, hullTopY + 0.08 * htScale, seatZ + 0.34);
+      steerWheelInner.rotation.x = -0.32;
+      const yokeBar = makeBox(THREE, 0.38, 0.055, 0.05, chromeMat);
+      const yokeCore = makeBox(THREE, 0.12, 0.09, 0.07, mats.get('#22D3EE', { emissive: '#06B6D4', emissiveIntensity: 1.2 }), false, false);
+      const gripL = makeBox(THREE, 0.05, 0.16, 0.06, leatherMat);
+      gripL.position.x = -0.18;
+      const gripR = makeBox(THREE, 0.05, 0.16, 0.06, leatherMat);
+      gripR.position.x = 0.18;
+      steerWheelInner.add(yokeBar, yokeCore, gripL, gripR);
+      g.add(cockpitFloor, seatBack, headrest, yokeCol, steerWheelInner);
+
+      // Wrap-around aerodynamic canopy glass
+      const canopy = makeExtrudeZShapeToX(
+        THREE,
+        [
+          [-craftLen * 0.26, hullTopY - 0.02],
+          [craftLen * 0.30, hullTopY - 0.02],
+          [craftLen * 0.10, hullTopY + 0.44 * htScale],
+          [-craftLen * 0.18, hullTopY + 0.42 * htScale],
+        ],
+        craftWid * 0.68,
+        0.045,
+        0.04,
+        glassMat,
+        false,
+        false
+      );
+      g.add(canopy);
+
+      // Canopy arch spine trim
+      const arch = makeBox(THREE, 0.08, 0.06, craftLen * 0.34, darkMetal);
+      arch.position.set(0, hullTopY + 0.41 * htScale, seatZ - 0.02);
+      g.add(arch);
+
+      // 2 SMALL SWEPT WINGS (left + right) with upturned winglets & nav LEDs
+      const wingSpan = 0.72 * Math.max(0.78, Math.min(1.32, 0.85 + whScale * 0.22));
+      [-1, 1].forEach((side) => {
+        const wing = new THREE.Group();
+        wing.position.set(side * (craftWid * 0.46), hoverY + 0.24 * htScale, -craftLen * 0.06);
+        const wingBlade = makeBox(THREE, wingSpan, 0.075, 0.86, bdMat);
+        wingBlade.position.set(side * (wingSpan * 0.46), 0, -0.06);
+        wingBlade.rotation.y = side * -0.34;
+        const wingStripe = makeBox(THREE, wingSpan * 0.88, 0.082, 0.14, repulsorMat, false, false);
+        wingStripe.position.set(side * (wingSpan * 0.48), 0.004, 0.18);
+        wingStripe.rotation.y = side * -0.34;
+        const winglet = makeBox(THREE, 0.07, 0.28 * htScale, 0.48, bdMat);
+        winglet.position.set(side * (wingSpan * 0.92), 0.12 * htScale, -0.22);
+        winglet.rotation.z = side * -0.26;
+        const tipLed = makeBox(THREE, 0.08, 0.06, 0.18, side < 0 ? wingLedLeftMat : wingLedRightMat, false, false);
+        tipLed.position.set(side * (wingSpan * 0.94), 0.24 * htScale, -0.20);
+        wing.add(wingBlade, wingStripe, winglet, tipLed);
+        g.add(wing);
+      });
+
+      // Sleek forward LED light blade
+      const noseLed = makeBox(THREE, craftWid * 0.72, 0.08, 0.08, headMat, false, false);
+      noseLed.position.set(0, hoverY + 0.20 * htScale, craftLen * 0.52);
+      g.add(noseLed);
+    }
+
+    // VISIBLE REAR THRUSTER ENGINES ("động cơ đẩy") + animated exhaust plumes
+    const thrusterFlames = [];
+    if (hasEng) {
+      const isPlasma = engTag === 'plasma';
+      const nozzleOffsets = isPlasma
+        ? [
+            [-0.42, hoverY + 0.28 * htScale],
+            [0.42, hoverY + 0.28 * htScale],
+            [-0.18, hoverY + 0.14 * htScale],
+            [0.18, hoverY + 0.14 * htScale],
+          ]
+        : [
+            [-0.28, hoverY + 0.22 * htScale],
+            [0.28, hoverY + 0.22 * htScale],
+          ];
+      const flameColor = isPlasma ? '#C084FC' : '#38BDF8';
+      const flameMat = mats.get(flameColor, {
+        emissive: isPlasma ? '#A855F7' : '#0EA5E9',
+        emissiveIntensity: unownedSlots.engine ? 0.2 : 2.1,
+        transparent: true,
+        opacity: 0.85,
+      });
+      const coreFlameMat = mats.get('#FFFFFF', {
+        emissive: '#E0F2FE',
+        emissiveIntensity: unownedSlots.engine ? 0.2 : 2.5,
+      });
+
+      nozzleOffsets.forEach(([nx, ny]) => {
+        const pod = makeLatheProfile3D(
+          THREE,
+          [
+            [0.16, 0.42],
+            [0.18, 0.10],
+            [0.11, -0.05],
+            [0.20, -0.28],
+          ],
+          14,
+          engMat
+        );
+        pod.rotation.x = Math.PI / 2;
+        pod.position.set(nx, ny, -craftLen * 0.48);
+        const nozzleRing = makeCyl(THREE, 0.16, 0.16, 0.05, 12, flameMat, false, false);
+        nozzleRing.rotation.x = Math.PI / 2;
+        nozzleRing.position.set(nx, ny, -craftLen * 0.48 - 0.26);
+
+        const outerFlame = makeCone(THREE, 0.15, isPlasma ? 0.62 : 0.48, 10, flameMat, false, false);
+        outerFlame.rotation.x = -Math.PI / 2;
+        outerFlame.position.set(nx, ny, -craftLen * 0.48 - 0.50);
+
+        const innerCore = makeCone(THREE, 0.08, isPlasma ? 0.38 : 0.28, 8, coreFlameMat, false, false);
+        innerCore.rotation.x = -Math.PI / 2;
+        innerCore.position.set(nx, ny, -craftLen * 0.48 - 0.40);
+
+        g.add(pod, nozzleRing, outerFlame, innerCore);
+        thrusterFlames.push(outerFlame, innerCore);
+      });
+    }
+
+    let lightbarL = null;
+    let lightbarR = null;
+    if (hasAd) {
+      if (adTag === 'spoiler') {
+        [-0.36, 0.36].forEach((fx) => {
+          const fin = makeBox(THREE, 0.07, 0.44 * htScale, 0.54, adMat);
+          fin.position.set(fx, hullTopY + 0.20 * htScale, -craftLen * 0.36);
+          fin.rotation.z = fx < 0 ? 0.22 : -0.22;
+          g.add(fin);
+        });
+      } else if (adTag === 'lightbar') {
+        const barBase = makeBox(THREE, 0.84, 0.06, 0.22, darkMetal);
+        barBase.position.set(0, hullTopY + 0.44 * htScale, seatZ - 0.06);
+        lightbarL = makeBox(THREE, 0.36, 0.14, 0.20, mats.get('#EF4444', { emissive: '#EF4444', emissiveIntensity: 1.8 }), false, false);
+        lightbarL.position.set(-0.22, hullTopY + 0.51 * htScale, seatZ - 0.06);
+        lightbarR = makeBox(THREE, 0.36, 0.14, 0.20, mats.get('#3B82F6', { emissive: '#3B82F6', emissiveIntensity: 1.8 }), false, false);
+        lightbarR.position.set(0.22, hullTopY + 0.51 * htScale, seatZ - 0.06);
+        g.add(barBase, lightbarL, lightbarR);
+      } else if (adTag === 'rocket') {
+        const fMat = mats.get('#FB923C', { emissive: '#F97316', emissiveIntensity: 2.0 });
+        [-0.50, 0.50].forEach((rx) => {
+          const aux = makeCyl(THREE, 0.11, 0.14, 0.65, 10, adMat);
+          aux.rotation.x = Math.PI / 2;
+          aux.position.set(rx, hullTopY + 0.08 * htScale, -craftLen * 0.38);
+          const fl = makeCone(THREE, 0.11, 0.42, 8, fMat, false, false);
+          fl.rotation.x = -Math.PI / 2;
+          fl.position.set(rx, hullTopY + 0.08 * htScale, -craftLen * 0.38 - 0.48);
+          g.add(aux, fl);
+          thrusterFlames.push(fl);
+        });
+      }
+    }
+
+    const roofTopY = hullTopY + 0.48 * htScale;
+    g.userData = {
+      wheels: [],
+      frontKnuckles: [],
+      steerWheelInner,
+      isScooter: false,
+      isFlying: true,
+      poseStyle: 'flying',
+      seatY,
+      seatZ,
+      hoverBaseY: hoverY,
+      groundShadow,
+      thrusterFlames,
+      cockpitEyePos: {
+        x: 0,
+        y: seatY + 0.85 * htScale,
+        z: seatZ + 0.14,
+      },
+      roofTopY,
+      lightbarL,
+      lightbarR,
+    };
+    return g;
+  }
 
   // ==================== BRANCH A: 2-WHEEL SCOOTER ====================
   if (isScooter) {
@@ -4215,6 +4482,25 @@ function buildGaragePart3D(THREE, mats, part, colorHex = '', isNight = false) {
         chromeMat
       );
       g.add(spine, deck, bar);
+    } else if (tag === 'skyframe' || tag === 'aerocraft') {
+      const len = tag === 'aerocraft' ? 2.25 : 1.98;
+      const keels = makeBox(THREE, 0.92, 0.12, len, mainMat);
+      keels.position.set(0, 0.36, 0);
+      g.add(keels);
+      const glowMat = mats.get('#22D3EE', { emissive: '#06B6D4', emissiveIntensity: 1.5 });
+      [-len * 0.30, len * 0.30].forEach((rz) => {
+        const pad = makeCyl(THREE, 0.32, 0.36, 0.08, 14, glowMat, false, false);
+        pad.position.set(0, 0.26, rz);
+        g.add(pad);
+      });
+      if (tag === 'aerocraft') {
+        [-1, 1].forEach((side) => {
+          const canard = makeBox(THREE, 0.34, 0.05, 0.28, chromeMat);
+          canard.position.set(side * 0.56, 0.40, len * 0.34);
+          canard.rotation.y = side * -0.35;
+          g.add(canard);
+        });
+      }
     } else {
       const len = tag === 'mini' ? 1.8 : tag === 'super' ? 2.25 : 2.05;
       const wid = tag === 'offroad' ? 1.05 : 0.95;
@@ -4325,6 +4611,44 @@ function buildGaragePart3D(THREE, mats, part, colorHex = '', isNight = false) {
       const led = makeBox(THREE, 1.06, 0.08, 0.08, mats.get('#22D3EE', { emissive: '#06B6D4', emissiveIntensity: 1.5 }), false, false);
       led.position.set(0, 0.44, 0.96);
       g.add(shell, led);
+    } else if (tag === 'hoverjet' || tag === 'starwing') {
+      const hull = makeExtrudeZShapeToX(
+        THREE,
+        [
+          [-0.92, 0.28],
+          [0.88, 0.28],
+          [1.08, 0.46],
+          [0.36, 0.78],
+          [-0.78, 0.78],
+          [-0.96, 0.52],
+        ],
+        1.04,
+        0.035,
+        0.03,
+        mainMat
+      );
+      const canopy = makeExtrudeZShapeToX(
+        THREE,
+        [
+          [-0.45, 0.74],
+          [0.52, 0.72],
+          [0.18, 1.10],
+          [-0.30, 1.08],
+        ],
+        0.72,
+        0.04,
+        0.03,
+        glassMat,
+        false,
+        false
+      );
+      g.add(hull, canopy);
+      [-1, 1].forEach((side) => {
+        const wMesh = makeBox(THREE, 0.56, 0.07, 0.68, mainMat);
+        wMesh.position.set(side * 0.72, 0.50, -0.10);
+        wMesh.rotation.y = side * -0.32;
+        g.add(wMesh);
+      });
     } else {
       const isSport = tag === 'sport';
       const shell = makeExtrudeZShapeToX(
@@ -4363,7 +4687,20 @@ function buildGaragePart3D(THREE, mats, part, colorHex = '', isNight = false) {
     stand.position.set(0, 0.15, 0);
     g.add(stand);
 
-    if (tag === 'eco') {
+    if (tag === 'ion' || tag === 'plasma') {
+      const isPlasma = tag === 'plasma';
+      const fMat = mats.get(isPlasma ? '#C084FC' : '#38BDF8', { emissive: isPlasma ? '#A855F7' : '#0EA5E9', emissiveIntensity: 1.9 });
+      const offsets = isPlasma ? [[-0.28, 0.42], [0.28, 0.42], [-0.28, 0.76], [0.28, 0.76]] : [[-0.26, 0.54], [0.26, 0.54]];
+      offsets.forEach(([px, py]) => {
+        const pod = makeLatheProfile3D(THREE, [[0.14, 0.42], [0.16, 0.08], [0.09, -0.06], [0.18, -0.30]], 12, mainMat);
+        pod.rotation.x = Math.PI / 2;
+        pod.position.set(px, py, 0.08);
+        const plume = makeCone(THREE, 0.13, 0.44, 10, fMat, false, false);
+        plume.rotation.x = -Math.PI / 2;
+        plume.position.set(px, py, -0.42);
+        g.add(pod, plume);
+      });
+    } else if (tag === 'eco') {
       const block = makeBox(THREE, 0.54, 0.50, 0.64, mainMat);
       block.position.set(0, 0.45, 0);
       const valveCover = makeBox(THREE, 0.42, 0.14, 0.54, chromeMat);
@@ -4518,7 +4855,10 @@ function syncActorVehicle3D(
   nowMs,
   deltaSec,
   steerNormalized = 0,
-  hideDriverBody = false
+  hideDriverBody = false,
+  altitude = 0,
+  pitchRad = 0,
+  rollRad = 0
 ) {
   const ud = entry.mesh.userData;
   const activeVehicle = inNeighborhood && actorData.isDrivingVehicle
@@ -4542,7 +4882,7 @@ function syncActorVehicle3D(
         const fallbackBody = makeBox(THREE, 1.4, 0.65, 2.4, mats.get('#EF4444'));
         fallbackBody.position.y = 0.55;
         vm.add(fallbackBody);
-        vm.userData = { wheels: [], frontKnuckles: [], isScooter: false, poseStyle: 'sedan', seatY: 0.5, seatZ: 0, roofTopY: 1.3 };
+        vm.userData = { wheels: [], frontKnuckles: [], isScooter: false, isFlying: false, poseStyle: 'sedan', seatY: 0.5, seatZ: 0, roofTopY: 1.3 };
       }
       entry.mesh.add(vm);
       entry.vehMesh = vm;
@@ -4551,10 +4891,30 @@ function syncActorVehicle3D(
 
   if (entry.vehMesh && activeVehicle) {
     const vud = entry.vehMesh.userData;
-    const poseStyle = vud.poseStyle || (vud.isScooter ? 'scooter' : 'sedan');
+    const poseStyle = vud.poseStyle || (vud.isFlying ? 'flying' : vud.isScooter ? 'scooter' : 'sedan');
     const steerVal = Math.max(-1, Math.min(1, steerNormalized || 0));
 
     entry.vehMesh.rotation.y = ud.currentYaw;
+    if (vud.isFlying) {
+      entry.vehMesh.rotation.order = 'YXZ';
+      entry.vehMesh.rotation.x = THREE.MathUtils.damp(entry.vehMesh.rotation.x || 0, pitchRad || 0, 10, deltaSec);
+      entry.vehMesh.rotation.z = THREE.MathUtils.damp(entry.vehMesh.rotation.z || 0, rollRad || 0, 10, deltaSec);
+      if (vud.groundShadow) {
+        const curAlt = Math.max(0, altitude || 0);
+        vud.groundShadow.position.y = 0.04 - curAlt;
+        const shScale = Math.max(0.45, 1 - curAlt * 0.032);
+        vud.groundShadow.scale.set(shScale, shScale, 1);
+      }
+      if (Array.isArray(vud.thrusterFlames)) {
+        const thrustScale = (isMoving || (altitude || 0) > 0.25 ? 1.35 : 0.72) + Math.sin(nowMs * 0.025) * 0.22;
+        vud.thrusterFlames.forEach((fl) => {
+          fl.scale.set(1, Math.max(0.45, thrustScale), 1);
+        });
+      }
+    } else {
+      entry.vehMesh.rotation.x = 0;
+      entry.vehMesh.rotation.z = 0;
+    }
     ud.bodyRoot.visible = !hideDriverBody;
 
     const sZ = vud.seatZ || 0;
@@ -4562,8 +4922,30 @@ function syncActorVehicle3D(
     ud.bodyRoot.position.set(Math.sin(ud.currentYaw) * sZ, sY, Math.cos(ud.currentYaw) * sZ);
     if (ud.contactShadow) ud.contactShadow.visible = false;
 
-    const speedBob = isMoving ? Math.sin(nowMs * 0.012) * 0.014 : Math.sin(nowMs * 0.005) * 0.008;
-    if (poseStyle === 'scooter') {
+    const speedBob = vud.isFlying
+      ? Math.sin(nowMs * 0.0045) * 0.024
+      : isMoving
+        ? Math.sin(nowMs * 0.012) * 0.014
+        : Math.sin(nowMs * 0.005) * 0.008;
+    if (poseStyle === 'flying') {
+      if (ud.leftLegPivot) {
+        ud.leftLegPivot.visible = true;
+        ud.leftLegPivot.scale.set(0.95, 0.70, 0.95);
+        ud.leftLegPivot.rotation.set(-1.46, 0, -0.05);
+      }
+      if (ud.rightLegPivot) {
+        ud.rightLegPivot.visible = true;
+        ud.rightLegPivot.scale.set(0.95, 0.70, 0.95);
+        ud.rightLegPivot.rotation.set(-1.46, 0, 0.05);
+      }
+      if (ud.upperGroup) {
+        ud.upperGroup.position.y = 0.48 + speedBob;
+        ud.upperGroup.rotation.set(-0.14, steerVal * 0.06, -steerVal * 0.09);
+      }
+      if (ud.headGroup) ud.headGroup.rotation.y = -steerVal * 0.22;
+      if (ud.leftArmPivot) ud.leftArmPivot.rotation.set(-1.26 + steerVal * 0.16, 0.2, 0.08);
+      if (ud.rightArmPivot) ud.rightArmPivot.rotation.set(-1.26 - steerVal * 0.16, -0.2, -0.08);
+    } else if (poseStyle === 'scooter') {
       // Straddle scooter seat, lean slightly forward gripping wide handlebars
       if (ud.leftLegPivot) {
         ud.leftLegPivot.visible = true;
@@ -10406,6 +10788,7 @@ export async function createScene3D(canvasEl) {
     targetPitch: initialPitch,
     zoom: 1.0,
     targetZoom: 1.0,
+    flyChaseYaw: 0,
   };
 
   function getActiveCamera() {
@@ -10933,14 +11316,19 @@ export async function createScene3D(canvasEl) {
       entry.prevX = m.x;
       entry.prevY = m.y;
 
+      const isLocalDriver = m.id === me.id && me.scene === 'neighborhood' && Boolean(m.isDrivingVehicle);
+      const isDrivingNow = me.scene === 'neighborhood' && Boolean(m.isDrivingVehicle && getActiveMemberVehicle(m));
+      const activeVehObj = isDrivingNow ? getActiveMemberVehicle(m) : null;
+      const flyAlt = isLocalDriver && typeof drivingTelemetry?.altitude === 'number' ? drivingTelemetry.altitude : (m.altitude || 0);
+      const baseGroundY = me.scene === 'neighborhood' ? 0.08 : 0.1;
+
       // Smoothly position & rotate Chibi to face movement direction!
       entry.mesh.position.x = THREE.MathUtils.damp(entry.mesh.position.x, targetX, 20, deltaSec);
       entry.mesh.position.z = THREE.MathUtils.damp(entry.mesh.position.z, targetZ, 20, deltaSec);
-      entry.mesh.position.y = me.scene === 'neighborhood' ? 0.08 : 0.1;
+      entry.mesh.position.y = THREE.MathUtils.damp(entry.mesh.position.y, baseGroundY + Math.max(0, flyAlt), 14, deltaSec);
 
       const ud = entry.mesh.userData;
       const isMoving = Boolean(memberMovingMap.get(m.id));
-      const isLocalDriver = m.id === me.id && me.scene === 'neighborhood' && Boolean(m.isDrivingVehicle);
       if (isLocalDriver && typeof drivingTelemetry?.headingYaw === 'number') {
         ud.targetYaw = drivingTelemetry.headingYaw;
       } else if (Math.hypot(moveDX, moveDY) > 0.05) {
@@ -10959,9 +11347,10 @@ export async function createScene3D(canvasEl) {
       ud.currentYaw += diff * Math.min(1, deltaSec * (isLocalDriver ? 20 : 14));
       ud.bodyRoot.rotation.y = ud.currentYaw;
 
-      const isDrivingNow = me.scene === 'neighborhood' && Boolean(m.isDrivingVehicle && getActiveMemberVehicle(m));
       const isFirstPersonDriver = isLocalDriver && isDrivingNow && drivingViewMode === 'first_person';
       const steerNorm = isLocalDriver && isDrivingNow ? (drivingTelemetry?.steer || 0) : 0;
+      const pitchNorm = isLocalDriver && isDrivingNow ? (drivingTelemetry?.pitch || 0) : 0;
+      const rollNorm = isLocalDriver && isDrivingNow ? (drivingTelemetry?.roll || 0) : 0;
       const labelExtraY = syncActorVehicle3D(
         THREE,
         mats,
@@ -10974,7 +11363,10 @@ export async function createScene3D(canvasEl) {
         nowMs,
         deltaSec,
         steerNorm,
-        isFirstPersonDriver
+        isFirstPersonDriver,
+        Math.max(0, entry.mesh.position.y - baseGroundY),
+        pitchNorm,
+        rollNorm
       );
 
       // Walk cycle or gentle idle breathing (only when on foot)
@@ -10997,11 +11389,12 @@ export async function createScene3D(canvasEl) {
       }
 
       if (!isFirstPersonDriver) {
+        const vehBadge = isFlyingVehicle(activeVehObj) ? '🚀' : isScooterVehicle(activeVehObj) ? '🛵' : '🚗';
         dynamicLabels.push({
           x: entry.mesh.position.x,
           y: entry.mesh.position.y + labelExtraY,
           z: entry.mesh.position.z,
-          text: isDrivingNow ? `🚗 ${m.name}` : m.name,
+          text: isDrivingNow ? `${vehBadge} ${m.name}` : m.name,
           kind: m.id === me.id ? 'name-me' : 'name',
         });
       }
@@ -11232,9 +11625,10 @@ export async function createScene3D(canvasEl) {
       rEntry.prevX = actor.x;
       rEntry.prevY = actor.y;
 
+      const remoteAlt = Math.max(0, actor.altitude || 0);
       rEntry.mesh.position.x = THREE.MathUtils.damp(rEntry.mesh.position.x, actor.x * WORLD_SCALE, 16, deltaSec);
       rEntry.mesh.position.z = THREE.MathUtils.damp(rEntry.mesh.position.z, actor.y * WORLD_SCALE, 16, deltaSec);
-      rEntry.mesh.position.y = 0.08;
+      rEntry.mesh.position.y = THREE.MathUtils.damp(rEntry.mesh.position.y, 0.08 + remoteAlt, 12, deltaSec);
 
       const ud = rEntry.mesh.userData;
       const isMoving = nowMs < (rEntry.movingUntil || 0);
@@ -11264,7 +11658,10 @@ export async function createScene3D(canvasEl) {
         lighting.isNight,
         isMoving,
         nowMs,
-        deltaSec
+        deltaSec,
+        0,
+        false,
+        Math.max(0, rEntry.mesh.position.y - 0.08)
       );
 
       if (!isRemoteDriving) {
@@ -11285,11 +11682,12 @@ export async function createScene3D(canvasEl) {
         }
       }
 
+      const rVehIcon = !isRemoteDriving ? '' : isFlyingVehicle(actor.activeVehicle) ? '🚀 ' : isScooterVehicle(actor.activeVehicle) ? '🛵 ' : '🚗 ';
       dynamicLabels.push({
         x: rEntry.mesh.position.x,
         y: rEntry.mesh.position.y + rLabelExtraY + 0.03,
         z: rEntry.mesh.position.z,
-        text: `${isRemoteDriving ? '🚗 ' : ''}${actor.isHost ? `🏡 ${actor.displayName}` : `🌀 ${actor.displayName}`}`,
+        text: `${rVehIcon}${actor.isHost ? `🏡 ${actor.displayName}` : `🌀 ${actor.displayName}`}`,
         kind: actor.isHost ? 'name-host' : 'name-visitor',
       });
       if (actor.speech && nowMs < actor.speech.expiresAt) {
@@ -11389,7 +11787,7 @@ export async function createScene3D(canvasEl) {
         x: pvm.position.x,
         y: baseLabelY,
         z: pvm.position.z,
-        text: `${pvud.isScooter ? '🛵' : '🚗'} ${dv.config.name}${typeof dv.parkedSlotIndex === 'number' ? ` (Ô ${dv.parkedSlotIndex + 1})` : ''}`,
+        text: `${pvud.isFlying ? '🚀' : pvud.isScooter ? '🛵' : '🚗'} ${dv.config.name}${typeof dv.parkedSlotIndex === 'number' ? ` (Ô ${dv.parkedSlotIndex + 1})` : ''}`,
         kind: dv.ownerMemberId === me.id ? 'name-me' : 'name',
       });
       if (dv.speechBubble && nowMs < dv.speechBubble.expiresAt) {
@@ -11405,13 +11803,20 @@ export async function createScene3D(canvasEl) {
 
     // 5. Tap-to-move visual marker animation
     const meEntry = memberMeshes.get(me.id);
+    const activeMyVeh = inNeighborhood && me.isDrivingVehicle ? getActiveMemberVehicle(me) : null;
+    const isMyFlyingNow = Boolean(activeMyVeh && isFlyingVehicle(activeMyVeh));
     const inFirstPersonCockpit =
       inNeighborhood &&
-      Boolean(me.isDrivingVehicle && getActiveMemberVehicle(me)) &&
+      Boolean(activeMyVeh) &&
       drivingViewMode === 'first_person' &&
       Boolean(meEntry && meEntry.vehMesh);
+    const inThirdPersonFlyingChase =
+      inNeighborhood &&
+      isMyFlyingNow &&
+      drivingViewMode !== 'first_person' &&
+      Boolean(meEntry && meEntry.vehMesh);
 
-    if (tapTarget && !inFirstPersonCockpit) {
+    if (tapTarget && !inFirstPersonCockpit && !inThirdPersonFlyingChase) {
       tapMarker.visible = true;
       tapMarker.position.set(tapTarget.x * WORLD_SCALE, 0.02, tapTarget.y * WORLD_SCALE);
       const pulse = 0.85 + Math.sin(nowMs * 0.01) * 0.18;
@@ -11422,7 +11827,7 @@ export async function createScene3D(canvasEl) {
       tapMarker.visible = false;
     }
 
-    // 6. Camera follow + First-Person Driving Cockpit Camera or 3rd-Person (ISO 45° / XCity)
+    // 6. Camera follow + 1P Cockpit / 3P Behind-and-Above Flying Chase Camera / ISO 45° & XCity
     let activeCamera;
     if (inFirstPersonCockpit) {
       activeCamera = perspCamera;
@@ -11439,8 +11844,9 @@ export async function createScene3D(canvasEl) {
 
       const lookSteerOffset = -(drivingTelemetry?.steer || 0) * 0.14;
       const lookYaw = carYaw + lookSteerOffset;
+      const lookPitchSin = vud.isFlying ? Math.sin((drivingTelemetry?.pitch || 0) * 0.65) : 0;
       const lookX = eyeWX + Math.sin(lookYaw) * 16;
-      const lookY = eyeWY - 0.56;
+      const lookY = eyeWY - (vud.isFlying ? 0.35 : 0.56) + lookPitchSin * 14;
       const lookZ = eyeWZ + Math.cos(lookYaw) * 16;
 
       const desiredFov = 68 + Math.min(10, Math.abs(drivingTelemetry?.speed || 0) * 1.15);
@@ -11450,6 +11856,44 @@ export async function createScene3D(canvasEl) {
       }
       perspCamera.position.set(eyeWX, eyeWY, eyeWZ);
       perspCamera.lookAt(lookX, lookY, lookZ);
+      camState.targetX = carX;
+      camState.targetZ = carZ;
+    } else if (inThirdPersonFlyingChase) {
+      activeCamera = perspCamera;
+      const driverUd = meEntry.mesh.userData;
+      const carX = meEntry.mesh.position.x;
+      const carY = meEntry.mesh.position.y;
+      const carZ = meEntry.mesh.position.z;
+      const carYaw = driverUd.currentYaw || 0;
+
+      if (typeof camState.flyChaseYaw !== 'number' || !Number.isFinite(camState.flyChaseYaw)) {
+        camState.flyChaseYaw = carYaw;
+      }
+      let yDiff = carYaw - camState.flyChaseYaw;
+      while (yDiff > Math.PI) yDiff -= Math.PI * 2;
+      while (yDiff < -Math.PI) yDiff += Math.PI * 2;
+      camState.flyChaseYaw += yDiff * Math.min(1, deltaSec * 6.5);
+      camState.zoom = THREE.MathUtils.damp(camState.zoom, camState.targetZoom, 12, deltaSec);
+
+      const desiredFov = 54 + Math.min(8, Math.abs(drivingTelemetry?.speed || 0) * 0.7);
+      if (Math.abs(perspCamera.fov - desiredFov) > 0.15) {
+        perspCamera.fov = desiredFov;
+        perspCamera.updateProjectionMatrix();
+      }
+      const zoomFactor = Math.max(0.65, Math.min(1.65, camState.zoom || 1.0));
+      const distBack = 9.0 / zoomFactor;
+      const heightAbove = 3.45 / Math.max(0.75, Math.min(1.4, zoomFactor));
+      const chaseYaw = camState.flyChaseYaw;
+      perspCamera.position.set(
+        carX - Math.sin(chaseYaw) * distBack,
+        carY + heightAbove,
+        carZ - Math.cos(chaseYaw) * distBack
+      );
+      perspCamera.lookAt(
+        carX + Math.sin(chaseYaw) * 4.2,
+        carY + 0.85,
+        carZ + Math.cos(chaseYaw) * 4.2
+      );
       camState.targetX = carX;
       camState.targetZ = carZ;
     } else {

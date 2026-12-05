@@ -351,6 +351,7 @@ export interface VisitorPresence {
   activePet?: OwnedPet | null;
   activeVehicle?: GarageVehicleConfig | null;
   isDrivingVehicle?: boolean;
+  altitude?: number;
   ts: number;
 }
 
@@ -400,6 +401,7 @@ export interface RemoteNeighborhoodActor {
   activePet?: OwnedPet | null;
   activeVehicle?: GarageVehicleConfig | null;
   isDrivingVehicle?: boolean;
+  altitude?: number;
   ts: number;
 }
 
@@ -426,6 +428,7 @@ export interface VisitingWorldState {
       speech?: { text: string; isEng: boolean; expiresAt: number } | null;
       activeVehicle?: GarageVehicleConfig | null;
       isDrivingVehicle?: boolean;
+      altitude?: number;
       ts?: number;
     }
   >;
@@ -580,7 +583,7 @@ export interface HelperRobotRenderItem {
 }
 
 export type GaragePartSlot = 'chassis' | 'body' | 'wheels' | 'engine' | 'addon';
-export type GaragePartCompat = 'scooter' | 'car' | 'both';
+export type GaragePartCompat = 'scooter' | 'car' | 'flying' | 'both' | 'all';
 
 export interface GaragePartDef {
   id: string;
@@ -591,7 +594,7 @@ export interface GaragePartDef {
   desc: string;
   styleTag: string;
   compat?: GaragePartCompat;
-  wheelCount?: 2 | 4;
+  wheelCount?: 0 | 2 | 4;
   speedBonus?: number;
   wheelRadius?: number;
   enclosed?: boolean;
@@ -627,6 +630,7 @@ export interface DeployedGarageVehicle {
   x: number;
   y: number;
   yaw: number;
+  altitude?: number;
   deployedAt: number;
   parkedLotId?: string | null;
   parkedSlotIndex?: number | null;
@@ -651,6 +655,10 @@ export interface DrivingHudSnapshot {
   throttlePct: number;
   speedKmh: number;
   isScooter: boolean;
+  isFlying?: boolean;
+  isAirborne?: boolean;
+  altitudeM?: number;
+  maxAltitudeM?: number;
   hitCount?: number;
   peopleHitCount?: number;
   vehicleHitCount?: number;
@@ -705,6 +713,7 @@ export interface Member {
   parkedVehicleSlots?: Record<string, number>;
   activeVehicleId?: string | null;
   isDrivingVehicle?: boolean;
+  altitude?: number;
   memberUpdatedAt?: number;
   nameUpdatedAt?: number;
   pointsUpdatedAt?: number;

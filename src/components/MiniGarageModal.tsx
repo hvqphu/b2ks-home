@@ -32,6 +32,7 @@ import {
   getGaragePart,
   getGarageRolloutStatus,
   getVehicleStats,
+  isFlyingVehicle,
   isPartCompatibleWithVehicle,
   isScooterVehicle,
   resolveVehicleColors
@@ -192,6 +193,15 @@ const VehiclePreview3DCanvas: React.FC<{
             vud.wheels.forEach((w: any) => {
               w.rotation.x += dt * 3.4;
             });
+          }
+          if (vud?.isFlying && ctx.vehMesh) {
+            ctx.vehMesh.position.y = Math.sin(now * 0.004) * 0.055;
+            if (Array.isArray(vud.thrusterFlames)) {
+              vud.thrusterFlames.forEach((fl: any, fi: number) => {
+                const s = 0.88 + Math.sin(now * 0.02 + fi) * 0.18;
+                fl.scale.set(1, s, 1);
+              });
+            }
           }
           if (vud?.lightbarL && vud?.lightbarR) {
             const flash = Math.floor(now / 240) % 2 === 0;
@@ -392,6 +402,7 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
   const resolvedColors = useMemo(() => resolveVehicleColors(draft), [draft]);
   const draftVehicleType = useMemo(() => getGarageDraftVehicleType(draft), [draft]);
   const isScooter = useMemo(() => isScooterVehicle(draft), [draft]);
+  const isFlying = useMemo(() => isFlyingVehicle(draft), [draft]);
   const rolloutStatus = useMemo(
     () => getGarageRolloutStatus(draft, ownedParts),
     [draft, ownedParts]
@@ -476,12 +487,22 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
       return;
     }
 
-    // Strict Scooter vs Car compatibility enforcement
+    // Strict Scooter vs Car vs Flying compatibility enforcement
     if (!isPartCompatibleWithVehicle(draft, partId)) {
       bridge.playError();
       const targetPart = getGaragePart(partId);
-      const wantLabel = targetPart?.compat === 'scooter' ? 'Scooter 2 bánh' : 'Ô tô 4 bánh';
-      const curLabel = draftVehicleType === 'scooter' ? 'Scooter 2 bánh' : 'Ô tô 4 bánh';
+      const wantLabel =
+        targetPart?.compat === 'flying'
+          ? '🚀 Xe bay không trung'
+          : targetPart?.compat === 'scooter'
+            ? '🛵 Scooter 2 bánh'
+            : '🚗 Ô tô 4 bánh';
+      const curLabel =
+        draftVehicleType === 'flying'
+          ? '🚀 Xe bay không trung'
+          : draftVehicleType === 'scooter'
+            ? '🛵 Scooter 2 bánh'
+            : '🚗 Ô tô 4 bánh';
       setBanner({
         ok: false,
         msg: `🚫 Không thể ghép "${targetPart?.name}" (${wantLabel}) vào xe đang lắp bộ phận ${curLabel}! Hãy tháo bộ phận cũ hoặc bấm "Làm mới nháp".`
@@ -596,7 +617,7 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
                 </span>
               </div>
               <p className="hidden sm:block text-[11px] text-slate-300 truncate">
-                Chọn từng bộ phận (Scooter 2 bánh hoặc Ô tô 4 bánh), mua đủ linh kiện và bấm Xuất xưởng!
+                Chọn từng bộ phận (Scooter 2 bánh, Ô tô 4 bánh hoặc Xe bay), mua đủ linh kiện và bấm Xuất xưởng!
               </p>
             </div>
           </div>
@@ -746,7 +767,13 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
                 <div className="rounded-lg bg-violet-50 border border-violet-200 p-1.5">
                   <div className="text-[10px] font-bold text-violet-700">📏 Loại xe</div>
                   <div className="text-xs font-extrabold text-violet-950">
-                    {!draftVehicleType ? 'Chưa chọn' : isScooter ? '🛵 Scooter 2B' : `🚗 Ô tô · ${stats.sizeTag}`}
+                    {!draftVehicleType
+                      ? 'Chưa chọn'
+                      : isFlying
+                        ? `🚀 Xe bay · ${stats.sizeTag}`
+                        : isScooter
+                          ? '🛵 Scooter 2B'
+                          : `🚗 Ô tô · ${stats.sizeTag}`}
                   </div>
                 </div>
                 <div className="rounded-lg bg-amber-50 border border-amber-200 p-1.5">
@@ -755,9 +782,20 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
                 </div>
               </div>
 
-              {/* Required 4 slots ownership + blank state indicator */}
+              {/* Required slots ownership + blank state indicator */}
               <div className="grid grid-cols-4 gap-1.5">
                 {(['chassis', 'body', 'wheels', 'engine'] as GaragePartSlot[]).map((slot) => {
+                  if (slot === 'wheels' && isFlying) {
+                    return (
+                      <div
+                        key={slot}
+                        className="rounded-lg border px-1.5 py-1 text-center text-[10px] leading-tight bg-sky-50 border-sky-200 text-sky-700"
+                      >
+                        <div className="font-extrabold">✈️ Không bánh</div>
+                        <div className="truncate font-semibold mt-0.5">Động cơ đẩy</div>
+                      </div>
+                    );
+                  }
                   const id = selectedForSlot(slot);
                   const part = GARAGE_PARTS_BY_ID[id];
                   const owned = Boolean(part && (isEditingSavedSameParts || ownedSet.has(id)));
@@ -792,7 +830,7 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
                     </div>
                   ) : rolloutStatus.incompatible ? (
                     <div className="rounded-lg bg-rose-50 border border-rose-300 p-2 text-[11px] text-rose-900 font-semibold">
-                      🚫 Đang xung đột loại xe (Scooter 2 bánh vs Ô tô 4 bánh). Vui lòng làm mới nháp!
+                      🚫 Đang xung đột loại xe (Scooter / Ô tô / Xe bay). Vui lòng làm mới nháp!
                     </div>
                   ) : rolloutStatus.missingSlots.length > 0 || missingUnownedPartsList.length > 0 ? (
                     <div className="rounded-lg bg-amber-50 border border-amber-300 p-2 text-[11px] text-amber-950 space-y-1">
@@ -863,7 +901,7 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
                       </button>
                     ) : (
                       <div className="flex-1 px-2.5 py-2 rounded-xl text-[11px] font-bold bg-slate-100 text-slate-500 border border-dashed border-slate-300 text-center">
-                        🔒 Lắp &amp; mua đủ 4 món để mở nút Xuất xưởng
+                        🔒 Lắp &amp; mua đủ {isFlying ? '3 món bay' : '4 món'} để mở nút Xuất xưởng
                       </div>
                     )}
                   </div>
@@ -937,7 +975,12 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
                               )}
                             </div>
                             <div className="text-[10px] text-slate-600 mt-0.5">
-                              {vStats.wheelCount === 2 ? '🛵 2 bánh' : '🚗 4 bánh'} · ⚡ +{vStats.speedBonus} · 📏 {vStats.sizeTag}
+                              {vStats.wheelCount === 0
+                                ? '🚀 Xe bay'
+                                : vStats.wheelCount === 2
+                                  ? '🛵 2 bánh'
+                                  : '🚗 4 bánh'}{' '}
+                              · ⚡ +{vStats.speedBonus} · 📏 {vStats.sizeTag}
                             </div>
                           </button>
                           <button
@@ -1127,11 +1170,13 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
                                       </div>
                                       <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
                                         {GARAGE_SLOT_META[part.slot].label}
-                                        {part.compat === 'scooter'
-                                          ? ' · 🛵 Scooter'
-                                          : part.compat === 'car'
-                                            ? ' · 🚗 Ô tô'
-                                            : ''}
+                                        {part.compat === 'flying'
+                                          ? ' · 🚀 Xe bay'
+                                          : part.compat === 'scooter'
+                                            ? ' · 🛵 Scooter'
+                                            : part.compat === 'car'
+                                              ? ' · 🚗 Ô tô'
+                                              : ''}
                                         {typeof part.speedBonus === 'number' && part.speedBonus > 0
                                           ? ` · ⚡ +${part.speedBonus}`
                                           : ''}
@@ -1203,7 +1248,12 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
                         </div>
                         {draftVehicleType && (
                           <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-900 border border-indigo-300">
-                            Đang khóa theo hệ: {draftVehicleType === 'scooter' ? '🛵 Scooter 2 bánh' : '🚗 Ô tô 4 bánh'}
+                            Đang khóa theo hệ:{' '}
+                            {draftVehicleType === 'flying'
+                              ? '🚀 Xe bay không trung'
+                              : draftVehicleType === 'scooter'
+                                ? '🛵 Scooter 2 bánh'
+                                : '🚗 Ô tô 4 bánh'}
                           </span>
                         )}
                       </div>
@@ -1217,7 +1267,9 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
                               <div className="flex items-center justify-between mb-1.5">
                                 <span className="text-xs font-extrabold text-slate-800">
                                   {GARAGE_SLOT_META[slot].icon} {GARAGE_SLOT_META[slot].label}
-                                  {GARAGE_SLOT_META[slot].required ? (
+                                  {slot === 'wheels' && isFlying ? (
+                                    <span className="ml-1 text-[10px] text-sky-600">(Không dùng cho Xe bay)</span>
+                                  ) : GARAGE_SLOT_META[slot].required ? (
                                     <span className="ml-1 text-[10px] text-rose-600">*Bắt buộc</span>
                                   ) : (
                                     <span className="ml-1 text-[10px] text-slate-500">(Tùy chọn)</span>

@@ -8,31 +8,31 @@ export const GARAGE_SLOT_META: Record<
     label: 'Khung gầm',
     icon: '🔩',
     required: true,
-    hint: 'Quyết định chiều dài khung và dáng xe (Scooter 2 bánh hoặc ô tô 4 bánh)'
+    hint: 'Quyết định dáng xe: Scooter 2 bánh, Ô tô 4 bánh hoặc Khung bay không bánh'
   },
   body: {
     label: 'Thân vỏ & Cabin',
     icon: '🚘',
     required: true,
-    hint: 'Yếm xe, cabin, mui xe, kính chắn gió & thân vỏ ngoài'
+    hint: 'Yếm xe, cabin ô tô, hoặc khoang lái khí động học 2 cánh nhỏ cho xe bay'
   },
   wheels: {
     label: 'Bánh xe',
     icon: '🛞',
     required: true,
-    hint: 'Tự động lắp 2 bánh với xe Scooter hoặc 4 bánh với ô tô'
+    hint: 'Lắp 2 bánh (Scooter) hoặc 4 bánh (Ô tô). Xe bay không dùng bánh xe!'
   },
   engine: {
     label: 'Động cơ',
     icon: '⚙️',
     required: true,
-    hint: 'Quyết định chi tiết ống xả, khối máy & tốc độ chạy phố'
+    hint: 'Khối máy & ống xả mặt đất, hoặc Động cơ đẩy Ion/Plasma hiện rõ cho xe bay'
   },
   addon: {
     label: 'Phụ kiện độ',
     icon: '🚨',
     required: false,
-    hint: 'Cản trước, cánh gió, đèn nóc tuần tra hoặc phản lực'
+    hint: 'Cản trước, cánh gió, đèn nóc tuần tra hoặc ống phản lực phụ'
   }
 };
 
@@ -103,6 +103,34 @@ export const GARAGE_PARTS_CATALOG: GaragePartDef[] = [
     seatHeight: 0.36,
     desc: 'Khung gầm siêu xe sát đất, khoang lái thể thao hạ thấp với cánh chia gió & khuếch tán sau.'
   },
+  {
+    id: 'ch_skyframe',
+    slot: 'chassis',
+    compat: 'flying',
+    name: 'Khung Bay Phản Trọng Lực',
+    icon: '🛸',
+    price: 130,
+    styleTag: 'skyframe',
+    wheelCount: 0,
+    speedBonus: 1.4,
+    lengthFactor: 1.04,
+    seatHeight: 0.44,
+    desc: 'Khung tàu lượn tối tân không cần bánh xe, trang bị đĩa đệm từ trường nâng gầm (+1.4 tốc độ).'
+  },
+  {
+    id: 'ch_aerocraft',
+    slot: 'chassis',
+    compat: 'flying',
+    name: 'Khung Chiến Cơ Titan V9',
+    icon: '🚀',
+    price: 240,
+    styleTag: 'aerocraft',
+    wheelCount: 0,
+    speedBonus: 2.0,
+    lengthFactor: 1.12,
+    seatHeight: 0.42,
+    desc: 'Khung hợp kim hàng không siêu nhẹ hai nẹp phản lực & vây mũi trước tối tân (+2.0 tốc độ).'
+  },
 
   // 2. BODY / CABIN (min 25⭐)
   {
@@ -170,6 +198,30 @@ export const GARAGE_PARTS_CATALOG: GaragePartDef[] = [
     styleTag: 'cyber',
     enclosed: true,
     desc: 'Thiết kế vát cạnh lăng trụ góc cạnh siêu viễn tưởng kèm dải kính LED.'
+  },
+  {
+    id: 'bd_hoverjet',
+    slot: 'body',
+    compat: 'flying',
+    name: 'Thân HoverJet 2 Cánh Nhỏ',
+    icon: '🛩️',
+    price: 120,
+    styleTag: 'hoverjet',
+    enclosed: true,
+    speedBonus: 0.7,
+    desc: 'Vỏ phi thuyền khí động học vuốt nhọn, vòm kính phi công trong suốt & 2 cánh nhỏ cân bằng (+0.7 tốc độ).'
+  },
+  {
+    id: 'bd_starwing',
+    slot: 'body',
+    compat: 'flying',
+    name: 'Thân StarWing Tối Tân',
+    icon: '🛸',
+    price: 230,
+    styleTag: 'starwing',
+    enclosed: true,
+    speedBonus: 1.1,
+    desc: 'Thân phản lực tương lai 2 cánh xuôi phát quang & khoang lái kính cong toàn cảnh (+1.1 tốc độ).'
   },
 
   // 3. WHEELS (min 20⭐)
@@ -268,12 +320,34 @@ export const GARAGE_PARTS_CATALOG: GaragePartDef[] = [
     speedBonus: 3.1,
     desc: 'Bộ tăng áp V8 nhô cao họng gió đỏ cùng 4 ống xả rực lửa (+3.1 tốc độ).'
   },
+  {
+    id: 'eng_ion',
+    slot: 'engine',
+    compat: 'flying',
+    name: 'Động Cơ Đẩy Ion Kép',
+    icon: '💠',
+    price: 130,
+    styleTag: 'ion',
+    speedBonus: 1.0,
+    desc: 'Cặp ống phản lực đẩy ion lộ thiên phía đuôi xe phát tia sáng xanh lam (+1.0 tốc độ).'
+  },
+  {
+    id: 'eng_plasma',
+    slot: 'engine',
+    compat: 'flying',
+    name: 'Động Cơ Phản Lực Plasma',
+    icon: '🔥',
+    price: 260,
+    styleTag: 'plasma',
+    speedBonus: 1.7,
+    desc: 'Cụm 4 họng đẩy Plasma công suất cực đại phát luồng lửa tím rực rỡ (+1.7 tốc độ).'
+  },
 
   // 5. ADDON (optional, 0..40⭐)
   {
     id: 'ad_none',
     slot: 'addon',
-    compat: 'both',
+    compat: 'all',
     name: 'Không Gắn Phụ Kiện',
     icon: '➖',
     price: 0,
@@ -293,32 +367,32 @@ export const GARAGE_PARTS_CATALOG: GaragePartDef[] = [
   {
     id: 'ad_spoiler',
     slot: 'addon',
-    compat: 'both',
+    compat: 'all',
     name: 'Cánh Gió Thể Thao',
     icon: '🪽',
     price: 25,
     styleTag: 'spoiler',
-    desc: 'Cánh lướt gió GT 2 chân trụ gắn đuôi xe cực ngầu.'
+    desc: 'Cánh lướt gió GT 2 chân trụ (hoặc vây đuôi ổn định trên xe bay) cực ngầu.'
   },
   {
     id: 'ad_lightbar',
     slot: 'addon',
-    compat: 'both',
+    compat: 'all',
     name: 'Đèn Nóc Tuần Tra',
     icon: '🚨',
     price: 35,
     styleTag: 'lightbar',
-    desc: 'Dàn đèn hiệu xanh-đỏ nhấp nháy nổi bật trên phố!'
+    desc: 'Dàn đèn hiệu xanh-đỏ nhấp nháy nổi bật trên phố & trên không!'
   },
   {
     id: 'ad_rocket',
     slot: 'addon',
-    compat: 'both',
+    compat: 'all',
     name: 'Ống Phản Lực Mini',
     icon: '🚀',
     price: 40,
     styleTag: 'rocket',
-    desc: 'Cặp động cơ đẩy phản lực phụt lửa trang trí phía sau.'
+    desc: 'Cặp động cơ đẩy phản lực tăng lực phụt lửa phía sau.'
   }
 ];
 
@@ -399,17 +473,27 @@ export function isScooterVehicle(vehicle: Partial<GarageVehicleConfig> | null | 
   return ch?.compat === 'scooter' || bd?.compat === 'scooter' || wh?.compat === 'scooter';
 }
 
+export function isFlyingVehicle(vehicle: Partial<GarageVehicleConfig> | null | undefined): boolean {
+  if (!vehicle) return false;
+  const ch = getGaragePart(vehicle.chassisId);
+  const bd = getGaragePart(vehicle.bodyId);
+  const eng = getGaragePart(vehicle.engineId);
+  return ch?.compat === 'flying' || bd?.compat === 'flying' || eng?.compat === 'flying';
+}
+
 export function getGarageDraftVehicleType(
   vehicle: Partial<GarageVehicleConfig> | null | undefined
-): 'scooter' | 'car' | null {
+): 'scooter' | 'car' | 'flying' | null {
   if (!vehicle) return null;
-  const ids = [vehicle.chassisId, vehicle.bodyId, vehicle.wheelsId];
-  let detected: 'scooter' | 'car' | null = null;
+  const ids = [vehicle.chassisId, vehicle.bodyId, vehicle.wheelsId, vehicle.engineId];
+  let detected: 'scooter' | 'car' | 'flying' | null = null;
   for (const id of ids) {
     const p = getGaragePart(id);
     if (!p) continue;
-    const c = p.compat || (p.styleTag === 'scooter' ? 'scooter' : p.slot === 'engine' || p.slot === 'addon' ? 'both' : 'car');
-    if (c === 'scooter' || c === 'car') {
+    const c =
+      p.compat ||
+      (p.styleTag === 'scooter' ? 'scooter' : p.slot === 'engine' || p.slot === 'addon' ? 'both' : 'car');
+    if (c === 'scooter' || c === 'car' || c === 'flying') {
       if (detected && detected !== c) return detected;
       detected = c;
     }
@@ -424,22 +508,44 @@ export function isPartCompatibleWithVehicle(
   const part = getGaragePart(partId);
   if (!part) return false;
   const pCompat = part.compat || 'both';
-  if (pCompat === 'both') return true;
+  if (pCompat === 'all') return true;
   if (!vehicle) return true;
 
-  // Check compatibility against ALL OTHER already-placed slots (excluding the part's own slot which it replaces)
-  const otherSlots: Array<keyof Pick<GarageVehicleConfig, 'chassisId' | 'bodyId' | 'wheelsId'>> = [
+  const draftType = getGarageDraftVehicleType(vehicle);
+  if (part.slot === 'wheels' && draftType === 'flying') return false;
+
+  const otherSlots: Array<keyof Pick<GarageVehicleConfig, 'chassisId' | 'bodyId' | 'wheelsId' | 'engineId' | 'addonId'>> = [
     'chassisId',
     'bodyId',
-    'wheelsId'
+    'wheelsId',
+    'engineId',
+    'addonId'
   ];
   for (const key of otherSlots) {
-    const slotName = key === 'chassisId' ? 'chassis' : key === 'bodyId' ? 'body' : 'wheels';
+    const slotName: GaragePartSlot =
+      key === 'chassisId'
+        ? 'chassis'
+        : key === 'bodyId'
+          ? 'body'
+          : key === 'wheelsId'
+            ? 'wheels'
+            : key === 'engineId'
+              ? 'engine'
+              : 'addon';
     if (slotName === part.slot) continue;
     const existing = getGaragePart(vehicle[key]);
     if (!existing) continue;
     const exCompat = existing.compat || 'both';
-    if ((exCompat === 'scooter' || exCompat === 'car') && exCompat !== pCompat) {
+    if (exCompat === 'all') continue;
+    if (pCompat === 'both') {
+      if (exCompat === 'flying') return false;
+      continue;
+    }
+    if (exCompat === 'both') {
+      if (pCompat === 'flying') return false;
+      continue;
+    }
+    if (exCompat !== pCompat) {
       return false;
     }
   }
@@ -448,17 +554,26 @@ export function isPartCompatibleWithVehicle(
 
 export function isGarageConfigCompatible(vehicle: Partial<GarageVehicleConfig> | null | undefined): boolean {
   if (!vehicle) return false;
-  const slots = [vehicle.chassisId, vehicle.bodyId, vehicle.wheelsId];
-  let kind: 'scooter' | 'car' | null = null;
+  const slots = [vehicle.chassisId, vehicle.bodyId, vehicle.wheelsId, vehicle.engineId, vehicle.addonId];
+  let kind: 'scooter' | 'car' | 'flying' | null = null;
+  let hasBothCompat = false;
+  let hasWheels = false;
   for (const id of slots) {
     const p = getGaragePart(id);
     if (!p) continue;
-    const c = p.compat;
-    if (c === 'scooter' || c === 'car') {
+    if (p.slot === 'wheels') hasWheels = true;
+    const c = p.compat || 'both';
+    if (c === 'all') continue;
+    if (c === 'both') {
+      hasBothCompat = true;
+      continue;
+    }
+    if (c === 'scooter' || c === 'car' || c === 'flying') {
       if (kind && kind !== c) return false;
       kind = c;
     }
   }
+  if (kind === 'flying' && (hasBothCompat || hasWheels)) return false;
   return true;
 }
 
@@ -496,12 +611,20 @@ export function getGarageRolloutStatus(
   consumedPartIds: string[];
 } {
   const ownedSet = new Set(ownedParts || []);
-  const coreSlots: Array<{ slot: GaragePartSlot; key: keyof GarageVehicleConfig }> = [
-    { slot: 'chassis', key: 'chassisId' },
-    { slot: 'body', key: 'bodyId' },
-    { slot: 'wheels', key: 'wheelsId' },
-    { slot: 'engine', key: 'engineId' }
-  ];
+  const draftKind = getGarageDraftVehicleType(vehicle);
+  const coreSlots: Array<{ slot: GaragePartSlot; key: keyof GarageVehicleConfig }> =
+    draftKind === 'flying'
+      ? [
+          { slot: 'chassis', key: 'chassisId' },
+          { slot: 'body', key: 'bodyId' },
+          { slot: 'engine', key: 'engineId' }
+        ]
+      : [
+          { slot: 'chassis', key: 'chassisId' },
+          { slot: 'body', key: 'bodyId' },
+          { slot: 'wheels', key: 'wheelsId' },
+          { slot: 'engine', key: 'engineId' }
+        ];
   const missingSlots: GaragePartSlot[] = [];
   const unownedSlots: GaragePartSlot[] = [];
   const consumedPartIds: string[] = [];
@@ -596,17 +719,32 @@ export function normalizeGarageVehicleConfig(raw: unknown): GarageVehicleConfig 
   const r = raw as Partial<GarageVehicleConfig>;
   let chassisId = GARAGE_PARTS_BY_ID[String(r.chassisId || '')]?.slot === 'chassis' ? String(r.chassisId) : 'ch_mini';
   let bodyId = GARAGE_PARTS_BY_ID[String(r.bodyId || '')]?.slot === 'body' ? String(r.bodyId) : 'bd_open';
-  let wheelsId = GARAGE_PARTS_BY_ID[String(r.wheelsId || '')]?.slot === 'wheels' ? String(r.wheelsId) : 'wh_classic';
-  // Enforce coherent scooter vs car parts for finalized vehicles
-  if (chassisId === 'ch_scooter') {
+  let wheelsId = GARAGE_PARTS_BY_ID[String(r.wheelsId || '')]?.slot === 'wheels' ? String(r.wheelsId) : '';
+  let engineId = GARAGE_PARTS_BY_ID[String(r.engineId || '')]?.slot === 'engine' ? String(r.engineId) : 'eng_eco';
+  let addonId = GARAGE_PARTS_BY_ID[String(r.addonId || '')]?.slot === 'addon' ? String(r.addonId) : 'ad_none';
+
+  const chPart = GARAGE_PARTS_BY_ID[chassisId];
+  const bdPart = GARAGE_PARTS_BY_ID[bodyId];
+  const engPart = GARAGE_PARTS_BY_ID[engineId];
+  const looksFlying =
+    chPart?.compat === 'flying' || (!r.chassisId && (bdPart?.compat === 'flying' || engPart?.compat === 'flying'));
+
+  // Enforce coherent scooter vs flying vs car parts for finalized vehicles
+  if (looksFlying) {
+    if (chPart?.compat !== 'flying') chassisId = 'ch_skyframe';
+    if (bdPart?.compat !== 'flying') bodyId = 'bd_hoverjet';
+    wheelsId = '';
+    if (engPart?.compat !== 'flying') engineId = 'eng_ion';
+    if (addonId === 'ad_bumper') addonId = 'ad_none';
+  } else if (chassisId === 'ch_scooter') {
     bodyId = 'bd_scooter';
     wheelsId = 'wh_scooter';
+    if (engPart?.compat === 'flying') engineId = 'eng_eco';
   } else {
-    if (bodyId === 'bd_scooter') bodyId = 'bd_open';
-    if (wheelsId === 'wh_scooter') wheelsId = 'wh_classic';
+    if (bdPart?.compat === 'scooter' || bdPart?.compat === 'flying') bodyId = 'bd_open';
+    if (!wheelsId || wheelsId === 'wh_scooter') wheelsId = 'wh_classic';
+    if (engPart?.compat === 'flying') engineId = 'eng_eco';
   }
-  const engineId = GARAGE_PARTS_BY_ID[String(r.engineId || '')]?.slot === 'engine' ? String(r.engineId) : 'eng_eco';
-  const addonId = GARAGE_PARTS_BY_ID[String(r.addonId || '')]?.slot === 'addon' ? String(r.addonId) : 'ad_none';
   const primaryColor = validHex(r.primaryColor, '#EF4444');
   const accentColor = validHex(r.accentColor, '#F59E0B');
   return {
@@ -649,7 +787,7 @@ export function getVehicleStats(vehicle: GarageVehicleConfig | null | undefined)
   totalPrice: number;
   lengthLabel: string;
   sizeTag: string;
-  wheelCount: 2 | 4;
+  wheelCount: 0 | 2 | 4;
 } {
   if (!vehicle) {
     return { speedBonus: 0, totalPrice: 0, lengthLabel: '1.0x', sizeTag: 'Chuẩn', wheelCount: 4 };
@@ -660,7 +798,8 @@ export function getVehicleStats(vehicle: GarageVehicleConfig | null | undefined)
   const eng = getGaragePart(vehicle.engineId);
   const ad = getGaragePart(vehicle.addonId);
 
-  const speedBonus = Math.round(((eng?.speedBonus || 1.3) + (wh?.speedBonus || 0)) * 10) / 10;
+  const speedBonus =
+    Math.round(((ch?.speedBonus || 0) + (bd?.speedBonus || 0) + (wh?.speedBonus || 0) + (eng?.speedBonus || 1.3)) * 10) / 10;
   const totalPrice = (ch?.price || 0) + (bd?.price || 0) + (wh?.price || 0) + (eng?.price || 0) + (ad?.price || 0);
   const avgScale = (vehicle.lengthScale + vehicle.heightScale + vehicle.wheelScale) / 3;
   const sizeTag = avgScale <= 0.91 ? 'Mini' : avgScale >= 1.2 ? 'Khổng lồ' : 'Chuẩn';
@@ -669,7 +808,7 @@ export function getVehicleStats(vehicle: GarageVehicleConfig | null | undefined)
     totalPrice,
     lengthLabel: `${Math.round(vehicle.lengthScale * 100)}%`,
     sizeTag,
-    wheelCount: isScooterVehicle(vehicle) ? 2 : 4
+    wheelCount: isFlyingVehicle(vehicle) ? 0 : isScooterVehicle(vehicle) ? 2 : 4
   };
 }
 
@@ -1141,7 +1280,7 @@ export function drawVehicleSidePreview2D(
     ctx.fillText('🛠️ Trang thiết kế đang trống', w * 0.5, h * 0.46);
     ctx.font = '11px sans-serif';
     ctx.fillStyle = 'rgba(148, 163, 184, 0.65)';
-    ctx.fillText('Chọn Khung gầm, Thân vỏ, Bánh xe & Động cơ để lắp ghép', w * 0.5, h * 0.58);
+    ctx.fillText('Chọn Khung, Thân vỏ, (Bánh xe nếu cần) & Động cơ để lắp ghép', w * 0.5, h * 0.58);
     ctx.restore();
     return;
   }
@@ -1150,7 +1289,7 @@ export function drawVehicleSidePreview2D(
   const cx = w * 0.5;
   const groundY = h * 0.83;
 
-  // Standalone center display if only engine/addon clicked before choosing car or scooter
+  // Standalone center display if only addon clicked before choosing car, scooter, or flying craft
   if (!draftKind) {
     ctx.save();
     if (hasEng && eng) {
@@ -1167,18 +1306,230 @@ export function drawVehicleSidePreview2D(
     return;
   }
 
-  const chTag = ch?.styleTag || (draftKind === 'scooter' ? 'scooter' : 'mini');
-  const bdTag = bd?.styleTag || (draftKind === 'scooter' ? 'scooter' : 'open');
+  const chTag = ch?.styleTag || (draftKind === 'scooter' ? 'scooter' : draftKind === 'flying' ? 'skyframe' : 'mini');
+  const bdTag = bd?.styleTag || (draftKind === 'scooter' ? 'scooter' : draftKind === 'flying' ? 'hoverjet' : 'open');
   const whTag = wh?.styleTag || (draftKind === 'scooter' ? 'scooter' : 'classic');
-  const engTag = eng?.styleTag || 'eco';
+  const engTag = eng?.styleTag || (draftKind === 'flying' ? 'ion' : 'eco');
   const adTag = ad?.styleTag || 'none';
   const isScooter = draftKind === 'scooter';
+  const isFlying = draftKind === 'flying';
 
   const lenFactor = (ch?.lengthFactor || (isScooter ? 0.78 : 0.96)) * vehicle.lengthScale;
   const htFactor = vehicle.heightScale;
   const whScale = vehicle.wheelScale;
   const wheelR = Math.round((wh?.wheelRadius || (isScooter ? 0.30 : 0.34)) * 55 * whScale);
   const bounceY = Math.sin(animSec * 4.5) * 1.0;
+
+  // ==================== BRANCH 0: ZERO-WHEEL FUTURISTIC FLYING CRAFT ====================
+  if (isFlying) {
+    const craftW = Math.round((chTag === 'aerocraft' ? 186 : 168) * lenFactor);
+    const hoverLift = Math.sin(animSec * 3.8) * 3.8;
+    const baseY = groundY - 38 * htFactor + hoverLift;
+    const hullH = Math.round(25 * htFactor);
+    const hullTopY = baseY - hullH;
+    const cabH = Math.round(22 * htFactor);
+
+    // Anti-grav ground hover shadow & glowing cyan repulsor field
+    const shGrad = ctx.createRadialGradient(cx, groundY + 4, 10, cx, groundY + 4, craftW * 0.56);
+    shGrad.addColorStop(0, 'rgba(34, 211, 238, 0.38)');
+    shGrad.addColorStop(0.55, 'rgba(15, 23, 42, 0.45)');
+    shGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = shGrad;
+    ctx.beginPath();
+    ctx.ellipse(cx, groundY + 4, craftW * 0.54, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const chGrad = makeMetallicPaintGrad(ctx, cx, baseY - 12, cx, baseY + 12, colors.chassisColor);
+    const bodyGrad = makeMetallicPaintGrad(ctx, cx, hullTopY - 24, cx, baseY, colors.bodyColor);
+    const engGrad = makeMetallicPaintGrad(ctx, cx - craftW * 0.6, hullTopY, cx - craftW * 0.25, baseY, colors.engineColor);
+
+    if (hasCh) {
+      withSlotFilter('chassis', () => {
+        // Futuristic anti-gravity hover rails (no wheels!)
+        ctx.fillStyle = chGrad;
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(cx - craftW * 0.46, baseY + 2);
+        ctx.lineTo(cx - craftW * 0.36, baseY + 9);
+        ctx.lineTo(cx + craftW * 0.40, baseY + 9);
+        ctx.lineTo(cx + craftW * 0.52, baseY - 2);
+        ctx.lineTo(cx - craftW * 0.44, baseY - 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Twin glowing hover repulsor discs underneath
+        [-craftW * 0.24, craftW * 0.24].forEach((rx) => {
+          const glow = ctx.createRadialGradient(cx + rx, baseY + 11, 2, cx + rx, baseY + 11, 18);
+          glow.addColorStop(0, '#67E8F9');
+          glow.addColorStop(1, 'rgba(6, 182, 212, 0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.ellipse(cx + rx, baseY + 12, 18, 6, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#22D3EE';
+          ctx.strokeStyle = '#0F172A';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.roundRect(cx + rx - 14, baseY + 7, 28, 4.5, 2);
+          ctx.fill();
+          ctx.stroke();
+        });
+
+        if (chTag === 'aerocraft') {
+          // Front canard nose vane
+          ctx.fillStyle = colors.addonColor;
+          ctx.beginPath();
+          ctx.moveTo(cx + craftW * 0.42, baseY + 1);
+          ctx.lineTo(cx + craftW * 0.58, baseY - 3);
+          ctx.lineTo(cx + craftW * 0.48, baseY - 8);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      });
+    }
+
+    if (hasEng) {
+      withSlotFilter('engine', () => {
+        const isPlasma = engTag === 'plasma';
+        const podLen = isPlasma ? 38 : 30;
+        const podX = cx - craftW * 0.52;
+        const podsY = isPlasma ? [hullTopY + 5, baseY - 6] : [hullTopY + hullH * 0.46];
+        podsY.forEach((py) => {
+          ctx.fillStyle = engGrad;
+          ctx.strokeStyle = '#0F172A';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(podX - 10, py - 8, podLen, 16, 5);
+          ctx.fill();
+          ctx.stroke();
+          // Glowing turbine nozzle collar
+          ctx.fillStyle = isPlasma ? '#A855F7' : '#06B6D4';
+          ctx.fillRect(podX - 12, py - 6, 5, 12);
+          // Animated exhaust plume
+          const flameLen = (isPlasma ? 28 : 20) + Math.sin(animSec * 22 + py) * 5;
+          const fGrad = ctx.createLinearGradient(podX - 12, py, podX - 12 - flameLen, py);
+          fGrad.addColorStop(0, '#FFFFFF');
+          fGrad.addColorStop(0.35, isPlasma ? '#C084FC' : '#38BDF8');
+          fGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+          ctx.fillStyle = fGrad;
+          ctx.beginPath();
+          ctx.moveTo(podX - 12, py - 6);
+          ctx.lineTo(podX - 12 - flameLen, py);
+          ctx.lineTo(podX - 12, py + 6);
+          ctx.closePath();
+          ctx.fill();
+        });
+      });
+    }
+
+    if (hasBd) {
+      withSlotFilter('body', () => {
+        // Futuristic pointed jet fuselage
+        ctx.fillStyle = bodyGrad;
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(cx - craftW * 0.46, baseY);
+        ctx.lineTo(cx - craftW * 0.40, hullTopY - 3);
+        ctx.lineTo(cx + craftW * 0.08, hullTopY - 1);
+        ctx.quadraticCurveTo(cx + craftW * 0.44, hullTopY + 4, cx + craftW * 0.56, baseY - 4);
+        ctx.lineTo(cx + craftW * 0.42, baseY + 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Streamlined glass canopy bubble + pilot headrest
+        const canopyGrad = ctx.createLinearGradient(cx - 20, hullTopY - cabH, cx + 45, hullTopY);
+        canopyGrad.addColorStop(0, '#E0F2FE');
+        canopyGrad.addColorStop(1, bdTag === 'starwing' ? '#0EA5E9' : '#38BDF8');
+        ctx.fillStyle = canopyGrad;
+        ctx.beginPath();
+        ctx.moveTo(cx - craftW * 0.16, hullTopY);
+        ctx.quadraticCurveTo(cx + craftW * 0.02, hullTopY - cabH * 1.15, cx + craftW * 0.30, hullTopY + 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 2 small swept futuristic wings (upper background wing + closer foreground wing)
+        const wingSpan = 12 * Math.min(1.3, 0.85 + whScale * 0.25);
+        ctx.fillStyle = adjustHexLuminance(colors.bodyColor, -0.18);
+        ctx.beginPath();
+        ctx.moveTo(cx - craftW * 0.24, hullTopY - 2);
+        ctx.lineTo(cx - craftW * 0.34, hullTopY - 12 - wingSpan * 0.35);
+        ctx.lineTo(cx + craftW * 0.02, hullTopY - 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = makeMetallicPaintGrad(ctx, cx - 40, hullTopY, cx + 25, baseY + 8, colors.bodyColor);
+        ctx.beginPath();
+        ctx.moveTo(cx - craftW * 0.22, baseY - 9);
+        ctx.lineTo(cx - craftW * 0.32, baseY + 6 + wingSpan * 0.45);
+        ctx.lineTo(cx + craftW * 0.08, baseY - 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Wingtip LED strip + sleek cyan nose beacon
+        ctx.fillStyle = '#22D3EE';
+        ctx.beginPath();
+        ctx.roundRect(cx - craftW * 0.31, baseY + 3 + wingSpan * 0.36, 12, 3.5, 1.5);
+        ctx.fill();
+        ctx.fillStyle = '#67E8F9';
+        ctx.beginPath();
+        ctx.ellipse(cx + craftW * 0.48, hullTopY + hullH * 0.54, 7, 3.2, -0.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+    }
+
+    if (hasAd) {
+      withSlotFilter('addon', () => {
+        if (adTag === 'spoiler') {
+          ctx.fillStyle = colors.addonColor;
+          ctx.strokeStyle = '#0F172A';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(cx - craftW * 0.36, hullTopY - 2);
+          ctx.lineTo(cx - craftW * 0.48, hullTopY - 24 * htFactor);
+          ctx.lineTo(cx - craftW * 0.28, hullTopY - 20 * htFactor);
+          ctx.lineTo(cx - craftW * 0.20, hullTopY);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else if (adTag === 'lightbar') {
+          const flashBlue = Math.floor(animSec * 6) % 2 === 0;
+          ctx.fillStyle = flashBlue ? '#3B82F6' : '#EF4444';
+          ctx.strokeStyle = '#0F172A';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.roundRect(cx - 12, hullTopY - cabH * 0.96, 12, 7, 2.5);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = flashBlue ? '#EF4444' : '#3B82F6';
+          ctx.beginPath();
+          ctx.roundRect(cx, hullTopY - cabH * 0.96, 12, 7, 2.5);
+          ctx.fill();
+          ctx.stroke();
+        } else if (adTag === 'rocket') {
+          ctx.fillStyle = makeMetallicPaintGrad(ctx, cx - craftW * 0.45, hullTopY - 14, cx - craftW * 0.22, hullTopY, colors.addonColor);
+          ctx.strokeStyle = '#0F172A';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.roundRect(cx - craftW * 0.42, hullTopY - 12, 24, 10, 4);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#FACC15';
+          ctx.fillRect(cx - craftW * 0.45, hullTopY - 10, 4, 6);
+        }
+      });
+    }
+    return;
+  }
 
   // ==================== BRANCH A: 2-WHEEL SCOOTER ====================
   if (isScooter) {
@@ -2005,6 +2356,35 @@ export function drawGaragePart2D(
       ctx.lineTo(-56, 16);
       ctx.stroke();
       drawCoilSpring2D(ctx, -50, 12, -36, -12, 4, 3.2, '#F59E0B', '#E2E8F0');
+    } else if (part.styleTag === 'skyframe' || part.styleTag === 'aerocraft') {
+      const len = part.styleTag === 'aerocraft' ? 142 : 126;
+      ctx.fillStyle = paintGrad;
+      ctx.beginPath();
+      ctx.moveTo(-len / 2, -2);
+      ctx.lineTo(-len * 0.42, 10);
+      ctx.lineTo(len * 0.44, 10);
+      ctx.lineTo(len * 0.56, -4);
+      ctx.lineTo(-len * 0.44, -8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      [-len * 0.25, len * 0.25].forEach((px) => {
+        ctx.fillStyle = '#22D3EE';
+        ctx.beginPath();
+        ctx.roundRect(px - 15, 11, 30, 5, 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+      if (part.styleTag === 'aerocraft') {
+        ctx.fillStyle = '#FACC15';
+        ctx.beginPath();
+        ctx.moveTo(len * 0.35, -3);
+        ctx.lineTo(len * 0.60, -10);
+        ctx.lineTo(len * 0.45, -14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
     } else {
       const frameLen = part.styleTag === 'mini' ? 112 : part.styleTag === 'super' ? 142 : 130;
       const lift = part.styleTag === 'offroad' ? -14 : part.styleTag === 'super' ? 4 : -4;
@@ -2143,6 +2523,31 @@ export function drawGaragePart2D(
       ctx.roundRect(-24, -22, 14, 18, 4);
       ctx.fill();
       ctx.stroke();
+    } else if (part.styleTag === 'hoverjet' || part.styleTag === 'starwing') {
+      ctx.beginPath();
+      ctx.moveTo(-64, 14);
+      ctx.lineTo(-56, -8);
+      ctx.lineTo(14, -8);
+      ctx.quadraticCurveTo(54, -4, 68, 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = part.styleTag === 'starwing' ? '#0EA5E9' : '#7DD3FC';
+      ctx.beginPath();
+      ctx.moveTo(-24, -8);
+      ctx.quadraticCurveTo(2, -34, 34, -4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Small wing
+      ctx.fillStyle = paintGrad;
+      ctx.beginPath();
+      ctx.moveTo(-30, 0);
+      ctx.lineTo(-42, 22);
+      ctx.lineTo(6, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
     } else {
       // hatch
       ctx.beginPath();
@@ -2170,6 +2575,29 @@ export function drawGaragePart2D(
     ctx.scale(sc, sc);
     ctx.strokeStyle = '#0F172A';
     ctx.lineWidth = 2.2;
+    if (part.styleTag === 'ion' || part.styleTag === 'plasma') {
+      const isPlasma = part.styleTag === 'plasma';
+      const offsets = isPlasma ? [-18, 14] : [-2];
+      offsets.forEach((oy) => {
+        ctx.fillStyle = paintGrad;
+        ctx.beginPath();
+        ctx.roundRect(-24, oy - 12, 58, 22, 7);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = isPlasma ? '#A855F7' : '#06B6D4';
+        ctx.fillRect(-30, oy - 9, 8, 16);
+        const fW = 24 + Math.sin(animSec * 18 + oy) * 5;
+        ctx.fillStyle = isPlasma ? '#C084FC' : '#38BDF8';
+        ctx.beginPath();
+        ctx.moveTo(-30, oy - 8);
+        ctx.lineTo(-30 - fW, oy - 1);
+        ctx.lineTo(-30, oy + 6);
+        ctx.closePath();
+        ctx.fill();
+      });
+      ctx.restore();
+      return;
+    }
     // Crankcase base
     ctx.fillStyle = paintGrad;
     ctx.beginPath();

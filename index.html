@@ -862,6 +862,112 @@
             transform: scale(0.94);
         }
 
+        .fp-alt-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: rgba(14, 165, 233, 0.24);
+            border: 1.5px solid #38BDF8;
+            color: #BAE6FD;
+            font-size: 11px;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+        }
+
+        .fp-quick-btn.fp-quick-exit.is-airborne {
+            background: rgba(180, 83, 9, 0.85);
+            border-color: #FCD34D;
+            color: #FEF3C7;
+        }
+
+        #flight-joystick-wrap {
+            position: fixed;
+            left: 16px;
+            bottom: 16px;
+            pointer-events: auto;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            gap: 5px;
+            z-index: 25;
+        }
+
+        #fp-driving-hud.is-flight-mode #flight-joystick-wrap {
+            display: flex;
+        }
+
+        #fp-driving-hud.is-flight-mode .fp-steer-group,
+        #fp-driving-hud.is-flight-mode .fp-throttle-cruise {
+            display: none !important;
+        }
+
+        .flight-joy-pad {
+            position: relative;
+            width: 112px;
+            height: 112px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #flight-joystick-base {
+            width: 102px;
+            height: 102px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 30%, rgba(30, 41, 59, 0.88), rgba(15, 23, 42, 0.82));
+            backdrop-filter: blur(8px);
+            border: 2.5px solid rgba(56, 189, 248, 0.72);
+            box-shadow: 0 8px 22px rgba(2, 6, 23, 0.55), inset 0 0 14px rgba(56, 189, 248, 0.2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            touch-action: none;
+            user-select: none;
+            cursor: grab;
+        }
+
+        #flight-joystick-knob {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 32% 28%, #38BDF8, #0284C7);
+            border: 2.5px solid #E0F2FE;
+            box-shadow: 0 4px 12px rgba(14, 165, 233, 0.55);
+            pointer-events: none;
+            transition: transform 0.04s linear;
+        }
+
+        .flight-joy-hint {
+            position: absolute;
+            font-size: 9.5px;
+            font-weight: 800;
+            color: #BAE6FD;
+            text-shadow: 0 1px 3px rgba(2, 6, 23, 0.9);
+            pointer-events: none;
+            line-height: 1;
+        }
+
+        .flight-joy-hint.is-up { top: -11px; left: 50%; transform: translateX(-50%); }
+        .flight-joy-hint.is-down { bottom: -11px; left: 50%; transform: translateX(-50%); }
+        .flight-joy-hint.is-left { left: -10px; top: 50%; transform: translateY(-50%); }
+        .flight-joy-hint.is-right { right: -10px; top: 50%; transform: translateY(-50%); }
+
+        .flight-joy-caption {
+            margin-top: 8px;
+            font-size: 10px;
+            font-weight: 800;
+            color: #E0F2FE;
+            background: rgba(15, 23, 42, 0.72);
+            border: 1px solid rgba(56, 189, 248, 0.45);
+            border-radius: 999px;
+            padding: 2px 8px;
+            white-space: nowrap;
+        }
+
         @media (max-width: 680px), (max-height: 480px) {
             .fp-hud-header {
                 top: 50px;
@@ -884,6 +990,22 @@
             .fp-wheel-gauge {
                 width: 28px;
                 height: 28px;
+            }
+            #flight-joystick-wrap {
+                left: 10px;
+                bottom: 10px;
+            }
+            .flight-joy-pad {
+                width: 96px;
+                height: 96px;
+            }
+            #flight-joystick-base {
+                width: 88px;
+                height: 88px;
+            }
+            #flight-joystick-knob {
+                width: 38px;
+                height: 38px;
             }
             .fp-throttle-group {
                 right: 10px;
@@ -1882,20 +2004,34 @@
         </div>
     </div>
 
-    <!-- FIRST-PERSON COCKPIT DRIVING HUD -->
+    <!-- FIRST-PERSON & FLIGHT DRIVING HUD -->
     <div id="fp-driving-hud" style="display:none;">
         <div class="fp-hud-header">
             <div class="fp-hud-brand">
                 <span id="fp-veh-icon">🚗</span>
                 <span id="fp-veh-name">Xe tự chế</span>
                 <span class="fp-speed-badge"><b id="fp-speed-kmh">0</b> km/h</span>
+                <span class="fp-alt-badge" id="fp-alt-badge" style="display:none;" title="Độ cao bay hiện tại / Tối đa">🛫 <b id="fp-alt-m">0</b>/26m</span>
                 <span class="fp-hits-badge" id="fp-veh-hits-badge" title="Số lần đụng người khác hoặc xe khác">💥 <b id="fp-veh-hits-count">0</b></span>
             </div>
             <div class="fp-hud-quick-actions">
                 <button type="button" class="fp-quick-btn" onclick="window.B2KS?.honkVehicleHorn?.()" title="Bấm còi">📯</button>
-                <button type="button" class="fp-quick-btn fp-quick-view" onclick="window.B2KS?.toggleDrivingViewMode?.('third_person')" title="Về góc nhìn thứ 3 (phím C)">🎥 Về 3P</button>
-                <button type="button" class="fp-quick-btn fp-quick-exit" onclick="window.B2KS?.toggleDrivingVehicle?.()" title="Xuống xe (phím V)">🛑 Xuống xe</button>
+                <button type="button" class="fp-quick-btn fp-quick-view" id="fp-view-switch-btn" onclick="window.B2KS?.toggleDrivingViewMode?.()" title="Đổi góc nhìn 1P / 3P (phím C)">🎥 Về 3P</button>
+                <button type="button" class="fp-quick-btn fp-quick-exit" id="fp-exit-btn" onclick="window.B2KS?.toggleDrivingVehicle?.()" title="Xuống xe (phím V)">🛑 Xuống xe</button>
             </div>
+        </div>
+
+        <div id="flight-joystick-wrap" aria-label="Cần lái xe bay">
+            <div class="flight-joy-pad">
+                <span class="flight-joy-hint is-up">▲ Lên</span>
+                <span class="flight-joy-hint is-down">▼ Xuống</span>
+                <span class="flight-joy-hint is-left">◀</span>
+                <span class="flight-joy-hint is-right">▶</span>
+                <div id="flight-joystick-base" title="Kéo Lên/Xuống/Trái/Phải để điều khiển xe bay (phím E/Q, A/D)">
+                    <div id="flight-joystick-knob"></div>
+                </div>
+            </div>
+            <div class="flight-joy-caption">Lên · Xuống · Trái · Phải</div>
         </div>
 
         <div class="fp-steer-group">
@@ -2053,10 +2189,11 @@
                         <li><b>🧪 Phòng Thí Nghiệm Sáng Tạo:</b> Mô tả đồ vật bằng tiếng Anh để chế tạo vật phẩm 2D trong túi đồ đồng nhất với mô hình 3D đặt ngoài bản đồ/phòng riêng.</li>
                         <li><b>🔧 Mini Garage (Mở cho mọi thành viên trong gia đình):</b>
                             <ul style="margin:4px 0; padding-left:18px;">
-                                <li><b>Trang thiết kế trống &amp; chống trộn loại:</b> Mọi nhân vật đều có thể vào Mini Garage thiết kế xe từ trang trống, chạm từng bộ phận để lắp vào (không cho phép lắp lẫn phụ tùng <b>Scooter 2 bánh</b> với <b>Ô tô 4 bánh</b>). Bộ phận nào chưa mua sẽ hiện <b>mờ/xám</b> trên bản xem trước 2D/3D.</li>
-                                <li><b>🏭 Xuất xưởng &amp; Bộ sưu tập:</b> Khi đã lắp và sở hữu đủ 4 nhóm bộ phận (tối thiểu <b>100⭐</b>/xe), bấm <b>Xuất xưởng</b> để lưu vào Bộ sưu tập xe (các linh kiện vừa lắp sẽ được tiêu hao khỏi xưởng). Dùng nút <b>Mang xe ra đường / Cất xe</b> ngay trên từng thẻ xe trong Bộ sưu tập.</li>
-                                <li><b>Lái xe, Va chạm &amp; Bãi đỗ 4 ô:</b> Mỗi người có thể mang tối đa <b>2 xe ra đường</b> cùng lúc; <b>chỉ chủ xe mới được lên xe của mình</b> (gần xe bấm <b>🚗 Lên xe / V</b>, thú cưng tự ẩn, chỉ chạy dưới lòng đường &amp; lối vào bãi đỗ). Trên xe có bộ đếm số lần đụng người/xe khác — nếu đụng quá <b>5 lần</b>, khi xuống xe sẽ có bóng hội thoại nhắc nhở <i>"Bạn hãy học lái xe thêm nha!"</i>. Nếu để xe trong ô của <b>🅿️ Bãi Đỗ Xe</b> khi thoát, lần sau vào game xe sẽ ở đúng ô đó (xe đậu ngoài đường mặc định cất về Garage).</li>
-                                <li><b>Góc nhìn 1P chuyên nghiệp:</b> Nhấn <b>🎥 Góc nhìn 1P (phím C)</b> để ẩn thanh công cụ dưới cùng, lái bằng 2 nút mũi tên <b>Trái / Phải</b> bên trái và 2 nút tròn <b>Đạp ga / Vặn ga (trên)</b> — <b>Phanh / Lùi (dưới)</b> bên phải.</li>
+                                <li><b>Trang thiết kế trống &amp; 3 hệ xe độc lập:</b> Mọi nhân vật đều có thể vào Mini Garage thiết kế xe từ trang trống, chọn lắp <b>🛵 Scooter 2 bánh</b>, <b>🚗 Ô tô 4 bánh</b> hoặc <b>🚀 Xe Bay Không Trung</b> (giá cao gấp ~2 lần từ <b>380⭐</b>, dáng tối tân không bánh xe, 2 cánh nhỏ &amp; động cơ đẩy phía sau; không trộn lẫn phụ tùng khác hệ). Bộ phận chưa mua hiện <b>mờ/xám</b> trên bản xem trước 2D/3D.</li>
+                                <li><b>🏭 Xuất xưởng &amp; Bộ sưu tập:</b> Khi đã lắp và sở hữu đủ các nhóm bộ phận bắt buộc (4 nhóm cho Scooter/Ô tô; 3 nhóm Khung bay, Thân khí động &amp; Động cơ đẩy cho Xe bay), bấm <b>Xuất xưởng</b> để lưu vào Bộ sưu tập xe (các linh kiện vừa lắp sẽ được tiêu hao khỏi xưởng). Dùng nút <b>Mang xe ra đường / Cất xe</b> ngay trên từng thẻ xe.</li>
+                                <li><b>Lái xe, Va chạm &amp; Bãi đỗ 4 ô:</b> Mỗi người có thể mang tối đa <b>2 xe ra đường</b> cùng lúc; <b>chỉ chủ xe mới được lên xe của mình</b> (gần xe bấm <b>Lên xe / V</b>, thú cưng tự ẩn). Trên xe có bộ đếm số lần đụng người/xe khác — nếu đụng quá <b>5 lần</b>, khi xuống xe sẽ có bóng hội thoại nhắc nhở <i>"Bạn hãy học lái xe thêm nha!"</i>. Nếu để xe trong ô của <b>🅿️ Bãi Đỗ Xe</b> khi thoát, lần sau vào game xe sẽ ở đúng ô đó; mọi loại xe (kể cả Xe bay) đều đi qua được <b>🌀 Cánh Cửa Thần Kỳ</b> sang khu phố khác.</li>
+                                <li><b>🚀 Điều khiển Xe Bay &amp; Giới hạn độ cao:</b> Khi lên Xe bay, hệ thống chỉ dùng <b>2 góc nhìn</b> là <b>Thứ 1 (1P)</b> và <b>Thứ 3 sau lưng hơi cao (3P)</b> (đổi bằng <b>phím C / nút Sang 1P·3P</b>). Dùng <b>Joystick tròn bên trái</b> (hoặc phím <b>E/Q</b> lên-xuống, <b>A/D</b> rẽ) và 2 nút bên phải <b>Bay tới (W)</b> / <b>Bay lui (S)</b>. Độ cao tối đa giới hạn ở mức <b>26m</b> ngang tầm mái tòa nhà, và <b>không thể xuống xe khi đang ở trên không trung</b> (cần hạ sát mặt đất mới xuống xe được).</li>
+                                <li><b>Góc nhìn 1P chuyên nghiệp (Scooter / Ô tô):</b> Nhấn <b>🎥 Góc nhìn 1P (phím C)</b> để ẩn thanh công cụ dưới cùng, lái bằng 2 nút mũi tên <b>Trái / Phải</b> bên trái và 2 nút tròn <b>Đạp ga / Vặn ga (trên)</b> — <b>Phanh / Lùi (dưới)</b> bên phải.</li>
                             </ul>
                         </li>
                     </ul>

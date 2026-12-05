@@ -119,7 +119,7 @@ export function createB2KS3DController({ canvasEl, labelLayerEl, isUnlocked, onZ
         tapCandidate.moved = true;
       }
 
-      if ((tapCandidate && tapCandidate.moved) || (e.buttons & 2) !== 0) {
+      if (!flightChaseActive && !firstPersonDriving && ((tapCandidate && tapCandidate.moved) || (e.buttons & 2) !== 0)) {
         if ((e.buttons & 2) !== 0 || e.shiftKey) {
           // Chuột phải hoặc giữ Shift: lia (pan) camera trên mặt đất
           panCameraByScreenDelta(dx, dy);
@@ -136,7 +136,7 @@ export function createB2KS3DController({ canvasEl, labelLayerEl, isUnlocked, onZ
 
   function finishPointer(e, allowTap) {
     activePointers.delete(e.pointerId);
-    if (allowTap && activePointers.size === 0 && tapCandidate && !tapCandidate.moved && tapCandidate.button !== 2) {
+    if (allowTap && !flightChaseActive && !firstPersonDriving && activePointers.size === 0 && tapCandidate && !tapCandidate.moved && tapCandidate.button !== 2) {
       if (scene3d && isUnlocked()) {
         const hit = scene3d.raycastGround(e.clientX, e.clientY);
         if (hit) {
@@ -158,6 +158,7 @@ export function createB2KS3DController({ canvasEl, labelLayerEl, isUnlocked, onZ
   }
 
   let firstPersonDriving = false;
+  let flightChaseActive = false;
 
   canvasEl.addEventListener('pointerup', (e) => finishPointer(e, true));
   canvasEl.addEventListener('pointercancel', (e) => finishPointer(e, false));
@@ -214,7 +215,7 @@ export function createB2KS3DController({ canvasEl, labelLayerEl, isUnlocked, onZ
       return { dx, dy, moving: true, viaTap: false };
     }
 
-    if (tapTarget && !firstPersonDriving) {
+    if (tapTarget && !firstPersonDriving && !flightChaseActive) {
       const dx = tapTarget.x - me.x;
       const dy = tapTarget.y - me.y;
       const dist = Math.hypot(dx, dy);
@@ -236,6 +237,10 @@ export function createB2KS3DController({ canvasEl, labelLayerEl, isUnlocked, onZ
     setFirstPersonDriving(active) {
       firstPersonDriving = Boolean(active);
       if (firstPersonDriving) tapTarget = null;
+    },
+    setFlightChaseActive(active) {
+      flightChaseActive = Boolean(active);
+      if (flightChaseActive) tapTarget = null;
     },
     setZoom(nextZoom) {
       if (!scene3d) return nextZoom;
@@ -273,7 +278,7 @@ export function createB2KS3DController({ canvasEl, labelLayerEl, isUnlocked, onZ
       if (!scene3d) return;
       scene3d.renderFrame({
         ...renderParams,
-        tapTarget: firstPersonDriving ? null : tapTarget,
+        tapTarget: firstPersonDriving || flightChaseActive ? null : tapTarget,
         labelLayerEl,
       });
     },

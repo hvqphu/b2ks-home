@@ -19,7 +19,7 @@ import {
   ROOM_DECOR_SLOTS,
   STREET_WORLD
 } from './constants';
-import { isScooterVehicle } from './garageSystem';
+import { isFlyingVehicle, isScooterVehicle } from './garageSystem';
 import { drawProceduralLabItemOnCanvas } from './inventionLab';
 
 export interface LightingInfo {
@@ -3906,7 +3906,7 @@ export function drawNeighborhoodMinimap(
         ctx.font = '8px sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(isScooterVehicle(dv.config) ? '🛵' : '🚗', dvScr.x, dvScr.y + 0.4);
+        ctx.fillText(isFlyingVehicle(dv.config) ? '🚀' : isScooterVehicle(dv.config) ? '🛵' : '🚗', dvScr.x, dvScr.y + 0.4);
         ctx.restore();
       }
     });

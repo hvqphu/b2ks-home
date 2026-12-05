@@ -617,6 +617,42 @@ const GARAGE_VEHICLE_PRESETS: Array<{
       addonColor: '#EC4899',
     },
   },
+  {
+    id: 'preset_flying_hoverjet',
+    name: '🚀 Chiến Cơ Đệm Khí Ion',
+    desc: 'Xe bay không bánh dáng tối tân, 2 cánh nhỏ khí động & động cơ đẩy Ion rực sáng',
+    config: {
+      ...createStarterVehicleConfig('HoverJet Ion'),
+      chassisId: 'ch_skyframe',
+      bodyId: 'bd_hoverjet',
+      wheelsId: '',
+      engineId: 'eng_ion',
+      addonId: 'ad_none',
+      bodyColor: '#0EA5E9',
+      chassisColor: '#0F172A',
+      wheelsColor: '#38BDF8',
+      engineColor: '#22D3EE',
+      addonColor: '#FACC15',
+    },
+  },
+  {
+    id: 'preset_flying_starwing',
+    name: '🛸 Phi Thuyền Plasma Aero',
+    desc: 'Mẫu xe bay cao cấp nhất không bánh, đôi cánh phụ ngược & động cơ đẩy Plasma lõi kép',
+    config: {
+      ...createStarterVehicleConfig('StarWing Plasma'),
+      chassisId: 'ch_aerocraft',
+      bodyId: 'bd_starwing',
+      wheelsId: '',
+      engineId: 'eng_plasma',
+      addonId: 'ad_rocket',
+      bodyColor: '#1E293B',
+      chassisColor: '#0284C7',
+      wheelsColor: '#38BDF8',
+      engineColor: '#F472B6',
+      addonColor: '#22D3EE',
+    },
+  },
 ];
 
 const TRAFFIC_VEHICLE_SPECS: Array<{
