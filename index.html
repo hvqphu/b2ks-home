@@ -533,24 +533,37 @@
             gap: 4px;
         }
 
-        .hud-vehicle-view-btn {
-            border-radius: 999px;
-            padding: 5px 11px;
-            font-size: 11.5px;
-            font-weight: 800;
-            background: #0284C7;
-            color: #FFFFFF;
-            border: 2px solid #0F172A;
-            box-shadow: 0 3px 0 #0F172A;
-            cursor: pointer;
-            display: none;
+        .driving-mode-switch {
+            display: inline-flex;
             align-items: center;
-            gap: 4px;
+            gap: 2px;
+            padding: 2px 4px;
+            border-radius: 999px;
+            background: #0F172A;
+            border: 2px solid #38BDF8;
+            box-shadow: 0 3px 0 #0F172A;
         }
-
-        .hud-vehicle-view-btn.is-fp {
-            background: #7C3AED;
+        .driving-mode-ico {
+            font-size: 11px;
+            padding: 0 2px;
+        }
+        .driving-mode-opt {
+            border: none;
+            background: transparent;
+            color: #CBD5E1;
+            font-family: inherit;
+            font-size: 11px;
+            font-weight: 800;
+            padding: 3px 8px;
+            border-radius: 999px;
+            cursor: pointer;
+            line-height: 1.1;
+            transition: background 0.12s ease, color 0.12s ease;
+        }
+        .driving-mode-opt.is-active {
+            background: #2563EB;
             color: #FFFFFF;
+            box-shadow: 0 1px 4px rgba(37, 99, 235, 0.55);
         }
 
         .hud-vehicle-hits-pill {
@@ -671,9 +684,37 @@
             white-space: nowrap;
         }
 
-        .fp-quick-btn.fp-quick-view {
+        .fp-mode-switch {
+            display: inline-flex;
+            align-items: center;
+            gap: 2px;
+            padding: 2px 3px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.92);
+            border: 1.5px solid #60A5FA;
+        }
+        .fp-mode-ico {
+            font-size: 10.5px;
+            padding: 0 2px;
+        }
+        .fp-mode-opt {
+            border: none;
+            background: transparent;
+            color: #CBD5E1;
+            font-family: inherit;
+            font-size: 10.5px;
+            font-weight: 800;
+            padding: 2px 7px;
+            border-radius: 999px;
+            cursor: pointer;
+            line-height: 1.15;
+            white-space: nowrap;
+            transition: background 0.12s ease, color 0.12s ease;
+        }
+        .fp-mode-opt.is-active {
             background: #2563EB;
-            border-color: #93C5FD;
+            color: #FFFFFF;
+            box-shadow: 0 0 0 1px #93C5FD;
         }
 
         .fp-quick-btn.fp-quick-exit {
@@ -2053,9 +2094,12 @@
             🚗 Lên xe
         </button>
         <div id="hud-driving-subrow" style="display:none; gap:6px; flex-wrap:wrap; align-items:center;">
-            <button type="button" class="hud-vehicle-view-btn" id="hud-view-switch-btn" onclick="window.B2KS?.toggleDrivingViewMode?.()" title="Chuyển góc nhìn 1P / 3P khi lái xe (phím C)">
-                🎥 Góc nhìn 1P
-            </button>
+            <div class="driving-mode-switch" id="hud-view-mode-group" role="group" aria-label="Chế độ lái xe (phím C)">
+                <span class="driving-mode-ico">🎥</span>
+                <button type="button" class="driving-mode-opt" data-view-mode="third_person" onclick="window.B2KS?.toggleDrivingViewMode?.('third_person')" title="Chế độ 3P: Camera bám sau xe">3P</button>
+                <button type="button" class="driving-mode-opt" data-view-mode="first_person" onclick="window.B2KS?.toggleDrivingViewMode?.('first_person')" title="Chế độ 1P: Góc nhìn thứ nhất">1P</button>
+                <button type="button" class="driving-mode-opt" data-view-mode="free_3d" onclick="window.B2KS?.toggleDrivingViewMode?.('free_3d')" title="Chế độ 3D: Xoay camera tự do &amp; chạm đường chạy">3D</button>
+            </div>
             <button type="button" class="hud-vehicle-honk-btn" id="hud-honk-btn" onclick="window.B2KS?.honkVehicleHorn?.()" title="Bấm còi xe">
                 📯 Bấm còi
             </button>
@@ -2077,7 +2121,12 @@
             </div>
             <div class="fp-hud-quick-actions">
                 <button type="button" class="fp-quick-btn" onclick="window.B2KS?.honkVehicleHorn?.()" title="Bấm còi">📯</button>
-                <button type="button" class="fp-quick-btn fp-quick-view" id="fp-view-switch-btn" onclick="window.B2KS?.toggleDrivingViewMode?.()" title="Đổi góc nhìn 1P / 3P (phím C)">🎥 Về 3P</button>
+                <div class="fp-mode-switch" id="fp-view-mode-group" role="group" aria-label="Đổi chế độ lái xe (phím C)">
+                    <span class="fp-mode-ico">🎥</span>
+                    <button type="button" class="fp-mode-opt" data-view-mode="third_person" onclick="window.B2KS?.toggleDrivingViewMode?.('third_person')" title="Chế độ 3P: Camera bám sau xe (phím C)">3P</button>
+                    <button type="button" class="fp-mode-opt" data-view-mode="first_person" onclick="window.B2KS?.toggleDrivingViewMode?.('first_person')" title="Chế độ 1P: Góc nhìn thứ nhất (phím C)">1P</button>
+                    <button type="button" class="fp-mode-opt" data-view-mode="free_3d" id="fp-mode-3d-btn" onclick="window.B2KS?.toggleDrivingViewMode?.('free_3d')" title="Chế độ 3D: Lái tự do / chạm màn hình (phím C)">3D</button>
+                </div>
                 <button type="button" class="fp-quick-btn fp-quick-exit" id="fp-exit-btn" onclick="window.B2KS?.toggleDrivingVehicle?.()" title="Xuống xe (phím V)">🛑 Xuống xe</button>
             </div>
         </div>
@@ -2256,7 +2305,7 @@
                                 <li><b>🏭 Xuất xưởng &amp; Bộ sưu tập:</b> Khi đã lắp và sở hữu đủ các nhóm bộ phận bắt buộc (4 nhóm cho Scooter/Ô tô; 3 nhóm Khung bay, Thân khí động &amp; Động cơ đẩy cho Xe bay), bấm <b>Xuất xưởng</b> để lưu vào Bộ sưu tập xe (các linh kiện vừa lắp sẽ được tiêu hao khỏi xưởng). Dùng nút <b>Mang xe ra đường / Cất xe</b> ngay trên từng thẻ xe.</li>
                                 <li><b>Lái xe, Va chạm &amp; Bãi đỗ 4 ô:</b> Mỗi người có thể mang tối đa <b>2 xe ra đường</b> cùng lúc; <b>chỉ chủ xe mới được lên xe của mình</b> (gần xe bấm <b>Lên xe / V</b>, thú cưng tự ẩn). Trên xe có bộ đếm số lần đụng người/xe khác — nếu đụng quá <b>5 lần</b>, khi xuống xe sẽ có bóng hội thoại nhắc nhở <i>"Bạn hãy học lái xe thêm nha!"</i>. Nếu để xe trong ô của <b>🅿️ Bãi Đỗ Xe</b> khi thoát, lần sau vào game xe sẽ ở đúng ô đó; mọi loại xe (kể cả Xe bay) đều đi qua được <b>🌀 Cánh Cửa Thần Kỳ</b> sang khu phố khác.</li>
                                 <li><b>🚀 Điều khiển Xe Bay &amp; Giới hạn độ cao:</b> Khi lên Xe bay, hệ thống chỉ dùng <b>2 góc nhìn</b> là <b>Thứ 1 (1P)</b> và <b>Thứ 3 sau lưng hơi cao (3P)</b> (đổi bằng <b>phím C / nút Sang 1P·3P</b>). Trên cảm ứng dùng <b>Joystick tròn bên trái</b> &amp; 2 nút <b>Bay tới / Bay lui</b> bên phải; trên <b>bàn phím máy tính</b> dùng <b>Space / E / R / PageUp</b> để <b>Bay lên</b>, <b>Shift / Q / F / PageDown</b> để <b>Hạ xuống</b>, <b>A / D</b> (hoặc <b>← / →</b>) để <b>Rẽ trái-phải</b> và <b>W / S</b> (hoặc <b>↑ / ↓</b>) để <b>Bay tới / Bay lui</b> (hỗ trợ cả khi đang bật gõ tiếng Việt Telex/VNI). Độ cao tối đa giới hạn ở mức <b>26m</b> ngang tầm mái tòa nhà, và <b>không thể xuống xe khi đang ở trên không trung</b> (cần hạ sát mặt đất rồi bấm <b>V / Xuống xe</b>).</li>
-                                <li><b>Góc nhìn 3P &amp; 1P (Scooter 2 bánh / Ô tô 4 bánh):</b> Khi lên xe, mặc định vào <b>🎥 Góc nhìn Thứ 3 (3P — camera sau lưng hơi cao)</b> hoặc nhấn <b>phím C / nút Sang 1P·3P</b> để chuyển sang <b>Góc nhìn Thứ 1 (1P)</b>; cả 2 góc nhìn đều dùng chung bộ điều khiển chuyên nghiệp gồm 2 nút mũi tên <b>Trái / Phải</b> (hoặc <b>A / D</b>, <b>← / →</b>) bên trái và thanh <b>Ga %</b> + 2 nút tròn <b>Đạp ga / Vặn ga (W / ↑)</b> — <b>Phanh / Lùi (S / ↓)</b> bên phải.</li>
+                                <li><b>3 Chế độ lái (Scooter 2 bánh / Ô tô 4 bánh):</b> Hỗ trợ đầy đủ <b>3 chế độ</b> chuyển đổi qua lại bằng cụm nút <b>🎥 3P / 1P / 3D</b> hoặc <b>phím C</b>: <b>3P</b> (camera bám sau lưng hơi cao) và <b>1P</b> (góc nhìn thứ nhất trong khoang lái) dùng chung 2 nút <b>Trái / Phải (A/D, ←/→)</b> + thanh <b>Ga %</b> &amp; nút <b>Đạp ga / Vặn ga (W/↑)</b> — <b>Phanh / Lùi (S/↓)</b>; chế độ <b>3D</b> giữ nguyên góc nhìn toàn cảnh ISO/XCity tự do kéo xoay camera, chạm đường chạy tới và điều khiển bằng Joystick đi bộ.</li>
                             </ul>
                         </li>
                     </ul>

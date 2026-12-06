@@ -11814,7 +11814,7 @@ export async function createScene3D(canvasEl) {
     const inThirdPersonVehicleChase =
       inNeighborhood &&
       Boolean(activeMyVeh) &&
-      drivingViewMode !== 'first_person' &&
+      drivingViewMode === 'third_person' &&
       Boolean(meEntry && meEntry.vehMesh);
 
     if (!inThirdPersonVehicleChase) {

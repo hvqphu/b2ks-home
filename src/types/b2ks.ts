@@ -638,7 +638,7 @@ export interface DeployedGarageVehicle {
   speechBubble?: { text: string; expiresAt: number } | null;
 }
 
-export type DrivingViewMode = 'third_person' | 'first_person';
+export type DrivingViewMode = 'third_person' | 'first_person' | 'free_3d';
 
 export interface DrivingHudSnapshot {
   hasDeployedVehicle: boolean;

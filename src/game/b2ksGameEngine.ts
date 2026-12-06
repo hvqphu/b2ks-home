@@ -786,11 +786,13 @@ export function initB2KSGameEngine() {
   }
 
   function setDrivingViewModeRuntime(mode: DrivingViewMode) {
-    drivingViewMode = mode;
     const cur = typeof state !== 'undefined' && state?.members?.length ? getCurrentUser() : null;
     const curVeh = cur && cur.scene === 'neighborhood' && cur.isDrivingVehicle ? getActiveMemberVehicle(cur) : null;
-    const isFp = Boolean(isGameUnlocked && cur && curVeh && mode === 'first_person');
-    const lockOrbitTap = Boolean(isGameUnlocked && cur && curVeh);
+    const isFlying = Boolean(curVeh && isFlyingVehicle(curVeh));
+    const normalizedMode: DrivingViewMode = isFlying && mode === 'free_3d' ? 'third_person' : mode;
+    drivingViewMode = normalizedMode;
+    const isFp = Boolean(isGameUnlocked && cur && curVeh && normalizedMode === 'first_person');
+    const lockOrbitTap = Boolean(isGameUnlocked && cur && curVeh && normalizedMode !== 'free_3d');
     controller3d?.setFirstPersonDriving?.(isFp);
     controller3d?.setFlightChaseActive?.(lockOrbitTap);
     if (!lockOrbitTap) {
@@ -1069,7 +1071,7 @@ export function initB2KSGameEngine() {
   function syncFpCockpitLiveUI(me: Member) {
     const snap = buildDrivingHudSnapshot(me);
     const fpHud = document.getElementById('fp-driving-hud');
-    const isFpVisible = Boolean(isGameUnlocked && snap.isDriving);
+    const isFpVisible = Boolean(isGameUnlocked && snap.isDriving && (snap.viewMode !== 'free_3d' || snap.isFlying));
     if (typeof document !== 'undefined' && document.body) {
       document.body.classList.toggle('fp-driving-active', isFpVisible);
     }
@@ -1115,7 +1117,7 @@ export function initB2KSGameEngine() {
     const gasLbl = document.getElementById('fp-gas-lbl');
     const brakeBtn = document.getElementById('fp-brake-btn');
     const brakeTextEl = brakeBtn?.querySelector('.fp-pedal-text') as HTMLElement | null;
-    const viewSwitchBtn = document.getElementById('fp-view-switch-btn');
+    const fpModeGroup = document.getElementById('fp-view-mode-group');
     const exitBtn = document.getElementById('fp-exit-btn');
 
     if (vehIconEl) vehIconEl.textContent = snap.isFlying ? '🚀' : snap.isScooter ? '🛵' : '🚗';
@@ -1133,8 +1135,14 @@ export function initB2KSGameEngine() {
       fpHitsBadgeEl.classList.toggle('is-danger', hitsTotal > 5);
       fpHitsBadgeEl.title = `Đụng: ${hitsTotal} lần (Người: ${snap.peopleHitCount ?? drivingPeopleHitCount} · Xe: ${snap.vehicleHitCount ?? drivingVehicleHitCount})`;
     }
-    if (viewSwitchBtn) {
-      viewSwitchBtn.textContent = snap.viewMode === 'first_person' ? '🎥 Sang 3P' : '🎥 Sang 1P';
+    if (fpModeGroup) {
+      fpModeGroup.querySelectorAll<HTMLElement>('[data-view-mode]').forEach((btn) => {
+        const btnMode = btn.getAttribute('data-view-mode');
+        if (btnMode === 'free_3d') {
+          btn.style.display = snap.isFlying ? 'none' : 'inline-flex';
+        }
+        btn.classList.toggle('is-active', btnMode === snap.viewMode);
+      });
     }
     if (exitBtn) {
       exitBtn.classList.toggle('is-airborne', Boolean(snap.isAirborne));
@@ -4639,7 +4647,7 @@ export function initB2KSGameEngine() {
     const vehicleBar = document.getElementById('hud-vehicle-bar');
     const driveBtn = document.getElementById('hud-drive-btn');
     const subRow = document.getElementById('hud-driving-subrow');
-    const viewSwitchBtn = document.getElementById('hud-view-switch-btn');
+    const viewModeGroup = document.getElementById('hud-view-mode-group');
     const honkBtn = document.getElementById('hud-honk-btn');
     const hitsPill = document.getElementById('hud-veh-hits-pill');
     const hitsCountEl = document.getElementById('hud-veh-hits-count');
@@ -4662,11 +4670,15 @@ export function initB2KSGameEngine() {
     if (subRow) {
       subRow.style.display = isGameUnlocked && vSnap.isDriving ? 'flex' : 'none';
     }
-    if (viewSwitchBtn) {
-      viewSwitchBtn.style.display = isGameUnlocked && vSnap.isDriving ? 'inline-flex' : 'none';
-      const isFp = vSnap.viewMode === 'first_person';
-      viewSwitchBtn.textContent = isFp ? '🎥 Góc nhìn 3P' : '🎥 Góc nhìn 1P';
-      viewSwitchBtn.classList.toggle('is-fp', isFp);
+    if (viewModeGroup) {
+      viewModeGroup.style.display = isGameUnlocked && vSnap.isDriving ? 'inline-flex' : 'none';
+      viewModeGroup.querySelectorAll<HTMLElement>('[data-view-mode]').forEach((btn) => {
+        const btnMode = btn.getAttribute('data-view-mode');
+        if (btnMode === 'free_3d') {
+          btn.style.display = vSnap.isFlying ? 'none' : 'inline-flex';
+        }
+        btn.classList.toggle('is-active', btnMode === vSnap.viewMode);
+      });
     }
     if (honkBtn) {
       honkBtn.style.display = isGameUnlocked && vSnap.isDriving ? 'inline-flex' : 'none';
@@ -10592,7 +10604,7 @@ export function initB2KSGameEngine() {
           showToast('🌊 Không thể hạ cánh xuống mặt nước! Hãy bay vào đất liền hoặc bãi đỗ xe trước.');
           return { ok: false, driving: true, msg: 'Hãy bay vào đất liền trước khi xuống xe!' };
         }
-        const parkYaw = fpHeadingYaw;
+        const parkYaw = drivingViewMode !== 'free_3d' || isFlying ? fpHeadingYaw : Math.PI / 2 - smoothPlayerWorldAngle;
         const rideHitCount = drivingHitCount;
         const shouldRemindDriving = rideHitCount > 5;
         let parkedSlotMsg = '';
@@ -10712,12 +10724,12 @@ export function initB2KSGameEngine() {
         AudioEngine.playHorn();
         if (isFlyingTarget) {
           showToast(
-            `🚀 Đã lên "${targetDv.config.name}"! Bay lên: Space/E · Hạ xuống: Shift/Q · Tới/Lui: W/S (↑/↓) · Rẽ: A/D (←/→) · C: 1P/3P.`
+            `🚀 Đã lên "${targetDv.config.name}"! Bay lên: Space/E · Hạ xuống: Shift/Q · Tới/Lui: W/S (↑/↓) · Rẽ: A/D (←/→) · C: 3P/1P.`
           );
         } else {
           const icon = isScooterVehicle(targetDv.config) ? '🛵' : '🚗';
           showToast(
-            `${icon} Đã lên "${targetDv.config.name}" (+${getVehicleStats(targetDv.config).speedBonus} tốc độ)! Rẽ: A/D (←/→) · Ga/Lùi: W/S (↑/↓) · C: 1P/3P · V: Xuống xe.`
+            `${icon} Đã lên "${targetDv.config.name}" (+${getVehicleStats(targetDv.config).speedBonus} tốc độ)! Rẽ: A/D · Ga/Lùi: W/S · C: Đổi 3P/1P/3D · V: Xuống xe.`
           );
         }
       }
@@ -10737,14 +10749,35 @@ export function initB2KSGameEngine() {
         return { ok: false, mode: drivingViewMode };
       }
       const isFlying = isFlyingVehicle(curVeh);
+      const allowedModes: DrivingViewMode[] = isFlying
+        ? ['third_person', 'first_person']
+        : ['third_person', 'first_person', 'free_3d'];
       const nextMode: DrivingViewMode =
-        targetMode === 'first_person' || targetMode === 'third_person'
+        targetMode && allowedModes.includes(targetMode)
           ? targetMode
-          : drivingViewMode === 'first_person'
-            ? 'third_person'
-            : 'first_person';
-      resetDrivingTelemetry(true);
-      controller3d?.clearTapTarget?.();
+          : allowedModes[(Math.max(0, allowedModes.indexOf(drivingViewMode)) + 1) % allowedModes.length];
+      const prevMode = drivingViewMode;
+      if (nextMode === prevMode) {
+        return { ok: true, mode: drivingViewMode };
+      }
+      if (prevMode === 'free_3d' && nextMode !== 'free_3d') {
+        fpHeadingYaw = Math.PI / 2 - smoothPlayerWorldAngle;
+        fpSpeedPx = 0;
+        fpThrottlePct = 0;
+        fpSteerSmoothed = 0;
+        resetDrivingTelemetry(true);
+        controller3d?.clearTapTarget?.();
+      } else if (nextMode === 'free_3d') {
+        playerWorldAngle = Math.PI / 2 - fpHeadingYaw;
+        smoothPlayerWorldAngle = playerWorldAngle;
+        fpSpeedPx = 0;
+        fpThrottlePct = 0;
+        fpSteerSmoothed = 0;
+        resetDrivingTelemetry(true);
+      } else {
+        resetDrivingTelemetry(true);
+        controller3d?.clearTapTarget?.();
+      }
       if (isFlying) {
         showToast(
           nextMode === 'first_person'
@@ -10752,9 +10785,11 @@ export function initB2KSGameEngine() {
             : '🎥 Góc nhìn Thứ Ba (3P) sau lưng & trên cao!'
         );
       } else if (nextMode === 'first_person') {
-        showToast('🎥 Góc nhìn Thứ Nhất (1P)! Dùng chung nút Rẽ & Tay ga/Chân ga như 3P.');
+        showToast('🎥 Chế độ 1P (Góc nhìn Thứ Nhất)! Dùng nút Rẽ & Tay ga/Chân ga để lái.');
+      } else if (nextMode === 'third_person') {
+        showToast('🎥 Chế độ 3P (Góc nhìn Thứ Ba sau xe)! Dùng chung cơ chế Rẽ & Ga/Phanh như 1P.');
       } else {
-        showToast('🎥 Góc nhìn Thứ Ba (3P) sau xe! Dùng chung nút Rẽ & Tay ga/Chân ga như 1P.');
+        showToast('🎥 Chế độ 3D (Điều khiển tự do / chạm mặt đất)! Kéo xoay góc nhìn hoặc chạm đường để chạy.');
       }
       setDrivingViewModeRuntime(nextMode);
       AudioEngine.playClick();
@@ -14723,7 +14758,7 @@ export function initB2KSGameEngine() {
     const speed = 3.6 + myPetBonus.speedBonus + vehBonus;
     const houseMetrics = getHouseLayoutMetrics();
     const isFlyingDrivingNow = Boolean(isDrivingNow && activeVehSpeed && isFlyingVehicle(activeVehSpeed));
-    const isGroundDrivingNow = Boolean(isDrivingNow && !isFlyingDrivingNow);
+    const isGroundDrivingNow = Boolean(isDrivingNow && !isFlyingDrivingNow && drivingViewMode !== 'free_3d');
     const curActiveTheme = isVisitingWorld() && visitingWorld ? visitingWorld.hostMapTheme : state.mapTheme;
     const activeWorldLocsForDriving = resolveNeighborhoodLocations(getActiveWorldLocationsState());
 
