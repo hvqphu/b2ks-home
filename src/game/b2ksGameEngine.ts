@@ -103,6 +103,7 @@ import {
   formatFamilyBrand,
   getFamilyFirebaseRoot,
   getLocationEntrancePos,
+  getNeighborhoodSurfaceAt,
   getParkingLotSlots,
   getTerrainLayoutConfig,
   isPointInBlockedWater,
@@ -10636,7 +10637,10 @@ export function initB2KSGameEngine() {
       if (me.isDrivingVehicle) {
         const curVeh = getActiveMemberVehicle(me);
         const isFlying = Boolean(curVeh && isFlyingVehicle(curVeh));
-        if (isFlying && flyingAltitude > GROUND_EXIT_MAX_ALTITUDE) {
+        const exitSurf = isFlying ? getNeighborhoodSurfaceAt(me.x, me.y, curTheme) : null;
+        const exitBridgeFloor = exitSurf && exitSurf.onBridge ? Math.max(0, exitSurf.baseSurfaceY - 0.175) : 0;
+        const effectiveFlyAlt = Math.max(0, flyingAltitude - exitBridgeFloor);
+        if (isFlying && effectiveFlyAlt > GROUND_EXIT_MAX_ALTITUDE) {
           AudioEngine.playError();
           showToast(`🛫 Xe bay đang ở độ cao ${Math.round(flyingAltitude * 2)}m! Hãy hạ sát mặt đất trước khi xuống xe.`);
           return { ok: false, driving: true, msg: 'Không thể xuống xe khi đang bay trên không trung!' };
@@ -14934,8 +14938,12 @@ export function initB2KSGameEngine() {
         me.x = nextX;
         me.y = nextY;
       }
-      if (flyingAltitude < 0.85 && isPointInBlockedWater(me.x, me.y, curActiveTheme)) {
-        flyingAltitude = 0.85;
+      const flySurf = getNeighborhoodSurfaceAt(me.x, me.y, curActiveTheme);
+      const minBridgeFlyAlt = flySurf.onBridge ? Math.max(0, flySurf.baseSurfaceY - 0.175) : 0;
+      const minWaterFlyAlt = isPointInBlockedWater(me.x, me.y, curActiveTheme) ? 0.85 : 0;
+      const minFlyFloor = Math.max(minBridgeFlyAlt, minWaterFlyAlt);
+      if (flyingAltitude < minFlyFloor) {
+        flyingAltitude = minFlyFloor;
       }
       me.altitude = flyingAltitude;
 

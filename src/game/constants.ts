@@ -1384,10 +1384,10 @@ export const TERRAIN_LAYOUT_CONFIGS: Record<MapTerrainTheme, TerrainLayoutConfig
       bankHalfW: 105
     },
     bridges: [
-      { id: 'br_riv_ring_w', x1: 45, y1: 1295, x2: 185, y2: 1525, orientation: 'v', style: 'stone_arch' },
-      { id: 'br_riv_w', x1: 1020, y1: 1315, x2: 1235, y2: 1550, orientation: 'v', style: 'stone_arch' },
-      { id: 'br_riv_e', x1: 2665, y1: 1255, x2: 2880, y2: 1490, orientation: 'v', style: 'stone_arch' },
-      { id: 'br_riv_ring_e', x1: 3715, y1: 1320, x2: 3855, y2: 1560, orientation: 'v', style: 'stone_arch' }
+      { id: 'br_riv_ring_w', x1: 45, y1: 1240, x2: 185, y2: 1580, orientation: 'v', style: 'stone_arch' },
+      { id: 'br_riv_w', x1: 1020, y1: 1260, x2: 1235, y2: 1605, orientation: 'v', style: 'stone_arch' },
+      { id: 'br_riv_e', x1: 2665, y1: 1200, x2: 2880, y2: 1545, orientation: 'v', style: 'stone_arch' },
+      { id: 'br_riv_ring_e', x1: 3715, y1: 1265, x2: 3855, y2: 1615, orientation: 'v', style: 'stone_arch' }
     ],
     defaultLocations: {
       eng_park: { x: 350, y: 1040, rotY: 0, shape: 'pavilion' },
@@ -1576,6 +1576,189 @@ export function isPointInBlockedWater(x: number, y: number, rawTheme?: unknown):
   }
 
   return false;
+}
+
+export const WORLD_3D_SCALE = 0.05;
+
+export interface BridgeSurfaceSample {
+  onBridge: boolean;
+  bridgeId: string | null;
+  style: 'wood' | 'stone_arch' | null;
+  orientation: 'h' | 'v' | null;
+  u: number;
+  deckTopY: number;
+  baseSurfaceY: number;
+  dhdx: number;
+  dhdz: number;
+}
+
+export function sampleBridgeProfileAtU(
+  br: TerrainBridgeRect,
+  rawU: number,
+  lakeCfg?: { cx: number; cy: number } | null
+): { deckTopY: number; slopePer3DUnit: number } {
+  const u = Math.max(0, Math.min(1, rawU));
+  const isWood = br.style === 'wood';
+  const span2D = br.orientation === 'v' ? Math.max(1, br.y2 - br.y1) : Math.max(1, br.x2 - br.x1);
+  const span3D = span2D * WORLD_3D_SCALE;
+
+  let baseStart = 0.178;
+  let baseEnd = 0.178;
+  if (isWood) {
+    const cx = lakeCfg?.cx ?? 1950;
+    const cy = lakeCfg?.cy ?? 1440;
+    const sx = br.orientation === 'v' ? (br.x1 + br.x2) * 0.5 : br.x1;
+    const sy = br.orientation === 'v' ? br.y1 : (br.y1 + br.y2) * 0.5;
+    const ex = br.orientation === 'v' ? (br.x1 + br.x2) * 0.5 : br.x2;
+    const ey = br.orientation === 'v' ? br.y2 : (br.y1 + br.y2) * 0.5;
+    const startCloserToIsland = Math.hypot(sx - cx, sy - cy) < Math.hypot(ex - cx, ey - cy);
+    baseStart = startCloserToIsland ? 0.265 : 0.15;
+    baseEnd = startCloserToIsland ? 0.15 : 0.265;
+  }
+
+  const rampFrac = isWood ? 0.34 : 0.33;
+  const peakDelta = isWood ? 0.92 : 1.28;
+
+  let lift = 1;
+  let dLiftDu = 0;
+  if (u < rampFrac) {
+    const s = u / rampFrac;
+    lift = s * s * (3 - 2 * s);
+    dLiftDu = (6 * s * (1 - s)) / rampFrac;
+  } else if (u > 1 - rampFrac) {
+    const s = (1 - u) / rampFrac;
+    lift = s * s * (3 - 2 * s);
+    dLiftDu = -(6 * s * (1 - s)) / rampFrac;
+  }
+
+  const crown = isWood ? 0.08 * Math.sin(Math.PI * u) : 0;
+  const dCrownDu = isWood ? 0.08 * Math.PI * Math.cos(Math.PI * u) : 0;
+
+  const deckTopY = baseStart * (1 - u) + baseEnd * u + peakDelta * lift + crown;
+  const slopePer3DUnit = (baseEnd - baseStart + peakDelta * dLiftDu + dCrownDu) / span3D;
+  return { deckTopY, slopePer3DUnit };
+}
+
+export function getNeighborhoodSurfaceAt(
+  x2d: number,
+  y2d: number,
+  rawTheme?: unknown,
+  out?: BridgeSurfaceSample
+): BridgeSurfaceSample {
+  const res: BridgeSurfaceSample = out || {
+    onBridge: false,
+    bridgeId: null,
+    style: null,
+    orientation: null,
+    u: 0,
+    deckTopY: 0.08,
+    baseSurfaceY: 0.08,
+    dhdx: 0,
+    dhdz: 0,
+  };
+  const theme = normalizeMapTerrainTheme(rawTheme);
+  const cfg = TERRAIN_LAYOUT_CONFIGS[theme];
+  if (!cfg) {
+    res.onBridge = false;
+    res.bridgeId = null;
+    res.style = null;
+    res.orientation = null;
+    res.u = 0;
+    res.deckTopY = 0.08;
+    res.baseSurfaceY = 0.08;
+    res.dhdx = 0;
+    res.dhdz = 0;
+    return res;
+  }
+
+  for (let i = 0; i < cfg.bridges.length; i++) {
+    const br = cfg.bridges[i];
+    if (x2d >= br.x1 && x2d <= br.x2 && y2d >= br.y1 && y2d <= br.y2) {
+      const span = br.orientation === 'v' ? Math.max(1, br.y2 - br.y1) : Math.max(1, br.x2 - br.x1);
+      const rawU = br.orientation === 'v' ? (y2d - br.y1) / span : (x2d - br.x1) / span;
+      const u = Math.max(0, Math.min(1, rawU));
+      const prof = sampleBridgeProfileAtU(br, u, cfg.lake);
+      res.onBridge = true;
+      res.bridgeId = br.id;
+      res.style = br.style;
+      res.orientation = br.orientation;
+      res.u = u;
+      res.deckTopY = prof.deckTopY;
+      res.baseSurfaceY = prof.deckTopY;
+      res.dhdx = br.orientation === 'h' ? prof.slopePer3DUnit : 0;
+      res.dhdz = br.orientation === 'v' ? prof.slopePer3DUnit : 0;
+      return res;
+    }
+  }
+
+  res.onBridge = false;
+  res.bridgeId = null;
+  res.style = null;
+  res.orientation = null;
+  res.u = 0;
+  res.dhdx = 0;
+  res.dhdz = 0;
+
+  // Non-bridge flat ground/road/sidewalk/island top elevation
+  let groundY = 0.08;
+  let found = false;
+
+  for (let i = 0; i < cfg.vRoads.length; i++) {
+    const vr = cfg.vRoads[i];
+    const y1 = vr.yStart ?? MAP_FENCE_Y;
+    const y2 = vr.yEnd ?? STREET_WORLD.height;
+    if (y2d >= y1 && y2d <= y2) {
+      if (x2d >= vr.roadLeft && x2d <= vr.roadLeft + vr.roadW) {
+        groundY = 0.178;
+        found = true;
+        break;
+      }
+      if (x2d >= vr.swLeft && x2d <= vr.swRight) {
+        groundY = 0.14;
+        found = true;
+      }
+    }
+  }
+  if (!found || groundY < 0.17) {
+    for (let i = 0; i < cfg.hRoads.length; i++) {
+      const r = cfg.hRoads[i];
+      const x1 = r.xStart ?? 0;
+      const x2 = r.xEnd ?? STREET_WORLD.width;
+      if (x2d >= x1 && x2d <= x2) {
+        if (y2d >= r.roadTop && y2d <= r.roadTop + r.roadH) {
+          groundY = 0.172;
+          found = true;
+          break;
+        }
+        if (y2d >= r.swTop && y2d <= r.swBot) {
+          groundY = Math.max(groundY, 0.14);
+          found = true;
+        }
+      }
+    }
+  }
+  if (!found && cfg.roundabout) {
+    const rb = cfg.roundabout;
+    const dist = Math.hypot(x2d - rb.cx, y2d - rb.cy);
+    if (dist >= rb.roadInnerR && dist <= rb.roadOuterR) {
+      groundY = 0.165;
+      found = true;
+    } else if (dist >= rb.innerSwR && dist <= rb.outerSwR) {
+      groundY = 0.14;
+      found = true;
+    }
+  }
+  if (!found && cfg.lake) {
+    const { cx, cy, islandRx, islandRy } = cfg.lake;
+    const norm = ((x2d - cx) / Math.max(1, islandRx)) ** 2 + ((y2d - cy) / Math.max(1, islandRy)) ** 2;
+    if (norm <= 1) {
+      groundY = 0.265;
+    }
+  }
+
+  res.deckTopY = groundY;
+  res.baseSurfaceY = groundY;
+  return res;
 }
 
 export interface ParkingLotSlotInfo {

@@ -15,6 +15,7 @@ import { buildCatalogItem3D, buildProceduralLabItem3D } from './itemModels3d';
 import {
   MAP_FENCE_Y,
   STREET_WORLD,
+  getNeighborhoodSurfaceAt,
   getParkingLotAccessRoadRects,
   getParkingLotSlots,
   getRiverCenterYAtX,
@@ -22,6 +23,7 @@ import {
   isPointInBlockedWater,
   normalizeMapTerrainTheme,
   resolveEditableLandmarks,
+  sampleBridgeProfileAtU,
 } from './constants.ts';
 import {
   getActiveMemberVehicle,
@@ -4894,9 +4896,9 @@ function syncActorVehicle3D(
     const poseStyle = vud.poseStyle || (vud.isFlying ? 'flying' : vud.isScooter ? 'scooter' : 'sedan');
     const steerVal = Math.max(-1, Math.min(1, steerNormalized || 0));
 
+    entry.vehMesh.rotation.order = 'YXZ';
     entry.vehMesh.rotation.y = ud.currentYaw;
     if (vud.isFlying) {
-      entry.vehMesh.rotation.order = 'YXZ';
       entry.vehMesh.rotation.x = THREE.MathUtils.damp(entry.vehMesh.rotation.x || 0, pitchRad || 0, 10, deltaSec);
       entry.vehMesh.rotation.z = THREE.MathUtils.damp(entry.vehMesh.rotation.z || 0, rollRad || 0, 10, deltaSec);
       if (vud.groundShadow) {
@@ -4912,14 +4914,27 @@ function syncActorVehicle3D(
         });
       }
     } else {
-      entry.vehMesh.rotation.x = 0;
-      entry.vehMesh.rotation.z = 0;
+      entry.vehMesh.rotation.x = THREE.MathUtils.damp(entry.vehMesh.rotation.x || 0, pitchRad || 0, 16, deltaSec);
+      entry.vehMesh.rotation.z = THREE.MathUtils.damp(entry.vehMesh.rotation.z || 0, rollRad || 0, 16, deltaSec);
     }
     ud.bodyRoot.visible = !hideDriverBody;
 
     const sZ = vud.seatZ || 0;
     const sY = vud.seatY ?? 0.35;
-    ud.bodyRoot.position.set(Math.sin(ud.currentYaw) * sZ, sY, Math.cos(ud.currentYaw) * sZ);
+    const curPitch = entry.vehMesh.rotation.x || 0;
+    const curRoll = entry.vehMesh.rotation.z || 0;
+    const cosP = Math.cos(curPitch);
+    const sinP = Math.sin(curPitch);
+    const localSeatY = sY * cosP - sZ * sinP;
+    const localSeatZ = sY * sinP + sZ * cosP;
+    ud.bodyRoot.position.set(
+      Math.sin(ud.currentYaw) * localSeatZ,
+      localSeatY,
+      Math.cos(ud.currentYaw) * localSeatZ
+    );
+    ud.bodyRoot.rotation.order = 'YXZ';
+    ud.bodyRoot.rotation.x = curPitch;
+    ud.bodyRoot.rotation.z = curRoll;
     if (ud.contactShadow) ud.contactShadow.visible = false;
 
     const speedBob = vud.isFlying
@@ -5070,6 +5085,9 @@ function syncActorVehicle3D(
 
   ud.bodyRoot.visible = true;
   ud.bodyRoot.position.set(0, 0, 0);
+  ud.bodyRoot.rotation.order = 'YXZ';
+  ud.bodyRoot.rotation.x = 0;
+  ud.bodyRoot.rotation.z = 0;
   if (ud.upperGroup) ud.upperGroup.rotation.set(0, 0, 0);
   if (ud.headGroup) ud.headGroup.rotation.y = 0;
   if (ud.leftLegPivot) {
@@ -10657,87 +10675,346 @@ export async function createScene3D(canvasEl) {
       });
     }
 
-    // 4. BRIDGES (Modern Cable-Stayed Bridges on riverside with night twinkling LEDs; Wooden bridges on lake_park)
+    // 4. BRIDGES (Sloped Approach Ramps + Elevated Spans: Cable-Stayed on riverside, Arched Timber on lake_park)
     const bridgeVectorTmpA = new THREE.Vector3();
     const bridgeVectorTmpB = new THREE.Vector3();
     const bridgeAxisUp = new THREE.Vector3(0, 1, 0);
+    const bridgeLineYellowMat = mats.get(
+      terrainCfg.roadSurface === 'waterfront' ? '#E0F2FE' : PASTEL_PALETTE.roadLine,
+      { roughness: 0.55 }
+    );
+    const bridgeLineWhiteMat = mats.get(PASTEL_PALETTE.crosswalk, { roughness: 0.65 });
+
+    const makeSlopedBridgeExtrude = (span3D, width3D, orient, getTopBotAtU, mat, castSh = true, recSh = true) => {
+      const steps = 32;
+      const shape = new THREE.Shape();
+      const topPts = [];
+      const botPts = [];
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const s = (u - 0.5) * span3D;
+        const { topY, botY } = getTopBotAtU(u);
+        topPts.push([s, topY]);
+        botPts.push([s, Math.min(topY - 0.04, botY)]);
+      }
+      shape.moveTo(topPts[0][0], topPts[0][1]);
+      for (let i = 1; i < topPts.length; i++) {
+        shape.lineTo(topPts[i][0], topPts[i][1]);
+      }
+      for (let i = botPts.length - 1; i >= 0; i--) {
+        shape.lineTo(botPts[i][0], botPts[i][1]);
+      }
+      shape.closePath();
+      const geo = new THREE.ExtrudeGeometry(shape, {
+        depth: width3D,
+        bevelEnabled: false,
+        curveSegments: 1,
+      });
+      geo.translate(0, 0, -width3D * 0.5);
+      if (orient === 'v') {
+        geo.rotateY(-Math.PI / 2);
+      }
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = castSh;
+      mesh.receiveShadow = recSh;
+      return mesh;
+    };
+
     terrainCfg.bridges.forEach((br, brIdx) => {
       const bw = (br.x2 - br.x1) * WORLD_SCALE;
       const bd = (br.y2 - br.y1) * WORLD_SCALE;
       const bx = ((br.x1 + br.x2) * 0.5) * WORLD_SCALE;
       const bz = ((br.y1 + br.y2) * 0.5) * WORLD_SCALE;
+      const isVert = br.orientation === 'v';
+      const span3D = isVert ? bd : bw;
+      const width3D = isVert ? bw : bd;
 
       const isWood = br.style === 'wood';
       if (isWood) {
-        const deck = makeBox(THREE, bw, 0.34, bd, bridgePlankMat, true, true);
-        deck.position.set(bx, 0.29, bz);
-        grp.add(deck);
+        const woodGrp = new THREE.Group();
+        woodGrp.position.set(bx, 0, bz);
+        woodGrp.rotation.y = isVert ? 0 : Math.PI / 2;
 
-        if (br.orientation === 'v') {
-          const railL = makeBox(THREE, 0.32, 0.85, bd, bridgeWoodMat, true, false);
-          railL.position.set(bx - bw * 0.5 + 0.18, 0.72, bz);
-          const railR = makeBox(THREE, 0.32, 0.85, bd, bridgeWoodMat, true, false);
-          railR.position.set(bx + bw * 0.5 - 0.18, 0.72, bz);
-          grp.add(railL, railR);
-          for (let oz = -bd * 0.4; oz <= bd * 0.4 + 0.1; oz += bd * 0.4) {
-            [-bw * 0.5 + 0.18, bw * 0.5 - 0.18].forEach((ox) => {
-              const p = makeCyl(THREE, 0.22, 0.25, 1.35, 8, bridgeWoodMat, true, false);
-              p.position.set(bx + ox, 0.65, bz + oz);
-              grp.add(p);
-            });
-          }
-        } else {
-          const railT = makeBox(THREE, bw, 0.85, 0.32, bridgeWoodMat, true, false);
-          railT.position.set(bx, 0.72, bz - bd * 0.5 + 0.18);
-          const railB = makeBox(THREE, bw, 0.85, 0.32, bridgeWoodMat, true, false);
-          railB.position.set(bx, 0.72, bz + bd * 0.5 - 0.18);
-          grp.add(railT, railB);
-          for (let ox = -bw * 0.4; ox <= bw * 0.4 + 0.1; ox += bw * 0.4) {
-            [-bd * 0.5 + 0.18, bd * 0.5 - 0.18].forEach((oz) => {
-              const p = makeCyl(THREE, 0.22, 0.25, 1.35, 8, bridgeWoodMat, true, false);
-              p.position.set(bx + ox, 0.65, bz + oz);
-              grp.add(p);
-            });
-          }
+        const beamMat = bridgeWoodMat;
+        const deckWarmMat = bridgePlankMat;
+        const deckAltMat = mats.get('#A16207', { roughness: 0.72 });
+        const railWoodMat = mats.get('#78350F', { roughness: 0.68 });
+        const lanternMat = mats.get('#FEF9C3', {
+          roughness: 0.16,
+          emissive: '#FDE047',
+          emissiveIntensity: lighting.isNight ? 2.8 : 0.45,
+        });
+
+        // Twin curved timber arch stringer beams underneath the boardwalk
+        [-width3D * 0.44, width3D * 0.44].forEach((ox) => {
+          const beam = makeSlopedBridgeExtrude(
+            span3D,
+            0.26,
+            'v',
+            (u) => {
+              const p = sampleBridgeProfileAtU(br, u, terrainCfg.lake);
+              return { topY: p.deckTopY - 0.04, botY: Math.max(0.02, p.deckTopY - 0.36) };
+            },
+            beamMat,
+            true,
+            true
+          );
+          beam.position.x = ox;
+          woodGrp.add(beam);
+        });
+
+        // Sloped crosswise wooden planks aligned tangent to the arch profile
+        const plankCount = Math.max(18, Math.round(span3D / 0.52));
+        const plankDepth = (span3D / plankCount) * 0.86;
+        for (let i = 0; i < plankCount; i++) {
+          const u = (i + 0.5) / plankCount;
+          const p = sampleBridgeProfileAtU(br, u, terrainCfg.lake);
+          const plank = makeBox(THREE, width3D - 0.12, 0.08, plankDepth, i % 2 === 0 ? deckWarmMat : deckAltMat, true, true);
+          plank.position.set(0, p.deckTopY - 0.04, (u - 0.5) * span3D);
+          plank.rotation.x = -Math.atan(p.slopePer3DUnit);
+          woodGrp.add(plank);
         }
+
+        // Continuous sloped handrails + support posts & warm night lanterns
+        [-width3D * 0.5 + 0.16, width3D * 0.5 - 0.16].forEach((rx) => {
+          const topPts = [];
+          const midPts = [];
+          for (let i = 0; i <= 20; i++) {
+            const u = i / 20;
+            const p = sampleBridgeProfileAtU(br, u, terrainCfg.lake);
+            const lz = (u - 0.5) * span3D;
+            topPts.push(new THREE.Vector3(rx, p.deckTopY + 0.78, lz));
+            midPts.push(new THREE.Vector3(rx, p.deckTopY + 0.40, lz));
+          }
+          const topRail = new THREE.Mesh(
+            new THREE.TubeGeometry(new THREE.CatmullRomCurve3(topPts), 24, 0.075, 6, false),
+            railWoodMat
+          );
+          topRail.castShadow = true;
+          const midRail = new THREE.Mesh(
+            new THREE.TubeGeometry(new THREE.CatmullRomCurve3(midPts), 24, 0.048, 6, false),
+            beamMat
+          );
+          woodGrp.add(topRail, midRail);
+
+          [0.04, 0.20, 0.36, 0.50, 0.64, 0.80, 0.96].forEach((pu, pIdx) => {
+            const p = sampleBridgeProfileAtU(br, pu, terrainCfg.lake);
+            const lz = (pu - 0.5) * span3D;
+            const postTop = p.deckTopY + 0.88;
+            const post = makeCyl(THREE, 0.11, 0.13, postTop, 8, railWoodMat, true, false);
+            post.position.set(rx, postTop * 0.5, lz);
+            woodGrp.add(post);
+            if (pIdx === 0 || pIdx === 3 || pIdx === 6) {
+              const lantern = makeSphere(THREE, 0.14, 8, 8, lanternMat, false, false);
+              lantern.position.set(rx, postTop + 0.11, lz);
+              woodGrp.add(lantern);
+            }
+          });
+        });
+
+        grp.add(woodGrp);
         return;
       }
 
-      // Modern Cable-Stayed Bridge (Cầu Dây Văng) for Riverside map
+      // Modern Sloped Cable-Stayed Bridge (Cầu Dây Văng) for Riverside map
       const bridgeGrp = new THREE.Group();
+      bridgeGrp.position.set(bx, 0, bz);
       const whiteConcreteMat = mats.get('#F8FAFC', { roughness: 0.42 });
-      const tealDeckTrimMat = mats.get('#0EA5E9', { roughness: 0.35, emissive: lighting.isNight ? '#0284C7' : null, emissiveIntensity: lighting.isNight ? 0.65 : 0 });
-      const bridgeAsphaltMat = mats.get('#1E293B', { roughness: 0.82 });
+      const bridgeSidewalkMat = mats.get('#E2E8F0', { roughness: 0.74 });
+      const tealDeckTrimMat = mats.get('#0EA5E9', { roughness: 0.35, emissive: lighting.isNight ? '#0284C7' : null, emissiveIntensity: lighting.isNight ? 0.85 : 0 });
+      const bridgeAsphaltMat = mats.get('#1E293B', { roughness: 0.84 });
       const steelCableMat = mats.get('#E2E8F0', { roughness: 0.22, metalness: 0.75, emissive: lighting.isNight ? '#38BDF8' : null, emissiveIntensity: lighting.isNight ? 0.38 : 0 });
+      const railChromeMat = mats.get('#CBD5E1', { roughness: 0.28, metalness: 0.68 });
 
-      const baseDeck = makeBox(THREE, bw + 0.7, 0.4, bd, whiteConcreteMat, true, true);
-      baseDeck.position.set(bx, 0.3, bz);
-      const roadStrip = makeBox(THREE, bw - 1.2, 0.43, bd + 0.04, bridgeAsphaltMat, false, true);
-      roadStrip.position.set(bx, 0.31, bz);
-      const curbL = makeBox(THREE, 0.32, 0.68, bd, tealDeckTrimMat, true, false);
-      curbL.position.set(bx - bw * 0.5 - 0.1, 0.68, bz);
-      const curbR = makeBox(THREE, 0.32, 0.68, bd, tealDeckTrimMat, true, false);
-      curbR.position.set(bx + bw * 0.5 + 0.1, 0.68, bz);
-      bridgeGrp.add(baseDeck, roadStrip, curbL, curbR);
+      const matchVRoad = terrainCfg.vRoads.find((vr) => br.x1 <= vr.swRight && br.x2 >= vr.swLeft);
+      const roadW3D = matchVRoad ? matchVRoad.roadW * WORLD_SCALE : Math.max(2.6, bw - 2.2);
+      const roadOffsetX = matchVRoad ? (matchVRoad.roadLeft + matchVRoad.roadW * 0.5) * WORLD_SCALE - bx : 0;
+      const roadLeftEdge = roadOffsetX - roadW3D * 0.5;
+      const roadRightEdge = roadOffsetX + roadW3D * 0.5;
+      const swLeftW = Math.max(0.35, roadLeftEdge - (-bw * 0.5));
+      const swRightW = Math.max(0.35, bw * 0.5 - roadRightEdge);
 
-      // Twin towering sculpted white A-frame Pylons + crossbeams + stay cables
-      const pylonH = 10.6;
-      const pylonXLeft = bx - bw * 0.5 - 0.28;
-      const pylonXRight = bx + bw * 0.5 + 0.28;
+      // 1. Sloped structural concrete girder deck
+      const baseDeck = makeSlopedBridgeExtrude(
+        span3D,
+        bw + 0.55,
+        'v',
+        (u) => {
+          const p = sampleBridgeProfileAtU(br, u, null);
+          const liftRatio = Math.max(0, Math.min(1, (p.deckTopY - 0.178) / 1.28));
+          const slabThick = 0.16 + 0.30 * liftRatio;
+          return { topY: p.deckTopY - 0.03, botY: Math.max(0.01, p.deckTopY - slabThick) };
+        },
+        whiteConcreteMat,
+        true,
+        true
+      );
+      bridgeGrp.add(baseDeck);
+
+      // 2. Sloped pedestrian sidewalks (left & right) flush with ramp
+      const swLeftMesh = makeSlopedBridgeExtrude(
+        span3D,
+        swLeftW,
+        'v',
+        (u) => {
+          const p = sampleBridgeProfileAtU(br, u, null);
+          return { topY: p.deckTopY - 0.012, botY: Math.max(0.02, p.deckTopY - 0.09) };
+        },
+        bridgeSidewalkMat,
+        false,
+        true
+      );
+      swLeftMesh.position.x = -bw * 0.5 + swLeftW * 0.5;
+      const swRightMesh = makeSlopedBridgeExtrude(
+        span3D,
+        swRightW,
+        'v',
+        (u) => {
+          const p = sampleBridgeProfileAtU(br, u, null);
+          return { topY: p.deckTopY - 0.012, botY: Math.max(0.02, p.deckTopY - 0.09) };
+        },
+        bridgeSidewalkMat,
+        false,
+        true
+      );
+      swRightMesh.position.x = bw * 0.5 - swRightW * 0.5;
+      bridgeGrp.add(swLeftMesh, swRightMesh);
+
+      // 3. Sloped asphalt roadway top surface (exact height match with sampleBridgeProfileAtU)
+      const roadDeck = makeSlopedBridgeExtrude(
+        span3D,
+        roadW3D + 0.04,
+        'v',
+        (u) => {
+          const p = sampleBridgeProfileAtU(br, u, null);
+          return { topY: p.deckTopY, botY: Math.max(0.04, p.deckTopY - 0.08) };
+        },
+        bridgeAsphaltMat,
+        false,
+        true
+      );
+      roadDeck.position.x = roadOffsetX;
+      bridgeGrp.add(roadDeck);
+
+      // 4. Sloped centerline yellow dashes & edge shoulder dashes
+      const dashSteps = Math.max(6, Math.floor(span3D / 2.6));
+      for (let i = 0; i < dashSteps; i++) {
+        const u = (i + 0.5) / dashSteps;
+        if (u < 0.04 || u > 0.96) continue;
+        const p = sampleBridgeProfileAtU(br, u, null);
+        const lz = (u - 0.5) * span3D;
+        const pitch = -Math.atan(p.slopePer3DUnit);
+        const cDash = makeBox(THREE, 0.22, 0.022, 1.35, bridgeLineYellowMat, false, false);
+        cDash.position.set(roadOffsetX, p.deckTopY + 0.011, lz);
+        cDash.rotation.x = pitch;
+        bridgeGrp.add(cDash);
+
+        [-1, 1].forEach((side) => {
+          const sDash = makeBox(THREE, 0.1, 0.018, 1.85, bridgeLineWhiteMat, false, false);
+          sDash.position.set(roadOffsetX + side * (roadW3D * 0.5 - 0.18), p.deckTopY + 0.01, lz);
+          sDash.rotation.x = pitch;
+          bridgeGrp.add(sDash);
+        });
+      }
+
+      // 5. Sloped side concrete parapets, LED light ribbons & metallic handrails
+      [-bw * 0.5 - 0.06, bw * 0.5 + 0.06].forEach((edgeX) => {
+        const parapet = makeSlopedBridgeExtrude(
+          span3D,
+          0.28,
+          'v',
+          (u) => {
+            const p = sampleBridgeProfileAtU(br, u, null);
+            return { topY: p.deckTopY + 0.36, botY: Math.max(0.02, p.deckTopY - 0.10) };
+          },
+          whiteConcreteMat,
+          true,
+          false
+        );
+        parapet.position.x = edgeX;
+        bridgeGrp.add(parapet);
+
+        const railPts = [];
+        const ledPts = [];
+        for (let i = 0; i <= 24; i++) {
+          const u = i / 24;
+          const p = sampleBridgeProfileAtU(br, u, null);
+          const lz = (u - 0.5) * span3D;
+          railPts.push(new THREE.Vector3(edgeX, p.deckTopY + 0.84, lz));
+          ledPts.push(new THREE.Vector3(edgeX, p.deckTopY + 0.22, lz));
+        }
+        const topRail = new THREE.Mesh(
+          new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railPts), 28, 0.055, 6, false),
+          railChromeMat
+        );
+        const ledStrip = new THREE.Mesh(
+          new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ledPts), 28, 0.065, 6, false),
+          tealDeckTrimMat
+        );
+        bridgeGrp.add(topRail, ledStrip);
+
+        // Balustrade posts + ramp entrance beacon bollards
+        for (let u = 0.03; u <= 0.971; u += 0.094) {
+          const p = sampleBridgeProfileAtU(br, u, null);
+          const lz = (u - 0.5) * span3D;
+          const post = makeBox(THREE, 0.1, 0.52, 0.1, railChromeMat, true, false);
+          post.position.set(edgeX, p.deckTopY + 0.60, lz);
+          bridgeGrp.add(post);
+        }
+        [0.015, 0.985].forEach((eu) => {
+          const p = sampleBridgeProfileAtU(br, eu, null);
+          const lz = (eu - 0.5) * span3D;
+          const bollard = makeCyl(THREE, 0.16, 0.19, 0.92, 8, tealDeckTrimMat, true, false);
+          bollard.position.set(edgeX, p.deckTopY + 0.44, lz);
+          const cap = makeSphere(
+            THREE,
+            0.14,
+            8,
+            8,
+            mats.get('#FDE047', { emissive: '#F59E0B', emissiveIntensity: lighting.isNight ? 2.4 : 0.7 }),
+            false,
+            false
+          );
+          cap.position.set(edgeX, p.deckTopY + 0.96, lz);
+          bridgeGrp.add(bollard, cap);
+        });
+      });
+
+      // 6. Concrete river support piers under the elevated deck
+      [-0.24, 0.24].forEach((pierRatio) => {
+        const pierU = 0.5 + pierRatio;
+        const p = sampleBridgeProfileAtU(br, pierU, null);
+        const pierH = Math.max(0.4, p.deckTopY - 0.34);
+        const pierCap = makeBox(THREE, bw + 0.4, 0.28, 0.95, whiteConcreteMat, true, true);
+        pierCap.position.set(0, pierH - 0.1, (pierU - 0.5) * span3D);
+        bridgeGrp.add(pierCap);
+        [-bw * 0.32, bw * 0.32].forEach((px) => {
+          const col = makeCyl(THREE, 0.42, 0.52, pierH, 10, whiteConcreteMat, true, true);
+          col.position.set(px, pierH * 0.5, (pierU - 0.5) * span3D);
+          bridgeGrp.add(col);
+        });
+      });
+
+      // 7. Twin towering sculpted white A-frame Pylons + crossbeams + stay cables anchored onto sloped/elevated curb
+      const pylonH = 11.4;
+      const pylonXLeft = -bw * 0.5 - 0.34;
+      const pylonXRight = bw * 0.5 + 0.34;
       const twinkleEntries = [];
       const ledColors = ['#38BDF8', '#FACC15', '#F472B6', '#34D399'];
 
       [pylonXLeft, pylonXRight].forEach((px, pSideIdx) => {
         const legFront = makeBox(THREE, 0.58, pylonH, 0.66, whiteConcreteMat, true, false);
-        legFront.position.set(px, pylonH * 0.5 + 0.2, bz + 1.05);
+        legFront.position.set(px, pylonH * 0.5 + 0.2, 1.05);
         legFront.rotation.x = 0.095;
         const legBack = makeBox(THREE, 0.58, pylonH, 0.66, whiteConcreteMat, true, false);
-        legBack.position.set(px, pylonH * 0.5 + 0.2, bz - 1.05);
+        legBack.position.set(px, pylonH * 0.5 + 0.2, -1.05);
         legBack.rotation.x = -0.095;
         const crossUpper = makeBox(THREE, 0.62, 0.52, 1.45, tealDeckTrimMat);
-        crossUpper.position.set(px, pylonH * 0.82, bz);
+        crossUpper.position.set(px, pylonH * 0.82, 0);
         const crossMid = makeBox(THREE, 0.62, 0.42, 1.85, whiteConcreteMat);
-        crossMid.position.set(px, pylonH * 0.52, bz);
+        crossMid.position.set(px, pylonH * 0.54, 0);
+        const pylonFooting = makeBox(THREE, 1.05, 1.45, 2.95, whiteConcreteMat, true, true);
+        pylonFooting.position.set(px, 0.72, 0);
         const beacon = makeSphere(
           THREE,
           0.26,
@@ -10747,16 +11024,19 @@ export async function createScene3D(canvasEl) {
           false,
           false
         );
-        beacon.position.set(px, pylonH + 0.42, bz);
-        bridgeGrp.add(legFront, legBack, crossUpper, crossMid, beacon);
+        beacon.position.set(px, pylonH + 0.42, 0);
+        bridgeGrp.add(pylonFooting, legFront, legBack, crossUpper, crossMid, beacon);
 
-        // Stay cables radiating from upper & mid pylon anchors out along deck sides
-        const anchorsZ = [-bd * 0.45, -bd * 0.31, -bd * 0.17, bd * 0.17, bd * 0.31, bd * 0.45];
-        anchorsZ.forEach((az, cIdx) => {
-          const anchorRatio = Math.abs(az) / (bd * 0.5);
-          const topY = pylonH * (0.64 + anchorRatio * 0.31);
-          bridgeVectorTmpA.set(px, topY, bz);
-          bridgeVectorTmpB.set(px, 0.82, bz + az);
+        // Stay cables radiating from upper & mid pylon anchors out along the sloped bridge deck
+        const anchorUs = [0.16, 0.26, 0.36, 0.64, 0.74, 0.84];
+        anchorUs.forEach((au, cIdx) => {
+          const az = (au - 0.5) * span3D;
+          const anchorProf = sampleBridgeProfileAtU(br, au, null);
+          const anchorY = anchorProf.deckTopY + 0.42;
+          const anchorRatio = Math.abs(au - 0.5) * 2;
+          const topY = pylonH * (0.64 + anchorRatio * 0.30);
+          bridgeVectorTmpA.set(px, topY, 0);
+          bridgeVectorTmpB.set(px, anchorY, az);
           const cableLen = bridgeVectorTmpA.distanceTo(bridgeVectorTmpB);
           const cableMesh = new THREE.Mesh(
             new THREE.CylinderGeometry(0.048, 0.048, cableLen, 6),
@@ -10767,7 +11047,7 @@ export async function createScene3D(canvasEl) {
           cableMesh.quaternion.setFromUnitVectors(bridgeAxisUp, bridgeVectorTmpB);
           bridgeGrp.add(cableMesh);
 
-          // Twinkling night LED node at deck anchor + mid-cable
+          // Twinkling night LED node at sloped deck anchor + mid-cable
           if (lighting.isNight) {
             const cHex = ledColors[(cIdx + pSideIdx + brIdx) % ledColors.length];
             const bulbMat = new THREE.MeshStandardMaterial({
@@ -10777,7 +11057,7 @@ export async function createScene3D(canvasEl) {
               roughness: 0.2,
             });
             const deckBulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 6), bulbMat);
-            deckBulb.position.set(px, 1.08, bz + az);
+            deckBulb.position.set(px > 0 ? px - 0.28 : px + 0.28, anchorY + 0.44, az);
             const midBulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6), bulbMat);
             midBulb.position.copy(cableMesh.position);
             bridgeGrp.add(deckBulb, midBulb);
@@ -10975,23 +11255,42 @@ export async function createScene3D(canvasEl) {
     vRoads.forEach((vr) => {
       const y1 = vr.yStart ?? MAP_FENCE_Y;
       const y2 = vr.yEnd ?? STREET_WORLD.height;
-      const vSwD = (y2 - y1) * WORLD_SCALE;
-      const centerZ = ((y1 + y2) * 0.5) * WORLD_SCALE;
-      const vSw = makeBox(THREE, (vr.swRight - vr.swLeft) * WORLD_SCALE, 0.16, vSwD, swVertMat, false, true);
-      vSw.position.set(((vr.swLeft + vr.swRight) * 0.5) * WORLD_SCALE, 0.06, centerZ);
-      grp.add(vSw);
+      const overlappingBridges = terrainCfg.bridges
+        .filter((br) => br.orientation === 'v' && br.x1 <= vr.swRight && br.x2 >= vr.swLeft && br.y2 > y1 && br.y1 < y2)
+        .sort((a, b) => a.y1 - b.y1);
 
-      const vRd = makeBox(THREE, vr.roadW * WORLD_SCALE, 0.06, vSwD, roadMat, false, true);
-      vRd.position.set((vr.roadLeft + vr.roadW / 2) * WORLD_SCALE, 0.148, centerZ);
-      grp.add(vRd);
-
-      const zStartM = y1 * WORLD_SCALE + 1.5;
-      const zEndM = y2 * WORLD_SCALE - 1.5;
-      for (let dz = zStartM; dz < zEndM; dz += 3.6) {
-        const dash = makeBox(THREE, 0.24, 0.02, 1.8, yellowLineMat, false, false);
-        dash.position.set((vr.roadLeft + vr.roadW / 2) * WORLD_SCALE, 0.182, dz);
-        grp.add(dash);
+      const segments = [];
+      let cursor = y1;
+      overlappingBridges.forEach((br) => {
+        const segEnd = Math.min(y2, br.y1 + 2);
+        if (segEnd > cursor + 4) {
+          segments.push([cursor, segEnd]);
+        }
+        cursor = Math.max(cursor, br.y2 - 2);
+      });
+      if (y2 > cursor + 4) {
+        segments.push([cursor, y2]);
       }
+
+      segments.forEach(([sy1, sy2]) => {
+        const vSwD = (sy2 - sy1) * WORLD_SCALE;
+        const centerZ = ((sy1 + sy2) * 0.5) * WORLD_SCALE;
+        const vSw = makeBox(THREE, (vr.swRight - vr.swLeft) * WORLD_SCALE, 0.16, vSwD, swVertMat, false, true);
+        vSw.position.set(((vr.swLeft + vr.swRight) * 0.5) * WORLD_SCALE, 0.06, centerZ);
+        grp.add(vSw);
+
+        const vRd = makeBox(THREE, vr.roadW * WORLD_SCALE, 0.06, vSwD, roadMat, false, true);
+        vRd.position.set((vr.roadLeft + vr.roadW / 2) * WORLD_SCALE, 0.148, centerZ);
+        grp.add(vRd);
+
+        const zStartM = sy1 * WORLD_SCALE + 1.5;
+        const zEndM = sy2 * WORLD_SCALE - 1.5;
+        for (let dz = zStartM; dz < zEndM; dz += 3.6) {
+          const dash = makeBox(THREE, 0.24, 0.02, 1.8, yellowLineMat, false, false);
+          dash.position.set((vr.roadLeft + vr.roadW / 2) * WORLD_SCALE, 0.182, dz);
+          grp.add(dash);
+        }
+      });
     });
 
     // Crosswalks where hRoad intersects vRoad
@@ -11650,6 +11949,7 @@ export async function createScene3D(canvasEl) {
   const camState = {
     mode: savedCameraMode,
     targetX: 43,
+    targetY: 0.08,
     targetZ: 21,
     panX: 0,
     panZ: 0,
@@ -11671,6 +11971,41 @@ export async function createScene3D(canvasEl) {
   const ndcVec = new THREE.Vector2();
   const hitVec = new THREE.Vector3();
   const projVec = new THREE.Vector3();
+  const _surfTmp = {
+    onBridge: false,
+    bridgeId: null,
+    style: null,
+    orientation: null,
+    u: 0,
+    deckTopY: 0.08,
+    baseSurfaceY: 0.08,
+    dhdx: 0,
+    dhdz: 0,
+  };
+  const _surfPetTmp = {
+    onBridge: false,
+    bridgeId: null,
+    style: null,
+    orientation: null,
+    u: 0,
+    deckTopY: 0.08,
+    baseSurfaceY: 0.08,
+    dhdx: 0,
+    dhdz: 0,
+  };
+  const _planeNormalLocal = new THREE.Vector3(0, 0, 1);
+  const _surfNormalTmp = new THREE.Vector3();
+  function alignGroundPlaneToSurface(planeMesh, surf, baseY = 0.04) {
+    if (!planeMesh) return;
+    if (!surf || (Math.abs(surf.dhdx) < 1e-4 && Math.abs(surf.dhdz) < 1e-4)) {
+      planeMesh.rotation.set(-Math.PI / 2, 0, 0);
+      planeMesh.position.y = baseY;
+      return;
+    }
+    _surfNormalTmp.set(-surf.dhdx, 1, -surf.dhdz).normalize();
+    planeMesh.quaternion.setFromUnitVectors(_planeNormalLocal, _surfNormalTmp);
+    planeMesh.position.y = baseY + 0.015;
+  }
 
   function raycastGround(clientX, clientY) {
     const rect = canvasEl.getBoundingClientRect();
@@ -12018,11 +12353,11 @@ export async function createScene3D(canvasEl) {
     });
 
     // 3. Update & render 3D Vehicles + Pedestrians in neighborhood
+    const activeMapTheme = normalizeMapTerrainTheme(state.mapTheme);
     const inNeighborhood = me.scene === 'neighborhood';
     vehiclesGroup.visible = inNeighborhood;
     pedestriansGroup.visible = inNeighborhood;
     if (inNeighborhood) {
-      const activeMapTheme = normalizeMapTerrainTheme(state.mapTheme);
       if (currentPedestrianTheme !== activeMapTheme) {
         rebuildPedestriansForTheme(activeMapTheme);
         vehicleMeshes.forEach((vm) => vehiclesGroup.remove(vm));
@@ -12114,8 +12449,12 @@ export async function createScene3D(canvasEl) {
           vehicleMeshes.set(key, mesh);
           vehiclesGroup.add(mesh);
         }
-        mesh.position.set(car.x * WORLD_SCALE, 0.17, car.y * WORLD_SCALE);
+        const carSurf = getNeighborhoodSurfaceAt(car.x, car.y, activeMapTheme, _surfTmp);
+        mesh.position.set(car.x * WORLD_SCALE, carSurf.baseSurfaceY, car.y * WORLD_SCALE);
+        mesh.rotation.order = 'YXZ';
         mesh.rotation.y = yaw;
+        mesh.rotation.z = Math.atan(Math.cos(yaw) * carSurf.dhdx - Math.sin(yaw) * carSurf.dhdz);
+        mesh.rotation.x = 0;
       });
 
       // Update Sidewalk Pedestrians
@@ -12141,8 +12480,10 @@ export async function createScene3D(canvasEl) {
           }
           mesh.userData.targetYaw = route.dir > 0 ? 0 : Math.PI;
         }
-        mesh.position.set(route.x * WORLD_SCALE, 0.08, route.y * WORLD_SCALE);
+        const pedSurf = getNeighborhoodSurfaceAt(route.x, route.y, activeMapTheme, _surfTmp);
+        mesh.position.set(route.x * WORLD_SCALE, pedSurf.baseSurfaceY, route.y * WORLD_SCALE);
         const ud = mesh.userData;
+        if (ud.contactShadow) alignGroundPlaneToSurface(ud.contactShadow, pedSurf, 0.04);
         let diff = ud.targetYaw - ud.currentYaw;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
@@ -12207,13 +12548,24 @@ export async function createScene3D(canvasEl) {
       const isLocalDriver = m.id === me.id && me.scene === 'neighborhood' && Boolean(m.isDrivingVehicle);
       const isDrivingNow = me.scene === 'neighborhood' && Boolean(m.isDrivingVehicle && getActiveMemberVehicle(m));
       const activeVehObj = isDrivingNow ? getActiveMemberVehicle(m) : null;
+      const isFlyingNow = Boolean(activeVehObj && isFlyingVehicle(activeVehObj));
       const flyAlt = isLocalDriver && typeof drivingTelemetry?.altitude === 'number' ? drivingTelemetry.altitude : (m.altitude || 0);
-      const baseGroundY = me.scene === 'neighborhood' ? 0.08 : 0.1;
 
       // Smoothly position & rotate Chibi to face movement direction!
       entry.mesh.position.x = THREE.MathUtils.damp(entry.mesh.position.x, targetX, 20, deltaSec);
       entry.mesh.position.z = THREE.MathUtils.damp(entry.mesh.position.z, targetZ, 20, deltaSec);
-      entry.mesh.position.y = THREE.MathUtils.damp(entry.mesh.position.y, baseGroundY + Math.max(0, flyAlt), 14, deltaSec);
+      const mSurf = inNeighborhood
+        ? getNeighborhoodSurfaceAt(entry.mesh.position.x / WORLD_SCALE, entry.mesh.position.z / WORLD_SCALE, activeMapTheme, _surfTmp)
+        : null;
+      const surfaceGroundY = inNeighborhood && mSurf ? mSurf.baseSurfaceY : 0.1;
+      if (isFlyingNow) {
+        const flyTargetY = Math.max(surfaceGroundY, 0.175 + Math.max(0, flyAlt));
+        entry.mesh.position.y = THREE.MathUtils.damp(entry.mesh.position.y, flyTargetY, 14, deltaSec);
+      } else if (entry.mesh.position.y > surfaceGroundY + 0.14) {
+        entry.mesh.position.y = THREE.MathUtils.damp(entry.mesh.position.y, surfaceGroundY, 18, deltaSec);
+      } else {
+        entry.mesh.position.y = surfaceGroundY;
+      }
 
       const ud = entry.mesh.userData;
       const isMoving = Boolean(memberMovingMap.get(m.id));
@@ -12237,8 +12589,14 @@ export async function createScene3D(canvasEl) {
 
       const isFirstPersonDriver = isLocalDriver && isDrivingNow && drivingViewMode === 'first_person';
       const steerNorm = isLocalDriver && isDrivingNow ? (drivingTelemetry?.steer || 0) : 0;
-      const pitchNorm = isLocalDriver && isDrivingNow ? (drivingTelemetry?.pitch || 0) : 0;
-      const rollNorm = isLocalDriver && isDrivingNow ? (drivingTelemetry?.roll || 0) : 0;
+      const groundSlopePitch =
+        isDrivingNow && !isFlyingNow && mSurf
+          ? -Math.atan(Math.sin(ud.currentYaw) * mSurf.dhdx + Math.cos(ud.currentYaw) * mSurf.dhdz)
+          : 0;
+      const pitchNorm = isFlyingNow
+        ? (isLocalDriver && typeof drivingTelemetry?.pitch === 'number' ? drivingTelemetry.pitch : 0)
+        : groundSlopePitch;
+      const rollNorm = isFlyingNow && isLocalDriver && isDrivingNow ? (drivingTelemetry?.roll || 0) : 0;
       const labelExtraY = syncActorVehicle3D(
         THREE,
         mats,
@@ -12252,13 +12610,14 @@ export async function createScene3D(canvasEl) {
         deltaSec,
         steerNorm,
         isFirstPersonDriver,
-        Math.max(0, entry.mesh.position.y - baseGroundY),
+        Math.max(0, entry.mesh.position.y - surfaceGroundY),
         pitchNorm,
         rollNorm
       );
 
       // Walk cycle or gentle idle breathing (only when on foot)
       if (!isDrivingNow) {
+        if (ud.contactShadow) alignGroundPlaneToSurface(ud.contactShadow, mSurf, 0.04);
         if (isMoving) {
           const phase = nowMs * 0.015;
           const swing = Math.sin(phase) * 0.65;
@@ -12306,7 +12665,7 @@ export async function createScene3D(canvasEl) {
         if (!pEntry || pEntry.sig !== petSig) {
           if (pEntry) actorsGroup.remove(pEntry.mesh);
           const pm = buildPet3D(THREE, mats, textures.shadowTex, pet, sp, col);
-          pm.position.set(entry.mesh.position.x - 1.2, 0.08, entry.mesh.position.z + 0.6);
+          pm.position.set(entry.mesh.position.x - 1.2, surfaceGroundY, entry.mesh.position.z + 0.6);
           actorsGroup.add(pm);
           pEntry = { mesh: pm, sig: petSig };
           petMeshes.set(m.id, pEntry);
@@ -12318,6 +12677,10 @@ export async function createScene3D(canvasEl) {
         const pdz = pTargetZ - pEntry.mesh.position.z;
         pEntry.mesh.position.x = THREE.MathUtils.damp(pEntry.mesh.position.x, pTargetX, 7, deltaSec);
         pEntry.mesh.position.z = THREE.MathUtils.damp(pEntry.mesh.position.z, pTargetZ, 7, deltaSec);
+        const petGroundY = inNeighborhood
+          ? getNeighborhoodSurfaceAt(pEntry.mesh.position.x / WORLD_SCALE, pEntry.mesh.position.z / WORLD_SCALE, activeMapTheme, _surfPetTmp).baseSurfaceY
+          : 0.1;
+        pEntry.mesh.position.y = petGroundY;
         if (Math.hypot(pdx, pdz) > 0.03) {
           pEntry.mesh.userData.actor.rotation.y = Math.atan2(pdx, pdz);
         }
@@ -12367,8 +12730,10 @@ export async function createScene3D(canvasEl) {
       }
       nEntry.mesh.position.x = THREE.MathUtils.damp(nEntry.mesh.position.x, npc.x * WORLD_SCALE, 16, deltaSec);
       nEntry.mesh.position.z = THREE.MathUtils.damp(nEntry.mesh.position.z, npc.y * WORLD_SCALE, 16, deltaSec);
-      nEntry.mesh.position.y = 0.08;
+      const npcSurf = getNeighborhoodSurfaceAt(nEntry.mesh.position.x / WORLD_SCALE, nEntry.mesh.position.z / WORLD_SCALE, activeMapTheme, _surfTmp);
+      nEntry.mesh.position.y = npcSurf.baseSurfaceY;
       const ud = nEntry.mesh.userData;
+      if (ud.contactShadow) alignGroundPlaneToSurface(ud.contactShadow, npcSurf, 0.04);
       ud.targetYaw = typeof npc.facingYaw === 'number' ? npc.facingYaw : 0;
       let ndiff = ud.targetYaw - ud.currentYaw;
       while (ndiff > Math.PI) ndiff -= Math.PI * 2;
@@ -12433,7 +12798,9 @@ export async function createScene3D(canvasEl) {
       }
       rEntry.mesh.position.x = THREE.MathUtils.damp(rEntry.mesh.position.x, r.x * WORLD_SCALE, 14, deltaSec);
       rEntry.mesh.position.z = THREE.MathUtils.damp(rEntry.mesh.position.z, r.y * WORLD_SCALE, 14, deltaSec);
-      rEntry.mesh.position.y = me.scene === 'neighborhood' ? 0.08 : 0.1;
+      rEntry.mesh.position.y = inNeighborhood
+        ? getNeighborhoodSurfaceAt(rEntry.mesh.position.x / WORLD_SCALE, rEntry.mesh.position.z / WORLD_SCALE, activeMapTheme, _surfTmp).baseSurfaceY
+        : 0.1;
 
       const ud = rEntry.mesh.userData;
       const targetYaw = typeof r.facingYaw === 'number' ? r.facingYaw : 0.35;
@@ -12513,10 +12880,25 @@ export async function createScene3D(canvasEl) {
       rEntry.prevX = actor.x;
       rEntry.prevY = actor.y;
 
+      const isRemoteDriving = Boolean(actor.isDrivingVehicle && actor.activeVehicle);
+      const isRemoteFlying = Boolean(isRemoteDriving && isFlyingVehicle(actor.activeVehicle));
       const remoteAlt = Math.max(0, actor.altitude || 0);
       rEntry.mesh.position.x = THREE.MathUtils.damp(rEntry.mesh.position.x, actor.x * WORLD_SCALE, 16, deltaSec);
       rEntry.mesh.position.z = THREE.MathUtils.damp(rEntry.mesh.position.z, actor.y * WORLD_SCALE, 16, deltaSec);
-      rEntry.mesh.position.y = THREE.MathUtils.damp(rEntry.mesh.position.y, 0.08 + remoteAlt, 12, deltaSec);
+      const rSurf = getNeighborhoodSurfaceAt(rEntry.mesh.position.x / WORLD_SCALE, rEntry.mesh.position.z / WORLD_SCALE, activeMapTheme, _surfTmp);
+      const rSurfaceY = rSurf.baseSurfaceY;
+      if (isRemoteFlying) {
+        rEntry.mesh.position.y = THREE.MathUtils.damp(
+          rEntry.mesh.position.y,
+          Math.max(rSurfaceY, 0.175 + remoteAlt),
+          12,
+          deltaSec
+        );
+      } else if (rEntry.mesh.position.y > rSurfaceY + 0.14) {
+        rEntry.mesh.position.y = THREE.MathUtils.damp(rEntry.mesh.position.y, rSurfaceY, 18, deltaSec);
+      } else {
+        rEntry.mesh.position.y = rSurfaceY;
+      }
 
       const ud = rEntry.mesh.userData;
       const isMoving = nowMs < (rEntry.movingUntil || 0);
@@ -12535,7 +12917,10 @@ export async function createScene3D(canvasEl) {
       ud.currentYaw += diff * Math.min(1, deltaSec * 14);
       ud.bodyRoot.rotation.y = ud.currentYaw;
 
-      const isRemoteDriving = Boolean(actor.isDrivingVehicle && actor.activeVehicle);
+      const rGroundPitch =
+        isRemoteDriving && !isRemoteFlying
+          ? -Math.atan(Math.sin(ud.currentYaw) * rSurf.dhdx + Math.cos(ud.currentYaw) * rSurf.dhdz)
+          : 0;
       const rLabelExtraY = syncActorVehicle3D(
         THREE,
         mats,
@@ -12549,10 +12934,13 @@ export async function createScene3D(canvasEl) {
         deltaSec,
         0,
         false,
-        Math.max(0, rEntry.mesh.position.y - 0.08)
+        Math.max(0, rEntry.mesh.position.y - rSurfaceY),
+        rGroundPitch,
+        0
       );
 
       if (!isRemoteDriving) {
+        if (ud.contactShadow) alignGroundPlaneToSurface(ud.contactShadow, rSurf, 0.04);
         if (isMoving) {
           const phase = nowMs * 0.015;
           const swing = Math.sin(phase) * 0.65;
@@ -12597,7 +12985,7 @@ export async function createScene3D(canvasEl) {
         if (!rpEntry || rpEntry.sig !== petSig) {
           if (rpEntry) actorsGroup.remove(rpEntry.mesh);
           const pm = buildPet3D(THREE, mats, textures.shadowTex, rPet, sp, col);
-          pm.position.set(rEntry.mesh.position.x - 1.2, 0.08, rEntry.mesh.position.z + 0.6);
+          pm.position.set(rEntry.mesh.position.x - 1.2, rSurfaceY, rEntry.mesh.position.z + 0.6);
           actorsGroup.add(pm);
           rpEntry = { mesh: pm, sig: petSig };
           remotePetMeshes.set(actor.sessionId, rpEntry);
@@ -12609,6 +12997,12 @@ export async function createScene3D(canvasEl) {
         const pdz = pTargetZ - rpEntry.mesh.position.z;
         rpEntry.mesh.position.x = THREE.MathUtils.damp(rpEntry.mesh.position.x, pTargetX, 7, deltaSec);
         rpEntry.mesh.position.z = THREE.MathUtils.damp(rpEntry.mesh.position.z, pTargetZ, 7, deltaSec);
+        rpEntry.mesh.position.y = getNeighborhoodSurfaceAt(
+          rpEntry.mesh.position.x / WORLD_SCALE,
+          rpEntry.mesh.position.z / WORLD_SCALE,
+          activeMapTheme,
+          _surfPetTmp
+        ).baseSurfaceY;
         if (Math.hypot(pdx, pdz) > 0.03) {
           rpEntry.mesh.userData.actor.rotation.y = Math.atan2(pdx, pdz);
         }
@@ -12663,14 +13057,19 @@ export async function createScene3D(canvasEl) {
         parkedVehicleEntries.set(dv.vehicleId, entry);
       }
       const pvm = entry.mesh;
-      pvm.position.set(dv.x * WORLD_SCALE, 0.08, dv.y * WORLD_SCALE);
-      pvm.rotation.y = dv.yaw || 0;
+      const dvSurf = getNeighborhoodSurfaceAt(dv.x, dv.y, activeMapTheme, _surfTmp);
+      const dvYaw = dv.yaw || 0;
+      pvm.position.set(dv.x * WORLD_SCALE, dvSurf.baseSurfaceY, dv.y * WORLD_SCALE);
+      pvm.rotation.order = 'YXZ';
+      pvm.rotation.y = dvYaw;
+      pvm.rotation.x = -Math.atan(Math.sin(dvYaw) * dvSurf.dhdx + Math.cos(dvYaw) * dvSurf.dhdz);
+      pvm.rotation.z = 0;
       const pvud = pvm.userData;
       if (pvud.lightbarL && pvud.lightbarR) {
         pvud.lightbarL.visible = true;
         pvud.lightbarR.visible = false;
       }
-      const baseLabelY = Math.max(2.35, (pvud.roofTopY || 1.4) + 0.78);
+      const baseLabelY = pvm.position.y + Math.max(2.35, (pvud.roofTopY || 1.4) + 0.78);
       dynamicLabels.push({
         x: pvm.position.x,
         y: baseLabelY,
@@ -12711,7 +13110,12 @@ export async function createScene3D(canvasEl) {
 
     if (tapTarget && !inFirstPersonCockpit && !inThirdPersonVehicleChase) {
       tapMarker.visible = true;
-      tapMarker.position.set(tapTarget.x * WORLD_SCALE, 0.02, tapTarget.y * WORLD_SCALE);
+      const tapSurf = inNeighborhood
+        ? getNeighborhoodSurfaceAt(tapTarget.x, tapTarget.y, activeMapTheme, _surfTmp)
+        : null;
+      const tapBaseY = inNeighborhood && tapSurf ? tapSurf.baseSurfaceY - 0.08 : 0.02;
+      tapMarker.position.set(tapTarget.x * WORLD_SCALE, tapBaseY, tapTarget.y * WORLD_SCALE);
+      alignGroundPlaneToSurface(tapRing, tapSurf, 0.14);
       const pulse = 0.85 + Math.sin(nowMs * 0.01) * 0.18;
       tapRing.scale.setScalar(pulse);
       tapDiamond.position.y = 0.85 + Math.sin(nowMs * 0.008) * 0.22;
@@ -12737,7 +13141,9 @@ export async function createScene3D(canvasEl) {
 
       const lookSteerOffset = -(drivingTelemetry?.steer || 0) * 0.14;
       const lookYaw = carYaw + lookSteerOffset;
-      const lookPitchSin = vud.isFlying ? Math.sin((drivingTelemetry?.pitch || 0) * 0.65) : 0;
+      const lookPitchSin = vud.isFlying
+        ? Math.sin((drivingTelemetry?.pitch || 0) * 0.65)
+        : -Math.sin(meEntry.vehMesh.rotation.x || 0);
       const lookX = eyeWX + Math.sin(lookYaw) * 16;
       const lookY = eyeWY - (vud.isFlying ? 0.35 : 0.56) + lookPitchSin * 14;
       const lookZ = eyeWZ + Math.cos(lookYaw) * 16;
@@ -12750,6 +13156,7 @@ export async function createScene3D(canvasEl) {
       perspCamera.position.set(eyeWX, eyeWY, eyeWZ);
       perspCamera.lookAt(lookX, lookY, lookZ);
       camState.targetX = carX;
+      camState.targetY = Math.max(0, carY - 0.14);
       camState.targetZ = carZ;
     } else if (inThirdPersonVehicleChase) {
       activeCamera = perspCamera;
@@ -12779,7 +13186,8 @@ export async function createScene3D(canvasEl) {
       const distBack = baseDist / zoomFactor;
       const heightAbove = baseHeight / Math.max(0.75, Math.min(1.4, zoomFactor));
       const lookAhead = isMyFlyingNow ? 4.2 : isMyScooterNow ? 4.6 : 4.8;
-      const lookUp = isMyFlyingNow ? 0.85 : 1.0;
+      const slopeLook = !isMyFlyingNow && meEntry.vehMesh ? -Math.sin(meEntry.vehMesh.rotation.x || 0) * lookAhead * 0.75 : 0;
+      const lookUp = (isMyFlyingNow ? 0.85 : 1.0) + slopeLook;
       const chaseYaw = camState.flyChaseYaw;
       perspCamera.position.set(
         carX - Math.sin(chaseYaw) * distBack,
@@ -12792,6 +13200,7 @@ export async function createScene3D(canvasEl) {
         carZ + Math.cos(chaseYaw) * lookAhead
       );
       camState.targetX = carX;
+      camState.targetY = Math.max(0, carY - 0.14);
       camState.targetZ = carZ;
     } else {
       if (Math.abs(perspCamera.fov - 44) > 0.15) {
@@ -12800,7 +13209,9 @@ export async function createScene3D(canvasEl) {
       }
       const followX = me.x * WORLD_SCALE + camState.panX;
       const followZ = me.y * WORLD_SCALE + camState.panZ;
+      const followSurfaceY = inNeighborhood && meEntry ? Math.max(0, meEntry.mesh.position.y - 0.12) : 0;
       camState.targetX = THREE.MathUtils.damp(camState.targetX, followX, 10, deltaSec);
+      camState.targetY = THREE.MathUtils.damp(camState.targetY ?? 0, followSurfaceY, 10, deltaSec);
       camState.targetZ = THREE.MathUtils.damp(camState.targetZ, followZ, 10, deltaSec);
       camState.yaw = THREE.MathUtils.damp(camState.yaw, camState.targetYaw, 10, deltaSec);
       camState.pitch = THREE.MathUtils.damp(camState.pitch, camState.targetPitch, 10, deltaSec);
@@ -12822,10 +13233,14 @@ export async function createScene3D(canvasEl) {
       const cosP = Math.cos(effectivePitch);
       activeCamera.position.set(
         camState.targetX + camDist * cosP * Math.sin(camState.yaw),
-        camDist * Math.sin(effectivePitch),
+        camState.targetY + camDist * Math.sin(effectivePitch),
         camState.targetZ + camDist * cosP * Math.cos(camState.yaw)
       );
-      activeCamera.lookAt(camState.targetX, camState.mode === 'perspective' ? 1.45 : 0.8, camState.targetZ);
+      activeCamera.lookAt(
+        camState.targetX,
+        camState.targetY + (camState.mode === 'perspective' ? 1.45 : 0.8),
+        camState.targetZ
+      );
     }
 
     // Keep Sky Dome centered around camera look target so horizon & stars never clip
