@@ -516,6 +516,7 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
     });
     arcadeRoomState = nextRoom;
     const slug = getActiveSlug();
+    if (slug === 'demo' || slug.startsWith('demo_')) return;
     const fbRoot = getActiveFbRoot();
     try {
       localStorage.setItem(`b2ks_arcade_online_room_${slug}`, JSON.stringify(nextRoom));
@@ -647,6 +648,7 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
 
   function pullArcadeRoomFromFirebase() {
     const slug = getActiveSlug();
+    if (slug === 'demo' || slug.startsWith('demo_')) return;
     const fbRoot = getActiveFbRoot();
     const url = deps.getFirebaseUrl();
     if (!url) {
@@ -774,26 +776,28 @@ export function createArcadeEngine(deps: ArcadeHostDeps) {
     };
     arcadeRoomState = updated;
     const slug = getActiveSlug();
-    const fbRoot = getActiveFbRoot();
-    try {
-      localStorage.setItem(`b2ks_arcade_online_room_${slug}`, JSON.stringify(updated));
-    } catch {
-      // ignore
-    }
-    const url = deps.getFirebaseUrl();
-    if (url) {
-      Promise.all([
-        fetch(`${url}/${fbRoot}/arcade_room/readyMap/${encodeURIComponent(mySid)}.json`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(nextReady)
-        }),
-        fetch(`${url}/${fbRoot}/arcade_room.json`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ rev: nextRev, updatedAt: nextTs })
-        })
-      ]).catch(() => {});
+    if (slug !== 'demo' && !slug.startsWith('demo_')) {
+      const fbRoot = getActiveFbRoot();
+      try {
+        localStorage.setItem(`b2ks_arcade_online_room_${slug}`, JSON.stringify(updated));
+      } catch {
+        // ignore
+      }
+      const url = deps.getFirebaseUrl();
+      if (url) {
+        Promise.all([
+          fetch(`${url}/${fbRoot}/arcade_room/readyMap/${encodeURIComponent(mySid)}.json`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(nextReady)
+          }),
+          fetch(`${url}/${fbRoot}/arcade_room.json`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ rev: nextRev, updatedAt: nextTs })
+          })
+        ]).catch(() => {});
+      }
     }
     ensureFastLobbyPoll();
     renderArcadeLobby();

@@ -5392,85 +5392,221 @@ function buildDecorativeBuilding3D(THREE, mats, def, isNight) {
       }
     });
   } else if (variant === 'xmas_tree') {
-    // Giant Landmark Christmas Tree (~12 units tall, rich tiers, snow frost, ornaments & glowing star + gifts)
-    const snowMat = mats.get('#F8FAFC', { roughness: 0.78 });
-    const snowBase = makeCyl(THREE, 4.35, 4.65, 0.36, 20, snowMat);
+    // Giant Landmark Christmas Tree (~12.4 units tall): lush frosted tiers, spiral fairy garland, sparkling LEDs & glowing star halo
+    const decorTwinkles = [];
+    const decorPulses = [];
+    const snowMat = mats.get('#F8FAFC', {
+      roughness: 0.72,
+      emissive: isNight ? '#DBEAFE' : null,
+      emissiveIntensity: isNight ? 0.14 : 0,
+    });
+    const snowBase = makeCyl(THREE, 4.45, 4.75, 0.36, 24, snowMat);
     snowBase.position.set(0, 0.22, 0.15);
-    const rimRing = makeCyl(THREE, 4.65, 4.75, 0.24, 20, mats.get('#B91C1C', { roughness: 0.55 }));
+    const rimRing = makeCyl(THREE, 4.72, 4.86, 0.24, 24, mats.get('#B91C1C', { roughness: 0.42 }));
     rimRing.position.set(0, 0.18, 0.15);
-    const trunk = makeCyl(THREE, 0.68, 0.88, 2.3, 10, mats.get('#78350F', { roughness: 0.85 }));
-    trunk.position.set(0, 1.3, 0.15);
-    g.add(rimRing, snowBase, trunk);
+    const goldTrimMat = mats.get('#FACC15', { roughness: 0.24, metalness: 0.65, emissive: '#F59E0B', emissiveIntensity: isNight ? 0.55 : 0.12 });
+    const skirtTrim = new THREE.Mesh(new THREE.TorusGeometry(4.42, 0.09, 8, 28), goldTrimMat);
+    skirtTrim.rotation.x = Math.PI / 2;
+    skirtTrim.position.set(0, 0.4, 0.15);
+    const trunk = makeCyl(THREE, 0.68, 0.88, 2.35, 12, mats.get('#78350F', { roughness: 0.85 }));
+    trunk.position.set(0, 1.32, 0.15);
+    g.add(rimRing, snowBase, skirtTrim, trunk);
 
-    const pineA = mats.get('#166534', { roughness: 0.74, flatShading: true });
-    const pineB = mats.get('#15803D', { roughness: 0.72, flatShading: true });
+    const pineA = mats.get('#166534', { roughness: 0.68, flatShading: true });
+    const pineB = mats.get('#15803D', { roughness: 0.66, flatShading: true });
     const tiers = [
-      { r: 4.1, h: 3.4, y: 3.35, mat: pineA },
-      { r: 3.3, h: 3.1, y: 5.55, mat: pineB },
-      { r: 2.45, h: 2.75, y: 7.55, mat: pineA },
-      { r: 1.55, h: 2.35, y: 9.3, mat: pineB },
+      { r: 4.25, h: 3.3, y: 3.1, mat: pineA },
+      { r: 3.55, h: 2.95, y: 4.95, mat: pineB },
+      { r: 2.8, h: 2.6, y: 6.7, mat: pineA },
+      { r: 2.05, h: 2.3, y: 8.3, mat: pineB },
+      { r: 1.28, h: 2.0, y: 9.75, mat: pineA },
     ];
-    const orbCols = ['#FACC15', '#EF4444', '#38BDF8', '#EC4899', '#F8FAFC'];
+    const orbCols = ['#FACC15', '#EF4444', '#38BDF8', '#EC4899', '#F8FAFC', '#A855F7'];
     tiers.forEach((tr, ti) => {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(tr.r, tr.h, 12), tr.mat);
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(tr.r, tr.h, 14), tr.mat);
       cone.position.set(0, tr.y, 0.15);
       cone.castShadow = true;
       cone.receiveShadow = true;
-      const frost = new THREE.Mesh(new THREE.ConeGeometry(tr.r * 1.02, 0.45, 12), snowMat);
+      const frost = new THREE.Mesh(new THREE.ConeGeometry(tr.r * 1.025, 0.44, 14), snowMat);
       frost.position.set(0, tr.y - tr.h * 0.44, 0.15);
       g.add(cone, frost);
 
-      const count = 8 - ti;
+      // Glossy metallic baubles hung around each tier
+      const count = 9 - ti;
       for (let i = 0; i < count; i++) {
-        const ang = (i / count) * Math.PI * 2 + ti * 0.45;
+        const ang = (i / count) * Math.PI * 2 + ti * 0.48;
         const cHex = orbCols[(i + ti) % orbCols.length];
         const orbMat = mats.get(cHex, {
-          roughness: 0.25,
-          metalness: 0.35,
+          roughness: 0.16,
+          metalness: 0.58,
           emissive: cHex,
-          emissiveIntensity: isNight ? 1.85 : 0.7,
+          emissiveIntensity: isNight ? 2.15 : 0.65,
         });
-        const orb = makeSphere(THREE, 0.26, 8, 8, orbMat, false, false);
+        const orb = makeSphere(THREE, 0.25, 10, 10, orbMat, false, false);
         orb.position.set(
-          Math.cos(ang) * (tr.r * 0.84),
-          tr.y - tr.h * 0.25,
-          0.15 + Math.sin(ang) * (tr.r * 0.84)
+          Math.cos(ang) * (tr.r * 0.86),
+          tr.y - tr.h * 0.24,
+          0.15 + Math.sin(ang) * (tr.r * 0.86)
         );
         g.add(orb);
       }
     });
 
-    // Radiant golden apex Star
-    const starMat = mats.get('#FEF08A', {
-      roughness: 0.2,
-      metalness: 0.45,
-      emissive: '#FACC15',
-      emissiveIntensity: isNight ? 2.8 : 1.4,
-    });
-    const starA = new THREE.Mesh(new THREE.OctahedronGeometry(0.88, 0), starMat);
-    starA.scale.set(1.0, 1.35, 0.38);
-    starA.position.set(0, 11.2, 0.15);
-    const starB = new THREE.Mesh(new THREE.OctahedronGeometry(0.68, 0), starMat);
-    starB.scale.set(1.35, 0.45, 0.45);
-    starB.position.set(0, 11.2, 0.15);
-    g.add(starA, starB);
+    // Helical golden fairy-light garland wrapping smoothly from bottom to top
+    const spiralPts = [];
+    const totalTurns = 4.6;
+    const spiralSteps = 64;
+    for (let s = 0; s <= spiralSteps; s++) {
+      const u = s / spiralSteps;
+      const ang = u * Math.PI * 2 * totalTurns;
+      const r = 4.05 * (1 - u * 0.84) + 0.16;
+      const py = 1.9 + u * 8.45;
+      spiralPts.push(new THREE.Vector3(Math.cos(ang) * r, py, 0.15 + Math.sin(ang) * r));
+    }
+    const spiralCurve = new THREE.CatmullRomCurve3(spiralPts);
+    const garlandWire = new THREE.Mesh(
+      new THREE.TubeGeometry(spiralCurve, 72, 0.055, 6, false),
+      mats.get('#FDE047', {
+        roughness: 0.25,
+        metalness: 0.5,
+        emissive: '#FACC15',
+        emissiveIntensity: isNight ? 2.4 : 0.8,
+      })
+    );
+    g.add(garlandWire);
 
-    // Big wrapped gift boxes circling tree base
+    // 8 animated phase materials for twinkling wave across 44 micro-LED fairy lights
+    const ledPalette = ['#FEF08A', '#F43F5E', '#38BDF8', '#4ADE80', '#F472B6', '#FBBF24', '#E0F2FE', '#C084FC'];
+    const phaseMats = ledPalette.map((hex, pi) => {
+      const m = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(hex),
+        emissive: new THREE.Color(hex),
+        emissiveIntensity: isNight ? 3.2 : 1.0,
+        roughness: 0.15,
+        metalness: 0.1,
+      });
+      decorTwinkles.push({
+        mat: m,
+        minIntensity: isNight ? 0.65 : 0.35,
+        maxIntensity: isNight ? 4.4 : 1.5,
+        speed: 0.0046 + (pi % 4) * 0.0014,
+        phase: pi * 0.85,
+      });
+      return m;
+    });
+
+    const totalBulbs = 44;
+    for (let b = 0; b < totalBulbs; b++) {
+      const u = (b + 0.5) / totalBulbs;
+      const pt = spiralCurve.getPointAt(u);
+      const bulbMat = phaseMats[b % phaseMats.length];
+      const bulb = makeSphere(THREE, 0.145, 8, 8, bulbMat, false, false);
+      bulb.position.copy(pt);
+      g.add(bulb);
+    }
+
+    // Crisp 5-point extruded 3D Golden Star Topper + shimmering additive halo & cross rays
+    const starShape = new THREE.Shape();
+    for (let p = 0; p < 10; p++) {
+      const a = (p / 10) * Math.PI * 2 + Math.PI / 2;
+      const rad = p % 2 === 0 ? 1.02 : 0.44;
+      const sx = Math.cos(a) * rad;
+      const sy = Math.sin(a) * rad;
+      if (p === 0) starShape.moveTo(sx, sy);
+      else starShape.lineTo(sx, sy);
+    }
+    starShape.closePath();
+    const starGeo = new THREE.ExtrudeGeometry(starShape, {
+      depth: 0.24,
+      bevelEnabled: true,
+      bevelThickness: 0.08,
+      bevelSize: 0.06,
+      bevelSegments: 2,
+    });
+    starGeo.translate(0, 0, -0.12);
+    const starMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#FEF9C3'),
+      roughness: 0.15,
+      metalness: 0.55,
+      emissive: new THREE.Color('#FACC15'),
+      emissiveIntensity: isNight ? 4.2 : 1.65,
+    });
+    decorTwinkles.push({
+      mat: starMat,
+      minIntensity: isNight ? 2.9 : 1.2,
+      maxIntensity: isNight ? 5.2 : 2.1,
+      speed: 0.0042,
+      phase: 0.4,
+    });
+    const starMesh = new THREE.Mesh(starGeo, starMat);
+    starMesh.position.set(0, 11.45, 0.15);
+    g.add(starMesh);
+
+    if (isNight) {
+      const haloMat = new THREE.MeshBasicMaterial({
+        color: '#FEF08A',
+        transparent: true,
+        opacity: 0.34,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const starHalo = makeSphere(THREE, 1.38, 12, 10, haloMat, false, false);
+      starHalo.position.set(0, 11.45, 0.15);
+      decorPulses.push({ mesh: starHalo, baseScale: 1.0, amp: 0.22, speed: 0.0045, phase: 0, spinY: 0.0012 });
+
+      const rayMat = new THREE.MeshBasicMaterial({
+        color: '#FDE047',
+        transparent: true,
+        opacity: 0.26,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const starRay = new THREE.Mesh(new THREE.OctahedronGeometry(1.75, 0), rayMat);
+      starRay.scale.set(1.2, 1.2, 0.12);
+      starRay.position.set(0, 11.45, 0.15);
+      decorPulses.push({ mesh: starRay, baseScale: 1.0, amp: 0.18, speed: 0.0038, phase: 1.1, spinY: 0.0016 });
+
+      const snowGlowMat = new THREE.MeshBasicMaterial({
+        color: '#FDE68A',
+        transparent: true,
+        opacity: 0.2,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const snowGlow = new THREE.Mesh(new THREE.CircleGeometry(5.6, 28), snowGlowMat);
+      snowGlow.rotation.x = -Math.PI / 2;
+      snowGlow.position.set(0, 0.42, 0.15);
+      decorPulses.push({ mesh: snowGlow, baseScale: 1.0, amp: 0.06, speed: 0.0028, phase: 0.6, spinY: 0 });
+      g.add(starHalo, starRay, snowGlow);
+    }
+
+    // Wrapped gift boxes with crossed ribbons & bows circling tree base
     const giftColors = ['#EF4444', '#2563EB', '#FACC15', '#10B981', '#EC4899', '#8B5CF6'];
     for (let gi = 0; gi < 6; gi++) {
       const ang = (gi / 6) * Math.PI * 2 + 0.35;
-      const gx = Math.cos(ang) * 2.55;
-      const gz = 0.15 + Math.sin(ang) * 2.55;
-      const bw = 0.92 + (gi % 2) * 0.28;
+      const gx = Math.cos(ang) * 2.65;
+      const gz = 0.15 + Math.sin(ang) * 2.65;
+      const bw = 0.94 + (gi % 2) * 0.26;
       const bh = 0.78 + ((gi + 1) % 2) * 0.26;
-      const gBox = makeBox(THREE, bw, bh, bw, mats.get(giftColors[gi], { roughness: 0.48 }));
-      gBox.position.set(gx, 0.38 + bh / 2, gz);
+      const gBox = makeBox(THREE, bw, bh, bw, mats.get(giftColors[gi], { roughness: 0.38 }));
+      gBox.position.set(gx, 0.39 + bh / 2, gz);
       gBox.rotation.y = ang;
-      const rib = makeBox(THREE, bw + 0.06, bh + 0.06, 0.18, mats.get('#FACC15', { roughness: 0.35 }));
-      rib.position.copy(gBox.position);
-      rib.rotation.y = ang;
-      g.add(gBox, rib);
+      const ribA = makeBox(THREE, bw + 0.05, bh + 0.05, 0.16, goldTrimMat);
+      ribA.position.copy(gBox.position);
+      ribA.rotation.y = ang;
+      const ribB = makeBox(THREE, 0.16, bh + 0.05, bw + 0.05, goldTrimMat);
+      ribB.position.copy(gBox.position);
+      ribB.rotation.y = ang;
+      const bow = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.05, 6, 12), goldTrimMat);
+      bow.position.set(gx, 0.42 + bh, gz);
+      bow.rotation.x = Math.PI / 2;
+      g.add(gBox, ribA, ribB, bow);
     }
+    g.userData.decorTwinkles = decorTwinkles;
+    g.userData.decorPulses = decorPulses;
+    g.userData.hasDecorAnimation = true;
   } else if (variant === 'xmas_snowman') {
     // Giant Festive Snowman Monument (~10.5 units tall) with Top Hat, Red Scarf, Gift Boxes & Vintage Lantern
     const snowMat = mats.get('#FFFFFF', { roughness: 0.78 });
@@ -5544,87 +5680,436 @@ function buildDecorativeBuilding3D(THREE, mats, def, isNight) {
     miniPine.position.set(3.05, 1.75, -0.8);
     g.add(scarfRing, scarfTail, hatBrim, hatRibbon, hatTop, nose, lampPost, lanternGlass, miniPine);
   } else if (variant === 'xmas_sleigh') {
-    // Festive Crimson & Gold Sleigh overflowing with Gifts + Twin Reindeer with Glowing Red Nose
-    const snowBase = makeBox(THREE, 9.8, 0.24, 6.2, mats.get('#F8FAFC', { roughness: 0.78 }), false, true);
-    snowBase.position.set(0, 0.2, 0.2);
-    const redMat = mats.get('#DC2626', { roughness: 0.42 });
-    const goldMat = mats.get('#FACC15', { roughness: 0.28, metalness: 0.6 });
-    const sleighBody = makeBox(THREE, 3.6, 1.65, 2.3, redMat);
-    sleighBody.position.set(-1.75, 1.45, 0.2);
-    const sleighBack = makeBox(THREE, 0.55, 2.25, 2.35, redMat);
-    sleighBack.position.set(-3.45, 2.2, 0.2);
-    sleighBack.rotation.z = 0.22;
-    const sleighTrim = makeBox(THREE, 3.7, 0.2, 2.42, goldMat);
-    sleighTrim.position.set(-1.75, 2.28, 0.2);
-    [-0.95, 1.35].forEach((rz) => {
-      const runner = makeBox(THREE, 4.4, 0.18, 0.16, goldMat);
-      runner.position.set(-1.6, 0.42, rz);
-      const strutA = makeBox(THREE, 0.16, 0.6, 0.16, goldMat);
-      strutA.position.set(-2.9, 0.68, rz);
-      const strutB = makeBox(THREE, 0.16, 0.6, 0.16, goldMat);
-      strutB.position.set(-0.4, 0.68, rz);
-      g.add(runner, strutA, strutB);
+    // Sculpted Curved Crimson & Gold Santa Sleigh + Plush Santa + Organic Smooth Reindeer & Sparkles
+    const decorTwinkles = [];
+    const decorPulses = [];
+    const snowMat = mats.get('#F8FAFC', {
+      roughness: 0.72,
+      emissive: isNight ? '#DBEAFE' : null,
+      emissiveIntensity: isNight ? 0.14 : 0,
     });
-    // Mound of oversized colorful gift boxes on sleigh
-    const sackGifts = [
-      { x: -2.2, y: 2.65, z: 0.2, s: 1.05, c: '#2563EB' },
-      { x: -1.25, y: 2.55, z: -0.2, s: 0.92, c: '#10B981' },
-      { x: -1.45, y: 2.75, z: 0.65, s: 0.85, c: '#F59E0B' },
-      { x: -2.05, y: 3.45, z: 0.22, s: 0.76, c: '#EC4899' },
+    const snowMound = makeCyl(THREE, 5.25, 5.55, 0.28, 28, snowMat, false, true);
+    snowMound.scale.set(1.02, 1, 0.64);
+    snowMound.position.set(0.15, 0.16, 0.2);
+    g.add(snowMound);
+
+    const redMat = mats.get('#DC2626', { roughness: 0.3, metalness: 0.12 });
+    const darkRedMat = mats.get('#991B1B', { roughness: 0.42 });
+    const velvetSeatMat = mats.get('#065F46', { roughness: 0.85 });
+    const furMat = mats.get('#F8FAFC', { roughness: 0.9 });
+    const goldMat = mats.get('#FACC15', {
+      roughness: 0.2,
+      metalness: 0.72,
+      emissive: '#F59E0B',
+      emissiveIntensity: isNight ? 0.48 : 0.1,
+    });
+
+    // Smooth S-curve Sleigh Side Cheeks (ExtrudeGeometry)
+    const cheekShape = new THREE.Shape();
+    cheekShape.moveTo(-3.45, 0.85);
+    cheekShape.bezierCurveTo(-3.95, 1.55, -3.95, 2.55, -3.55, 2.95);
+    cheekShape.bezierCurveTo(-3.15, 3.05, -2.65, 2.35, -2.05, 1.95);
+    cheekShape.bezierCurveTo(-1.45, 1.65, -0.75, 1.65, -0.25, 2.05);
+    cheekShape.bezierCurveTo(0.15, 2.35, 0.45, 2.38, 0.45, 1.75);
+    cheekShape.bezierCurveTo(0.45, 1.15, 0.05, 0.75, -0.55, 0.72);
+    cheekShape.lineTo(-2.95, 0.72);
+    cheekShape.quadraticCurveTo(-3.3, 0.72, -3.45, 0.85);
+    cheekShape.closePath();
+
+    const cheekGeo = new THREE.ExtrudeGeometry(cheekShape, {
+      depth: 0.18,
+      bevelEnabled: true,
+      bevelThickness: 0.07,
+      bevelSize: 0.06,
+      bevelSegments: 3,
+      curveSegments: 20,
+    });
+    cheekGeo.translate(0, 0, -0.09);
+
+    [-0.96, 1.36].forEach((cz) => {
+      const cheek = new THREE.Mesh(cheekGeo, redMat);
+      cheek.castShadow = true;
+      cheek.receiveShadow = true;
+      cheek.position.set(0, 0, cz);
+      g.add(cheek);
+
+      // Curved gold gunwale rim along upper sleigh cheek
+      const rimCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-3.55, 2.98, cz),
+        new THREE.Vector3(-2.85, 2.55, cz),
+        new THREE.Vector3(-1.85, 1.85, cz),
+        new THREE.Vector3(-0.65, 1.82, cz),
+        new THREE.Vector3(0.35, 2.18, cz),
+      ]);
+      const rimTube = new THREE.Mesh(new THREE.TubeGeometry(rimCurve, 26, 0.075, 8, false), goldMat);
+      g.add(rimTube);
+
+      // Graceful scrolled golden runner
+      const runnerCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-3.65, 0.56, cz),
+        new THREE.Vector3(-3.2, 0.34, cz),
+        new THREE.Vector3(-0.35, 0.34, cz),
+        new THREE.Vector3(0.55, 0.48, cz),
+        new THREE.Vector3(1.02, 0.92, cz),
+        new THREE.Vector3(0.86, 1.24, cz),
+        new THREE.Vector3(0.54, 1.12, cz),
+      ]);
+      const runner = new THREE.Mesh(new THREE.TubeGeometry(runnerCurve, 34, 0.085, 8, false), goldMat);
+      runner.castShadow = true;
+      g.add(runner);
+
+      const strutBack = makeCyl(THREE, 0.07, 0.07, 0.55, 8, goldMat);
+      strutBack.position.set(-2.95, 0.62, cz);
+      strutBack.rotation.z = 0.14;
+      const strutFront = makeCyl(THREE, 0.07, 0.07, 0.55, 8, goldMat);
+      strutFront.position.set(-0.35, 0.62, cz);
+      strutFront.rotation.z = -0.14;
+      g.add(strutBack, strutFront);
+    });
+
+    // Sleigh floor cabin, curved backrest, bow hood & plush tufted seat
+    const sleighFloor = makeBox(THREE, 3.35, 0.24, 2.15, darkRedMat);
+    sleighFloor.position.set(-1.55, 0.92, 0.2);
+    const sleighBackRest = new THREE.Mesh(new THREE.CylinderGeometry(1.08, 1.08, 0.26, 20, 1, false, 0, Math.PI), redMat);
+    sleighBackRest.rotation.y = Math.PI / 2;
+    sleighBackRest.rotation.x = Math.PI / 2;
+    sleighBackRest.position.set(-3.38, 2.1, 0.2);
+    const frontApron = makeCyl(THREE, 1.08, 1.08, 1.25, 20, redMat);
+    frontApron.scale.set(0.55, 1, 1.02);
+    frontApron.position.set(-0.15, 1.48, 0.2);
+    const frontHood = makeCyl(THREE, 1.06, 1.06, 0.16, 20, goldMat);
+    frontHood.scale.set(0.56, 1, 1.04);
+    frontHood.position.set(-0.15, 2.12, 0.2);
+    const plushSeat = makeBox(THREE, 1.35, 0.45, 2.04, velvetSeatMat);
+    plushSeat.position.set(-1.3, 1.28, 0.2);
+    g.add(sleighFloor, sleighBackRest, frontApron, frontHood, plushSeat);
+
+    // Friendly Santa Claus seated warmly in front bench holding golden reins
+    const santaSkin = mats.get('#FDE2C8', { roughness: 0.65 });
+    const bootMat = mats.get('#1E293B', { roughness: 0.45 });
+    const santaTorso = makeSphere(THREE, 0.56, 14, 12, redMat);
+    santaTorso.scale.set(0.95, 1.12, 1.05);
+    santaTorso.position.set(-1.12, 1.85, 0.2);
+    const beltRing = makeCyl(THREE, 0.54, 0.56, 0.16, 14, bootMat);
+    beltRing.position.set(-1.12, 1.72, 0.2);
+    const buckle = makeBox(THREE, 0.1, 0.22, 0.24, goldMat);
+    buckle.position.set(-0.6, 1.72, 0.2);
+    const santaHead = makeSphere(THREE, 0.34, 12, 10, santaSkin);
+    santaHead.position.set(-1.05, 2.58, 0.2);
+    const santaBeard = makeSphere(THREE, 0.3, 12, 10, furMat);
+    santaBeard.scale.set(0.85, 1.12, 0.95);
+    santaBeard.position.set(-0.84, 2.38, 0.2);
+    const hatBrim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.09, 8, 16), furMat);
+    hatBrim.rotation.x = Math.PI / 2;
+    hatBrim.position.set(-1.06, 2.8, 0.2);
+    const hatCone = makeCone(THREE, 0.32, 0.68, 12, redMat);
+    hatCone.position.set(-1.16, 3.12, 0.2);
+    hatCone.rotation.z = 0.26;
+    const hatPom = makeSphere(THREE, 0.12, 8, 8, furMat);
+    hatPom.position.set(-1.32, 3.44, 0.2);
+    [-0.4, 0.8].forEach((az) => {
+      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.36, 6, 10), redMat);
+      arm.rotation.z = 1.05;
+      arm.position.set(-0.76, 1.98, az);
+      const glove = makeSphere(THREE, 0.13, 8, 8, furMat);
+      glove.position.set(-0.48, 1.92, az);
+      g.add(arm, glove);
+    });
+    g.add(santaTorso, beltRing, buckle, santaHead, santaBeard, hatBrim, hatCone, hatPom);
+
+    // Quilted burgundy velvet gift sack + ribboned presents behind Santa
+    const sackMat = mats.get('#7F1D1D', { roughness: 0.7 });
+    const sackMain = makeSphere(THREE, 0.92, 14, 12, sackMat);
+    sackMain.scale.set(1.02, 1.16, 1.08);
+    sackMain.position.set(-2.5, 1.92, 0.2);
+    const sackTop = makeCyl(THREE, 0.36, 0.22, 0.32, 12, sackMat);
+    sackTop.position.set(-2.55, 2.95, 0.2);
+    const sackTie = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.055, 6, 14), goldMat);
+    sackTie.rotation.x = Math.PI / 2;
+    sackTie.position.set(-2.55, 2.82, 0.2);
+    g.add(sackMain, sackTop, sackTie);
+
+    const giftBoxes = [
+      { x: -2.05, y: 1.55, z: -0.45, w: 0.72, h: 0.68, c: '#2563EB' },
+      { x: -1.95, y: 1.52, z: 0.85, w: 0.68, h: 0.62, c: '#10B981' },
+      { x: -2.65, y: 2.38, z: 0.78, w: 0.56, h: 0.54, c: '#EC4899' },
+      { x: -2.68, y: 2.42, z: -0.42, w: 0.58, h: 0.54, c: '#F59E0B' },
     ];
-    sackGifts.forEach((sg) => {
-      const box = makeBox(THREE, sg.s, sg.s, sg.s, mats.get(sg.c, { roughness: 0.45 }));
-      box.position.set(sg.x, sg.y, sg.z);
-      const rib = makeBox(THREE, sg.s + 0.06, sg.s + 0.06, 0.16, goldMat);
+    giftBoxes.forEach((gb, idx) => {
+      const box = makeBox(THREE, gb.w, gb.h, gb.w, mats.get(gb.c, { roughness: 0.36 }));
+      box.position.set(gb.x, gb.y, gb.z);
+      box.rotation.y = idx * 0.45;
+      const rib = makeBox(THREE, gb.w + 0.04, gb.h + 0.04, 0.12, goldMat);
       rib.position.copy(box.position);
+      rib.rotation.y = box.rotation.y;
       g.add(box, rib);
     });
-    // Twin Standing Reindeer in front of sleigh
-    const deerMat = mats.get('#92400E', { roughness: 0.72 });
-    const antlerMat = mats.get('#FEF3C7', { roughness: 0.6 });
-    [
-      { x: 2.35, z: -0.75, isRudolph: true },
-      { x: 2.15, z: 1.05, isRudolph: false },
-    ].forEach((rd) => {
-      const body = makeBox(THREE, 1.65, 0.85, 0.75, deerMat);
-      body.position.set(rd.x, 1.38, rd.z);
-      const neck = makeBox(THREE, 0.45, 0.95, 0.45, deerMat);
-      neck.position.set(rd.x + 0.68, 2.0, rd.z);
-      neck.rotation.z = -0.35;
-      const dHead = makeBox(THREE, 0.72, 0.52, 0.52, deerMat);
-      dHead.position.set(rd.x + 0.95, 2.48, rd.z);
-      const noseCol = rd.isRudolph ? '#EF4444' : '#1E293B';
-      const dNose = makeSphere(
-        THREE,
-        0.16,
-        8,
-        8,
-        mats.get(noseCol, {
-          emissive: rd.isRudolph ? '#EF4444' : null,
-          emissiveIntensity: rd.isRudolph ? (isNight ? 2.6 : 1.1) : 0,
-        }),
-        false,
-        false
-      );
-      dNose.position.set(rd.x + 1.35, 2.48, rd.z);
-      [-0.22, 0.22].forEach((az) => {
-        const ant = makeBox(THREE, 0.1, 0.68, 0.1, antlerMat);
-        ant.position.set(rd.x + 0.85, 2.95, rd.z + az);
-        ant.rotation.z = 0.28;
-        g.add(ant);
-      });
-      [
-        [-0.55, -0.22], [-0.55, 0.22], [0.55, -0.22], [0.55, 0.22],
-      ].forEach(([lx, lz]) => {
-        const leg = makeCyl(THREE, 0.09, 0.08, 1.0, 6, deerMat);
-        leg.position.set(rd.x + lx, 0.7, rd.z + lz);
-        g.add(leg);
-      });
-      g.add(body, neck, dHead, dNose);
+
+    // Twin warm brass coach lanterns mounted on sleigh prow
+    const lanternGlassMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#FEF9C3'),
+      emissive: new THREE.Color('#FDE047'),
+      emissiveIntensity: isNight ? 3.8 : 1.1,
+      roughness: 0.15,
     });
-    const harness = makeBox(THREE, 3.0, 0.08, 0.08, goldMat);
-    harness.position.set(0.75, 1.4, 0.2);
-    g.add(snowBase, sleighBody, sleighBack, sleighTrim, harness);
+    decorTwinkles.push({
+      mat: lanternGlassMat,
+      minIntensity: isNight ? 2.8 : 0.9,
+      maxIntensity: isNight ? 4.6 : 1.3,
+      speed: 0.005,
+      phase: 0.2,
+    });
+    [-0.98, 1.38].forEach((lz) => {
+      const post = makeCyl(THREE, 0.045, 0.055, 0.42, 8, goldMat);
+      post.position.set(0.32, 2.32, lz);
+      const glass = makeCyl(THREE, 0.14, 0.11, 0.26, 8, lanternGlassMat, false, false);
+      glass.position.set(0.32, 2.58, lz);
+      const cap = makeCone(THREE, 0.18, 0.16, 8, goldMat);
+      cap.position.set(0.32, 2.76, lz);
+      g.add(post, glass, cap);
+      if (isNight) {
+        const lHalo = makeSphere(
+          THREE,
+          0.42,
+          10,
+          8,
+          new THREE.MeshBasicMaterial({
+            color: '#FDE68A',
+            transparent: true,
+            opacity: 0.28,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          }),
+          false,
+          false
+        );
+        lHalo.position.copy(glass.position);
+        decorPulses.push({ mesh: lHalo, baseScale: 1.0, amp: 0.16, speed: 0.0042, phase: lz, spinY: 0 });
+        g.add(lHalo);
+      }
+    });
+
+    // Twin Organic Smooth Reindeer with branching curved antlers, jingle-bell collars & Rudolph glow
+    const deerCoatMat = mats.get('#A16207', { roughness: 0.58 });
+    const deerBellyMat = mats.get('#FEF3C7', { roughness: 0.72 });
+    const antlerMat = mats.get('#FDE68A', { roughness: 0.45 });
+    const eyeMat = mats.get('#0F172A', { roughness: 0.15, metalness: 0.3 });
+    const hoofMat = mats.get('#1E293B', { roughness: 0.38 });
+    const collarMat = mats.get('#DC2626', { roughness: 0.35 });
+
+    [
+      { x: 2.85, z: -0.78, isRudolph: true },
+      { x: 2.58, z: 1.14, isRudolph: false },
+    ].forEach((rd, rIdx) => {
+      const deer = new THREE.Group();
+      deer.position.set(rd.x, 0, rd.z);
+
+      // Smooth rounded capsule torso & chest ruff
+      const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 0.88, 8, 16), deerCoatMat);
+      torso.rotation.z = Math.PI / 2;
+      torso.scale.set(1.06, 1.0, 0.94);
+      torso.position.set(0, 1.38, 0);
+      torso.castShadow = true;
+      const chestRuff = makeSphere(THREE, 0.34, 12, 10, deerBellyMat);
+      chestRuff.scale.set(0.85, 1.08, 0.85);
+      chestRuff.position.set(0.42, 1.44, 0);
+      const tailTuft = makeSphere(THREE, 0.15, 8, 8, deerBellyMat);
+      tailTuft.scale.set(1.2, 0.9, 0.8);
+      tailTuft.position.set(-0.68, 1.56, 0);
+
+      // Smooth curved neck + rounded head + soft muzzle
+      const neck = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.56, 6, 12), deerCoatMat);
+      neck.position.set(0.62, 1.98, 0);
+      neck.rotation.z = -0.44;
+      neck.castShadow = true;
+
+      const dHead = makeSphere(THREE, 0.28, 14, 12, deerCoatMat);
+      dHead.scale.set(1.36, 0.96, 0.92);
+      dHead.position.set(0.92, 2.48, 0);
+      dHead.castShadow = true;
+      const muzzle = makeSphere(THREE, 0.18, 12, 10, deerBellyMat);
+      muzzle.scale.set(1.22, 0.84, 0.86);
+      muzzle.position.set(1.2, 2.4, 0);
+
+      // Ears & expressive glossy eyes
+      [-0.22, 0.22].forEach((ez) => {
+        const ear = makeSphere(THREE, 0.12, 8, 8, deerCoatMat);
+        ear.scale.set(0.55, 1.45, 0.72);
+        ear.position.set(0.76, 2.66, ez);
+        ear.rotation.z = 0.55;
+        ear.rotation.x = ez > 0 ? 0.35 : -0.35;
+        const eye = makeSphere(THREE, 0.055, 8, 8, eyeMat, false, false);
+        eye.position.set(1.06, 2.55, ez * 0.92);
+        deer.add(ear, eye);
+      });
+
+      // Red festive collar + 3 golden jingle bells
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.055, 8, 16), collarMat);
+      collar.rotation.y = Math.PI / 2;
+      collar.rotation.z = -0.44;
+      collar.position.set(0.58, 1.82, 0);
+      [-0.16, 0, 0.16].forEach((bz, bi) => {
+        const bell = makeSphere(THREE, 0.065, 8, 8, goldMat, false, false);
+        bell.position.set(0.78 - Math.abs(bz) * 0.2, 1.66 + bi * 0.02, bz);
+        deer.add(bell);
+      });
+
+      // Glowing Rudolph Nose + soft additive halo
+      if (rd.isRudolph) {
+        const rudolphMat = new THREE.MeshStandardMaterial({
+          color: new THREE.Color('#F87171'),
+          emissive: new THREE.Color('#EF4444'),
+          emissiveIntensity: isNight ? 3.8 : 1.4,
+          roughness: 0.15,
+        });
+        decorTwinkles.push({
+          mat: rudolphMat,
+          minIntensity: isNight ? 2.6 : 1.1,
+          maxIntensity: isNight ? 4.8 : 1.7,
+          speed: 0.006,
+          phase: 0.5,
+        });
+        const rNose = makeSphere(THREE, 0.135, 12, 10, rudolphMat, false, false);
+        rNose.position.set(1.38, 2.44, 0);
+        deer.add(rNose);
+        if (isNight) {
+          const noseHalo = makeSphere(
+            THREE,
+            0.34,
+            10,
+            8,
+            new THREE.MeshBasicMaterial({
+              color: '#EF4444',
+              transparent: true,
+              opacity: 0.34,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false,
+            }),
+            false,
+            false
+          );
+          noseHalo.position.copy(rNose.position);
+          decorPulses.push({ mesh: noseHalo, baseScale: 1.0, amp: 0.24, speed: 0.0055, phase: 0, spinY: 0 });
+          deer.add(noseHalo);
+        }
+      } else {
+        const blkNose = makeSphere(THREE, 0.095, 8, 8, hoofMat, false, false);
+        blkNose.position.set(1.37, 2.43, 0);
+        deer.add(blkNose);
+      }
+
+      // Graceful curved multi-tine antlers (TubeGeometry)
+      [-1, 1].forEach((side) => {
+        const beamCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0.84, 2.7, side * 0.12),
+          new THREE.Vector3(0.78, 3.05, side * 0.24),
+          new THREE.Vector3(0.68, 3.38, side * 0.34),
+          new THREE.Vector3(0.75, 3.62, side * 0.28),
+        ]);
+        const tineACurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0.78, 3.05, side * 0.24),
+          new THREE.Vector3(0.98, 3.24, side * 0.32),
+        ]);
+        const tineBCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0.71, 3.28, side * 0.32),
+          new THREE.Vector3(0.88, 3.52, side * 0.42),
+        ]);
+        deer.add(
+          new THREE.Mesh(new THREE.TubeGeometry(beamCurve, 12, 0.036, 6, false), antlerMat),
+          new THREE.Mesh(new THREE.TubeGeometry(tineACurve, 6, 0.025, 5, false), antlerMat),
+          new THREE.Mesh(new THREE.TubeGeometry(tineBCurve, 6, 0.024, 5, false), antlerMat)
+        );
+      });
+
+      // Slender tapered articulated legs + hooves in lively trot stance
+      [
+        { lx: -0.46, lz: -0.18, tilt: rIdx === 0 ? 0.22 : -0.14 },
+        { lx: -0.46, lz: 0.18, tilt: rIdx === 0 ? -0.14 : 0.2 },
+        { lx: 0.44, lz: -0.18, tilt: rIdx === 0 ? -0.26 : 0.18 },
+        { lx: 0.44, lz: 0.18, tilt: rIdx === 0 ? 0.18 : -0.22 },
+      ].forEach((lg) => {
+        const legGrp = new THREE.Group();
+        legGrp.position.set(lg.lx, 1.15, lg.lz);
+        legGrp.rotation.z = lg.tilt;
+        const legMesh = makeCyl(THREE, 0.085, 0.06, 0.96, 8, deerCoatMat);
+        legMesh.position.y = -0.44;
+        const hoof = makeCyl(THREE, 0.068, 0.08, 0.14, 8, hoofMat);
+        hoof.position.y = -0.94;
+        legGrp.add(legMesh, hoof);
+        deer.add(legGrp);
+      });
+
+      deer.add(torso, chestRuff, tailTuft, neck, dHead, muzzle, collar);
+      g.add(deer);
+
+      // Curved golden reins connecting Santa's hands smoothly to each reindeer's collar
+      const reinSideZ = rd.z < 0.2 ? -0.34 : 0.74;
+      const reinCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.48, 1.92, reinSideZ),
+        new THREE.Vector3(0.95, 1.48, (reinSideZ + rd.z) * 0.5),
+        new THREE.Vector3(rd.x + 0.58, 1.82, rd.z),
+      ]);
+      const reinTube = new THREE.Mesh(new THREE.TubeGeometry(reinCurve, 22, 0.032, 6, false), goldMat);
+      g.add(reinTube);
+
+      // Harness trace bar connecting sleigh prow to reindeer chests
+      const traceCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.35, 1.32, rd.z * 0.55 + 0.1),
+        new THREE.Vector3(1.5, 1.18, rd.z * 0.85),
+        new THREE.Vector3(rd.x + 0.42, 1.42, rd.z),
+      ]);
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(traceCurve, 16, 0.035, 6, false), goldMat));
+    });
+
+    // Sparkly twinkling fairy-light string along sleigh rim & night snow aura
+    const sleighBulbCols = ['#FEF08A', '#F43F5E', '#38BDF8', '#4ADE80'];
+    const sleighLedMats = sleighBulbCols.map((hex, idx) => {
+      const lm = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(hex),
+        emissive: new THREE.Color(hex),
+        emissiveIntensity: isNight ? 3.2 : 0.9,
+        roughness: 0.15,
+      });
+      decorTwinkles.push({
+        mat: lm,
+        minIntensity: isNight ? 0.7 : 0.35,
+        maxIntensity: isNight ? 4.3 : 1.4,
+        speed: 0.0052 + idx * 0.001,
+        phase: idx * 1.1,
+      });
+      return lm;
+    });
+    const fairyCoords = [
+      [-3.4, 2.85, -0.96], [-2.5, 2.25, -0.96], [-1.5, 1.8, -0.96], [-0.4, 1.9, -0.96],
+      [-3.4, 2.85, 1.36], [-2.5, 2.25, 1.36], [-1.5, 1.8, 1.36], [-0.4, 1.9, 1.36],
+      [0.95, 1.48, -0.55], [1.75, 1.42, -0.68], [0.95, 1.48, 0.95], [1.75, 1.42, 1.05],
+    ];
+    fairyCoords.forEach(([fx, fy, fz], fi) => {
+      const fb = makeSphere(THREE, 0.1, 8, 8, sleighLedMats[fi % sleighLedMats.length], false, false);
+      fb.position.set(fx, fy, fz);
+      g.add(fb);
+    });
+
+    if (isNight) {
+      const sleighAuraMat = new THREE.MeshBasicMaterial({
+        color: '#FDE68A',
+        transparent: true,
+        opacity: 0.18,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const sleighAura = new THREE.Mesh(new THREE.CircleGeometry(4.9, 28), sleighAuraMat);
+      sleighAura.rotation.x = -Math.PI / 2;
+      sleighAura.scale.set(1.12, 0.72, 1);
+      sleighAura.position.set(0.2, 0.33, 0.2);
+      decorPulses.push({ mesh: sleighAura, baseScale: 1.0, amp: 0.06, speed: 0.003, phase: 0.4, spinY: 0 });
+      g.add(sleighAura);
+    }
+
+    g.userData.decorTwinkles = decorTwinkles;
+    g.userData.decorPulses = decorPulses;
+    g.userData.hasDecorAnimation = true;
   } else {
     // Cozy Residential Cottage
     const W = 7.2;
@@ -9025,6 +9510,8 @@ export async function createScene3D(canvasEl) {
   });
   const playerNightLight = new THREE.PointLight('#FDE68A', 0, 9.5, 1.7);
   scene.add(playerNightLight);
+  const yachtPointLight = new THREE.PointLight('#FDE68A', 0, 28, 1.35);
+  scene.add(yachtPointLight);
   const interiorPointLights = Array.from({ length: 2 }, () => {
     const pl = new THREE.PointLight('#FFE4A0', 0, 44, 1.2);
     scene.add(pl);
@@ -9722,79 +10209,451 @@ export async function createScene3D(canvasEl) {
       const yachtX = yachtWorldX * WORLD_SCALE;
       const yachtZ = (yachtRiverY - 24) * WORLD_SCALE;
 
-      // Wooden mooring jetty / pier reaching out from north riverbank
+      // Wooden mooring jetty / pier reaching out cleanly from north riverbank (spaced cleanly from hull)
       const pierGrp = new THREE.Group();
-      const pierDeck = makeBox(THREE, 2.8, 0.2, 4.6, bridgePlankMat, true, true);
-      pierDeck.position.set(yachtX, 0.24, (yachtRiverY - 78) * WORLD_SCALE);
-      pierGrp.add(pierDeck);
-      [-1.1, 1.1].forEach((px) => {
-        [-1.8, 0.2, 2.0].forEach((pz) => {
-          const post = makeCyl(THREE, 0.14, 0.16, 1.1, 8, bridgeWoodMat);
-          post.position.set(yachtX + px, 0.45, (yachtRiverY - 78) * WORLD_SCALE + pz);
+      const pierZ = (yachtRiverY - 92) * WORLD_SCALE;
+      const pierDeck = makeBox(THREE, 3.1, 0.22, 3.3, bridgePlankMat, true, true);
+      pierDeck.position.set(yachtX, 0.34, pierZ);
+      const pierCurb = makeBox(THREE, 3.24, 0.14, 0.22, bridgeWoodMat, true, true);
+      pierCurb.position.set(yachtX, 0.46, pierZ + 1.54);
+      pierGrp.add(pierDeck, pierCurb);
+      [-1.25, 1.25].forEach((px) => {
+        [-1.35, 0.05, 1.45].forEach((pz) => {
+          const post = makeCyl(THREE, 0.14, 0.16, 1.15, 10, bridgeWoodMat);
+          post.position.set(yachtX + px, 0.48, pierZ + pz);
           pierGrp.add(post);
         });
       });
-      grp.add(pierGrp);
-
-      // Sleek Modern Luxury Yacht (Du thuyền)
-      const yachtGrp = new THREE.Group();
-      yachtGrp.position.set(yachtX, 0.28, yachtZ);
-      yachtGrp.rotation.y = -riverSlope;
-      const yachtHullMat = mats.get('#FFFFFF', { roughness: 0.25, metalness: 0.15 });
-      const navyStripeMat = mats.get('#1E3A8A', { roughness: 0.35, metalness: 0.2 });
-      const teakMat = mats.get('#B45309', { roughness: 0.68 });
-      const salonGlassMat = mats.get(lighting.isNight ? '#FEF08A' : '#0284C7', {
-        roughness: 0.12,
-        metalness: 0.28,
-        emissive: lighting.isNight ? '#FBBF24' : null,
-        emissiveIntensity: lighting.isNight ? 1.6 : 0,
+      // Brass bollards & warm pier lantern post on jetty
+      const brassMat = mats.get('#FACC15', { roughness: 0.25, metalness: 0.72 });
+      [-1.05, 1.05].forEach((bx) => {
+        const bollard = makeCyl(THREE, 0.085, 0.095, 0.28, 10, brassMat);
+        bollard.position.set(yachtX + bx, 0.56, pierZ + 1.38);
+        pierGrp.add(bollard);
       });
-      const hullMain = makeBox(THREE, 9.6, 1.15, 2.9, yachtHullMat, true, false);
-      hullMain.position.set(-0.4, 0.45, 0);
-      const hullBow = new THREE.Mesh(new THREE.ConeGeometry(1.45, 3.2, 4), yachtHullMat);
-      hullBow.rotation.z = -Math.PI / 2;
-      hullBow.rotation.x = Math.PI / 4;
-      hullBow.scale.set(0.75, 1.0, 1.35);
-      hullBow.position.set(5.95, 0.52, 0);
-      const stripe = makeBox(THREE, 9.9, 0.24, 2.98, navyStripeMat);
-      stripe.position.set(-0.2, 0.36, 0);
-      const mainDeck = makeBox(THREE, 9.2, 0.14, 2.6, teakMat);
-      mainDeck.position.set(-0.3, 1.05, 0);
-      const lowerCabin = makeBox(THREE, 5.4, 1.08, 2.2, yachtHullMat, true, false);
-      lowerCabin.position.set(-0.2, 1.62, 0);
-      const cabinGlass = makeBox(THREE, 5.5, 0.65, 2.26, salonGlassMat);
-      cabinGlass.position.set(-0.2, 1.68, 0);
-      const upperDeck = makeBox(THREE, 3.6, 0.82, 1.85, yachtHullMat, true, false);
-      upperDeck.position.set(-0.6, 2.48, 0);
-      const flyCanopy = makeBox(THREE, 3.9, 0.16, 2.0, navyStripeMat);
-      flyCanopy.position.set(-0.6, 3.12, 0);
-      const radarArch = makeBox(THREE, 0.25, 0.95, 1.9, yachtHullMat);
-      radarArch.position.set(-1.7, 3.5, 0);
-      const yachtBeacon = makeSphere(
+      const pierLampPost = makeCyl(THREE, 0.06, 0.08, 2.35, 8, mats.get('#1E293B', { roughness: 0.45 }));
+      pierLampPost.position.set(yachtX - 1.28, 1.5, pierZ + 1.25);
+      const pierLanternGlass = makeSphere(
         THREE,
-        0.16,
-        8,
-        8,
-        mats.get('#38BDF8', { emissive: '#38BDF8', emissiveIntensity: lighting.isNight ? 2.4 : 0.9 }),
+        0.22,
+        10,
+        10,
+        mats.get('#FEF9C3', {
+          roughness: 0.15,
+          emissive: '#FDE047',
+          emissiveIntensity: lighting.isNight ? 3.2 : 0.7,
+        }),
         false,
         false
       );
-      yachtBeacon.position.set(-1.7, 4.1, 0);
-      yachtGrp.add(hullMain, hullBow, stripe, mainDeck, lowerCabin, cabinGlass, upperDeck, flyCanopy, radarArch, yachtBeacon);
-      yachtGrp.userData.yachtBaseY = 0.28;
+      pierLanternGlass.position.set(yachtX - 1.28, 2.75, pierZ + 1.25);
+      pierGrp.add(pierLampPost, pierLanternGlass);
+      grp.add(pierGrp);
+
+      // Seamless Sculpted Luxury Yacht (Du thuyền) with detailed beveled hull, superstructure & night glow
+      const yachtGrp = new THREE.Group();
+      yachtGrp.position.set(yachtX, 0.22, yachtZ);
+      yachtGrp.rotation.y = -riverSlope;
+      const yachtHullMat = mats.get('#F8FAFC', { roughness: 0.2, metalness: 0.14 });
+      const navyHullMat = mats.get('#0F2A5E', { roughness: 0.28, metalness: 0.22 });
+      const goldBandMat = mats.get('#FACC15', {
+        roughness: 0.22,
+        metalness: 0.65,
+        emissive: lighting.isNight ? '#F59E0B' : null,
+        emissiveIntensity: lighting.isNight ? 0.35 : 0,
+      });
+      const teakMat = mats.get('#B45309', { roughness: 0.62 });
+      const chromeMat = mats.get('#E2E8F0', { roughness: 0.16, metalness: 0.85 });
+      const cushionMat = mats.get('#FFFBEB', { roughness: 0.55 });
+      const salonGlassMat = mats.get(lighting.isNight ? '#FEF08A' : '#0369A1', {
+        roughness: 0.1,
+        metalness: 0.28,
+        emissive: lighting.isNight ? '#FBBF24' : '#0284C7',
+        emissiveIntensity: lighting.isNight ? 2.45 : 0.18,
+      });
+      const portholeGlowMat = mats.get(lighting.isNight ? '#FDE68A' : '#38BDF8', {
+        roughness: 0.12,
+        emissive: lighting.isNight ? '#F59E0B' : '#0284C7',
+        emissiveIntensity: lighting.isNight ? 2.8 : 0.25,
+      });
+      const stripLedMat = mats.get('#FEF9C3', {
+        roughness: 0.15,
+        emissive: '#FDE047',
+        emissiveIntensity: lighting.isNight ? 3.4 : 0.4,
+      });
+
+      // Helper for sleek symmetric yacht hull plan shape
+      const makeHullPlanShape = (scaleX = 1, scaleY = 1) => {
+        const s = new THREE.Shape();
+        s.moveTo(-5.1 * scaleX, -1.16 * scaleY);
+        s.bezierCurveTo(-3.2 * scaleX, -1.5 * scaleY, 0.2 * scaleX, -1.56 * scaleY, 2.9 * scaleX, -1.18 * scaleY);
+        s.bezierCurveTo(4.65 * scaleX, -0.82 * scaleY, 5.95 * scaleX, -0.32 * scaleY, 6.55 * scaleX, 0);
+        s.bezierCurveTo(5.95 * scaleX, 0.32 * scaleY, 4.65 * scaleX, 0.82 * scaleY, 2.9 * scaleX, 1.18 * scaleY);
+        s.bezierCurveTo(0.2 * scaleX, 1.56 * scaleY, -3.2 * scaleX, 1.5 * scaleY, -5.1 * scaleX, 1.16 * scaleY);
+        s.quadraticCurveTo(-5.38 * scaleX, 0, -5.1 * scaleX, -1.16 * scaleY);
+        s.closePath();
+        return s;
+      };
+
+      const baseHullPlan = makeHullPlanShape(1, 1);
+      const lowerHullGeo = new THREE.ExtrudeGeometry(baseHullPlan, {
+        depth: 0.48,
+        bevelEnabled: true,
+        bevelThickness: 0.16,
+        bevelSize: 0.14,
+        bevelSegments: 4,
+        curveSegments: 24,
+      });
+      lowerHullGeo.rotateX(-Math.PI / 2);
+      const lowerHull = new THREE.Mesh(lowerHullGeo, navyHullMat);
+      lowerHull.position.y = 0.04;
+      lowerHull.castShadow = true;
+      lowerHull.receiveShadow = true;
+
+      const stripeGeo = new THREE.ExtrudeGeometry(makeHullPlanShape(1.008, 1.015), {
+        depth: 0.1,
+        bevelEnabled: false,
+        curveSegments: 24,
+      });
+      stripeGeo.rotateX(-Math.PI / 2);
+      const hullStripe = new THREE.Mesh(stripeGeo, goldBandMat);
+      hullStripe.position.y = 0.56;
+
+      const upperHullGeo = new THREE.ExtrudeGeometry(makeHullPlanShape(1.015, 1.02), {
+        depth: 0.54,
+        bevelEnabled: true,
+        bevelThickness: 0.12,
+        bevelSize: 0.1,
+        bevelSegments: 4,
+        curveSegments: 24,
+      });
+      upperHullGeo.rotateX(-Math.PI / 2);
+      const upperHull = new THREE.Mesh(upperHullGeo, yachtHullMat);
+      upperHull.position.y = 0.68;
+      upperHull.castShadow = true;
+      upperHull.receiveShadow = true;
+
+      const deckGeo = new THREE.ExtrudeGeometry(makeHullPlanShape(0.94, 0.91), {
+        depth: 0.09,
+        bevelEnabled: true,
+        bevelThickness: 0.03,
+        bevelSize: 0.03,
+        bevelSegments: 2,
+        curveSegments: 24,
+      });
+      deckGeo.rotateX(-Math.PI / 2);
+      const mainTeakDeck = new THREE.Mesh(deckGeo, teakMat);
+      mainTeakDeck.position.y = 1.29;
+      mainTeakDeck.receiveShadow = true;
+
+      // Stern Teak Swim Platform + stainless boarding ladder
+      const swimDeck = makeBox(THREE, 1.15, 0.16, 2.32, teakMat, true, true);
+      swimDeck.position.set(-5.55, 0.42, 0);
+      const transomStep = makeBox(THREE, 0.5, 0.42, 2.25, yachtHullMat, true, true);
+      transomStep.position.set(-5.0, 0.72, 0);
+
+      // Bow Sunbed Cushion & Headrest
+      const sunPad = makeBox(THREE, 1.95, 0.22, 1.56, cushionMat, true, true);
+      sunPad.position.set(3.45, 1.46, 0);
+      const sunHead = makeBox(THREE, 0.36, 0.34, 1.54, cushionMat, true, true);
+      sunHead.position.set(2.58, 1.54, 0);
+      sunHead.rotation.z = -0.28;
+
+      // Continuous stainless bow pulpit & side guard rails
+      const bowRailCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-2.6, 1.82, -1.38),
+        new THREE.Vector3(1.6, 1.84, -1.25),
+        new THREE.Vector3(4.8, 1.9, -0.68),
+        new THREE.Vector3(6.48, 2.02, 0),
+        new THREE.Vector3(4.8, 1.9, 0.68),
+        new THREE.Vector3(1.6, 1.84, 1.25),
+        new THREE.Vector3(-2.6, 1.82, 1.38),
+      ]);
+      const bowRail = new THREE.Mesh(new THREE.TubeGeometry(bowRailCurve, 44, 0.038, 6, false), chromeMat);
+      yachtGrp.add(lowerHull, hullStripe, upperHull, mainTeakDeck, swimDeck, transomStep, sunPad, sunHead, bowRail);
+
+      // Rail stanchions + 5 illuminated hull portholes & protective dock fenders on both sides
+      [-1, 1].forEach((side) => {
+        [-2.4, -0.5, 1.6, 3.6, 5.1].forEach((rx) => {
+          const rz = side * (rx > 4.2 ? 0.58 : rx > 2.5 ? 1.02 : 1.3);
+          const stanchion = makeCyl(THREE, 0.025, 0.025, 0.52, 6, chromeMat);
+          stanchion.position.set(rx, 1.6, rz);
+          yachtGrp.add(stanchion);
+        });
+        [-2.7, -1.45, -0.2, 1.05, 2.3].forEach((px) => {
+          const pz = side * (px > 1.8 ? 1.26 : 1.48);
+          const portRing = makeCyl(THREE, 0.14, 0.14, 0.08, 12, chromeMat, false, false);
+          portRing.rotation.x = Math.PI / 2;
+          portRing.scale.set(1.5, 1, 0.85);
+          portRing.position.set(px, 0.96, pz);
+          const portGlass = makeCyl(THREE, 0.105, 0.105, 0.1, 12, portholeGlowMat, false, false);
+          portGlass.rotation.x = Math.PI / 2;
+          portGlass.scale.set(1.42, 1, 0.78);
+          portGlass.position.set(px, 0.96, pz + side * 0.01);
+          yachtGrp.add(portRing, portGlass);
+        });
+      });
+
+      // Swept-Back Seamless Panoramic Cabin Superstructure
+      const cabinShape = new THREE.Shape();
+      cabinShape.moveTo(-2.95, -1.04);
+      cabinShape.lineTo(0.85, -1.04);
+      cabinShape.bezierCurveTo(1.75, -1.0, 2.38, -0.58, 2.55, 0);
+      cabinShape.bezierCurveTo(2.38, 0.58, 1.75, 1.0, 0.85, 1.04);
+      cabinShape.lineTo(-2.95, 1.04);
+      cabinShape.closePath();
+
+      const cabinLowerGeo = new THREE.ExtrudeGeometry(cabinShape, {
+        depth: 0.96,
+        bevelEnabled: true,
+        bevelThickness: 0.12,
+        bevelSize: 0.1,
+        bevelSegments: 3,
+        curveSegments: 20,
+      });
+      cabinLowerGeo.rotateX(-Math.PI / 2);
+      const cabinSuper = new THREE.Mesh(cabinLowerGeo, yachtHullMat);
+      cabinSuper.position.y = 1.38;
+      cabinSuper.castShadow = true;
+      cabinSuper.receiveShadow = true;
+
+      // Wrap-around glowing panoramic salon glass band
+      const cabinGlassGeo = new THREE.ExtrudeGeometry(cabinShape, {
+        depth: 0.54,
+        bevelEnabled: false,
+        curveSegments: 20,
+      });
+      cabinGlassGeo.rotateX(-Math.PI / 2);
+      const cabinGlass = new THREE.Mesh(cabinGlassGeo, salonGlassMat);
+      cabinGlass.scale.set(1.018, 1, 1.022);
+      cabinGlass.position.y = 1.62;
+
+      // Aft cockpit teak table & curved white sofa
+      const aftSofa = makeBox(THREE, 0.72, 0.48, 1.9, cushionMat);
+      aftSofa.position.set(-4.35, 1.56, 0);
+      const aftTable = makeBox(THREE, 0.72, 0.42, 0.98, teakMat);
+      aftTable.position.set(-3.45, 1.58, 0);
+
+      // Upper Flybridge Lounge Deck + Tinted Windshield + Helm & Captain Seat
+      const flyShape = new THREE.Shape();
+      flyShape.moveTo(-2.55, -0.84);
+      flyShape.lineTo(0.25, -0.84);
+      flyShape.bezierCurveTo(0.85, -0.78, 1.25, -0.45, 1.35, 0);
+      flyShape.bezierCurveTo(1.25, 0.45, 0.85, 0.78, 0.25, 0.84);
+      flyShape.lineTo(-2.55, 0.84);
+      flyShape.closePath();
+      const flyGeo = new THREE.ExtrudeGeometry(flyShape, {
+        depth: 0.52,
+        bevelEnabled: true,
+        bevelThickness: 0.1,
+        bevelSize: 0.08,
+        bevelSegments: 3,
+        curveSegments: 18,
+      });
+      flyGeo.rotateX(-Math.PI / 2);
+      const flyBridge = new THREE.Mesh(flyGeo, yachtHullMat);
+      flyBridge.position.y = 2.46;
+      flyBridge.castShadow = true;
+
+      const flyWindshield = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.84, 0.92, 0.34, 16, 1, true, -Math.PI * 0.42, Math.PI * 0.84),
+        mats.get('#0284C7', { roughness: 0.1, opacity: 0.72, transparent: true, side: THREE.DoubleSide })
+      );
+      flyWindshield.rotation.y = Math.PI / 2;
+      flyWindshield.position.set(0.32, 3.12, 0);
+      const helmSeat = makeBox(THREE, 0.46, 0.52, 0.52, cushionMat);
+      helmSeat.position.set(-0.2, 3.16, 0);
+      const flySofa = makeBox(THREE, 0.65, 0.4, 1.48, cushionMat);
+      flySofa.position.set(-2.05, 3.1, 0);
+
+      // Sleek curved Targa Radar Arch (TubeGeometry) + Sun Canopy Hardtop + Radar Dome
+      const archCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-1.35, 2.95, -0.88),
+        new THREE.Vector3(-1.55, 3.72, -0.72),
+        new THREE.Vector3(-1.62, 4.02, 0),
+        new THREE.Vector3(-1.55, 3.72, 0.72),
+        new THREE.Vector3(-1.35, 2.95, 0.88),
+      ]);
+      const targaArch = new THREE.Mesh(new THREE.TubeGeometry(archCurve, 22, 0.13, 8, false), yachtHullMat);
+      targaArch.castShadow = true;
+
+      const hardTopGeo = new THREE.ExtrudeGeometry(flyShape, {
+        depth: 0.12,
+        bevelEnabled: true,
+        bevelThickness: 0.04,
+        bevelSize: 0.04,
+        bevelSegments: 2,
+        curveSegments: 16,
+      });
+      hardTopGeo.rotateX(-Math.PI / 2);
+      const hardTop = new THREE.Mesh(hardTopGeo, navyHullMat);
+      hardTop.scale.set(0.92, 1, 0.95);
+      hardTop.position.set(-0.18, 3.92, 0);
+      hardTop.castShadow = true;
+
+      const radarDome = makeCyl(THREE, 0.3, 0.34, 0.24, 12, yachtHullMat);
+      radarDome.position.set(-1.35, 4.22, 0);
+      const mastPole = makeCyl(THREE, 0.035, 0.05, 0.82, 8, chromeMat);
+      mastPole.position.set(-1.75, 4.46, 0);
+      const yachtBeacon = makeSphere(
+        THREE,
+        0.16,
+        10,
+        10,
+        mats.get('#FEF9C3', {
+          emissive: '#38BDF8',
+          emissiveIntensity: lighting.isNight ? 3.4 : 0.9,
+        }),
+        false,
+        false
+      );
+      yachtBeacon.position.set(-1.75, 4.92, 0);
+
+      // Port (Red) & Starboard (Green) Marine Navigation Lights
+      const navPort = makeSphere(
+        THREE,
+        0.09,
+        8,
+        8,
+        mats.get('#EF4444', { emissive: '#EF4444', emissiveIntensity: lighting.isNight ? 3.2 : 0.6 }),
+        false,
+        false
+      );
+      navPort.position.set(0.55, 2.75, -0.88);
+      const navStbd = makeSphere(
+        THREE,
+        0.09,
+        8,
+        8,
+        mats.get('#22C55E', { emissive: '#22C55E', emissiveIntensity: lighting.isNight ? 3.2 : 0.6 }),
+        false,
+        false
+      );
+      navStbd.position.set(0.55, 2.75, 0.88);
+
+      // Recessed warm LED strips along deck gunwale & under flybridge hardtop
+      [-1.08, 1.08].forEach((lz) => {
+        const deckLed = makeBox(THREE, 4.6, 0.05, 0.06, stripLedMat, false, false);
+        deckLed.position.set(-0.6, 1.38, lz);
+        yachtGrp.add(deckLed);
+      });
+      const flyUnderLed = makeBox(THREE, 2.8, 0.05, 1.25, stripLedMat, false, false);
+      flyUnderLed.position.set(-0.95, 3.87, 0);
+      yachtGrp.add(flyUnderLed);
+
+      // Pier-to-yacht boarding gangway + curved mooring ropes connecting jetty cleanly
+      const gangway = makeBox(THREE, 0.85, 0.08, 1.9, teakMat, true, true);
+      gangway.position.set(-1.2, 0.85, -2.18);
+      gangway.rotation.x = -0.34;
+      [-2.8, 1.2].forEach((mx) => {
+        const ropeCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(mx, 1.15, -1.35),
+          new THREE.Vector3(mx * 0.68, 0.46, -2.02),
+          new THREE.Vector3(mx * 0.35, 0.42, -2.65),
+        ]);
+        const rope = new THREE.Mesh(
+          new THREE.TubeGeometry(ropeCurve, 12, 0.032, 6, false),
+          mats.get('#FDE68A', { roughness: 0.85 })
+        );
+        yachtGrp.add(rope);
+      });
+
+      yachtGrp.add(
+        cabinSuper,
+        cabinGlass,
+        aftSofa,
+        aftTable,
+        flyBridge,
+        flyWindshield,
+        helmSeat,
+        flySofa,
+        targaArch,
+        hardTop,
+        radarDome,
+        mastPole,
+        yachtBeacon,
+        navPort,
+        navStbd,
+        gangway
+      );
+
+      // Nighttime Yacht Glow: glowing water wash halos, cabin spill light, & bow searchlight cone
+      const yachtGlowMeshes = [];
+      if (lighting.isNight) {
+        const waterWashMat = new THREE.MeshBasicMaterial({
+          color: '#22D3EE',
+          transparent: true,
+          opacity: 0.32,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        });
+        const sternGlow = new THREE.Mesh(new THREE.CircleGeometry(2.35, 24), waterWashMat);
+        sternGlow.rotation.x = -Math.PI / 2;
+        sternGlow.position.set(-4.6, -0.06, 0);
+        const hullGlow = new THREE.Mesh(new THREE.CircleGeometry(4.2, 28), waterWashMat);
+        hullGlow.rotation.x = -Math.PI / 2;
+        hullGlow.scale.set(1.55, 0.62, 1);
+        hullGlow.position.set(0.4, -0.07, 0);
+
+        const searchConeMat = new THREE.MeshBasicMaterial({
+          color: '#FEF9C3',
+          transparent: true,
+          opacity: 0.2,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        });
+        const searchBeam = new THREE.Mesh(new THREE.ConeGeometry(1.15, 5.4, 14, 1, true), searchConeMat);
+        searchBeam.rotation.z = Math.PI / 2 + 0.16;
+        searchBeam.position.set(7.4, 2.25, 0);
+
+        const beaconHalo = makeSphere(
+          THREE,
+          0.42,
+          10,
+          8,
+          new THREE.MeshBasicMaterial({
+            color: '#38BDF8',
+            transparent: true,
+            opacity: 0.36,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          }),
+          false,
+          false
+        );
+        beaconHalo.position.copy(yachtBeacon.position);
+        yachtGrp.add(sternGlow, hullGlow, searchBeam, beaconHalo);
+        yachtGlowMeshes.push(
+          { mesh: sternGlow, baseScale: 1.0, amp: 0.08, speed: 0.0032 },
+          { mesh: hullGlow, baseScale: 1.0, amp: 0.05, speed: 0.0024 },
+          { mesh: beaconHalo, baseScale: 1.0, amp: 0.28, speed: 0.0055 }
+        );
+      }
+
+      yachtGrp.userData.yachtBaseY = 0.22;
       yachtGrp.userData.yachtFloat = true;
+      yachtGrp.userData.yachtGlowMeshes = yachtGlowMeshes;
       grp.add(yachtGrp);
       animatedProps.push(yachtGrp);
 
-      // Scenic small leisure kayaks near outer river bends (clear of all 4 bridges)
+      // Sleek leisure kayaks near outer river bends (clear of all 4 bridges)
       [
         { x: 680, rot: 0.18, col: '#EA580C' },
         { x: 3120, rot: -0.22, col: '#0284C7' },
       ].forEach((rb) => {
-        const boat = makeBox(THREE, 2.9, 0.48, 1.1, mats.get(rb.col, { roughness: 0.52 }), true, false);
-        boat.position.set(rb.x * WORLD_SCALE, 0.22, (getRiverCenterYAtX(rb.x) + 12) * WORLD_SCALE);
-        boat.rotation.y = rb.rot;
-        grp.add(boat);
+        const kGrp = new THREE.Group();
+        kGrp.position.set(rb.x * WORLD_SCALE, 0.22, (getRiverCenterYAtX(rb.x) + 12) * WORLD_SCALE);
+        kGrp.rotation.y = rb.rot;
+        const kayakBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.45, 2.1, 6, 12), mats.get(rb.col, { roughness: 0.42 }));
+        kayakBody.rotation.z = Math.PI / 2;
+        kayakBody.scale.set(1, 1, 0.55);
+        kayakBody.castShadow = true;
+        const cockpitRim = makeBox(THREE, 1.0, 0.14, 0.56, mats.get('#1E293B', { roughness: 0.5 }));
+        cockpitRim.position.y = 0.2;
+        kGrp.add(kayakBody, cockpitRim);
+        grp.add(kGrp);
       });
     }
 
@@ -10397,7 +11256,16 @@ export async function createScene3D(canvasEl) {
           lighting.isNight
         );
         grp.add(bDecor);
-        nightBuildingAnchors.push({ x: db.x * WORLD_SCALE, y: 3.4, z: db.y * WORLD_SCALE + 2.4, color: '#FBBF24', intensity: 14 });
+        if (bDecor.userData?.hasDecorAnimation) {
+          animatedProps.push(bDecor);
+        }
+        if (db.variant === 'xmas_tree') {
+          nightBuildingAnchors.push({ x: db.x * WORLD_SCALE, y: 5.5, z: db.y * WORLD_SCALE + 1.8, color: '#FDE047', intensity: 28 });
+        } else if (db.variant === 'xmas_sleigh') {
+          nightBuildingAnchors.push({ x: db.x * WORLD_SCALE, y: 2.9, z: db.y * WORLD_SCALE + 1.6, color: '#FDBA74', intensity: 22 });
+        } else {
+          nightBuildingAnchors.push({ x: db.x * WORLD_SCALE, y: 3.4, z: db.y * WORLD_SCALE + 2.4, color: '#FBBF24', intensity: 14 });
+        }
       });
     } else {
       const DECOR_VARIANTS = ['apt_tall', 'cafe', 'studio_glass', 'bakery_shop', 'cottage', 'market_corner'];
@@ -10453,6 +11321,9 @@ export async function createScene3D(canvasEl) {
           lighting.isNight
         );
         grp.add(bDecor);
+        if (bDecor.userData?.hasDecorAnimation) {
+          animatedProps.push(bDecor);
+        }
         nightBuildingAnchors.push({ x: slot.x * WORLD_SCALE, y: 3.4, z: slot.y * WORLD_SCALE + 2.4, color: '#FBBF24', intensity: 14 });
         decorPlaced += 1;
       }
@@ -11119,12 +11990,29 @@ export async function createScene3D(canvasEl) {
         obj.userData.soccerBall.position.y = 0.45 + Math.abs(Math.sin(nowMs * 0.005)) * 0.25;
       }
       if (obj.userData.yachtFloat) {
-        obj.position.y = (obj.userData.yachtBaseY || 0.28) + Math.sin(nowMs * 0.002) * 0.045;
+        obj.position.y = (obj.userData.yachtBaseY || 0.22) + Math.sin(nowMs * 0.002) * 0.045;
         obj.rotation.x = Math.sin(nowMs * 0.0017) * 0.015;
+      }
+      if (Array.isArray(obj.userData.yachtGlowMeshes)) {
+        obj.userData.yachtGlowMeshes.forEach((yg) => {
+          yg.mesh.scale.setScalar(yg.baseScale + Math.sin(nowMs * yg.speed) * yg.amp);
+        });
       }
       if (Array.isArray(obj.userData.bridgeTwinkle)) {
         obj.userData.bridgeTwinkle.forEach((tw) => {
           tw.mat.emissiveIntensity = 1.0 + 1.55 * (0.5 + 0.5 * Math.sin(nowMs * 0.0052 + tw.phase));
+        });
+      }
+      if (Array.isArray(obj.userData.decorTwinkles)) {
+        obj.userData.decorTwinkles.forEach((tw) => {
+          const wave = 0.5 + 0.5 * Math.sin(nowMs * tw.speed + tw.phase);
+          tw.mat.emissiveIntensity = tw.minIntensity + (tw.maxIntensity - tw.minIntensity) * wave;
+        });
+      }
+      if (Array.isArray(obj.userData.decorPulses)) {
+        obj.userData.decorPulses.forEach((dp) => {
+          dp.mesh.scale.setScalar(dp.baseScale + Math.sin(nowMs * dp.speed + dp.phase) * dp.amp);
+          if (dp.spinY) dp.mesh.rotation.y = nowMs * dp.spinY;
         });
       }
     });
@@ -12042,6 +12930,12 @@ export async function createScene3D(canvasEl) {
 
       playerNightLight.position.set(me.x * WORLD_SCALE, 2.4, me.y * WORLD_SCALE);
       playerNightLight.intensity = 0;
+      if (normalizeMapTerrainTheme(state.mapTheme) === 'river_split') {
+        yachtPointLight.position.set(80, 3.6, (getRiverCenterYAtX(1600) - 24) * WORLD_SCALE);
+        yachtPointLight.intensity = 24 * nightBoost;
+      } else {
+        yachtPointLight.intensity = 0;
+      }
       interiorPointLights.forEach((pl) => {
         pl.intensity = 0;
       });
@@ -12056,6 +12950,7 @@ export async function createScene3D(canvasEl) {
         pl.intensity = 0;
       });
       playerNightLight.intensity = 0;
+      yachtPointLight.intensity = 0;
       if (me.scene === 'house') {
         interiorPointLights[0].color.set('#FFE4A0');
         interiorPointLights[0].position.set(28, 7.5, 16);
@@ -12082,6 +12977,7 @@ export async function createScene3D(canvasEl) {
         pl.intensity = 0;
       });
       playerNightLight.intensity = 0;
+      yachtPointLight.intensity = 0;
       interiorPointLights.forEach((pl) => {
         pl.intensity = 0;
       });

@@ -1702,6 +1702,22 @@ export const AssetLibraryTab: React.FC<Props> = ({ bridge }) => {
             }
           }
 
+          const meshUd = (ctx.currentMesh as any)?.userData;
+          if (meshUd) {
+            if (Array.isArray(meshUd.decorTwinkles)) {
+              meshUd.decorTwinkles.forEach((tw: any) => {
+                const wave = 0.5 + 0.5 * Math.sin(now * tw.speed + tw.phase);
+                tw.mat.emissiveIntensity = tw.minIntensity + (tw.maxIntensity - tw.minIntensity) * wave;
+              });
+            }
+            if (Array.isArray(meshUd.decorPulses)) {
+              meshUd.decorPulses.forEach((dp: any) => {
+                dp.mesh.scale.setScalar(dp.baseScale + Math.sin(now * dp.speed + dp.phase) * dp.amp);
+                if (dp.spinY) dp.mesh.rotation.y = now * dp.spinY;
+              });
+            }
+          }
+
           const dist = ctx.camBaseDist / Math.max(0.45, Math.min(2.6, zoomFactorRef.current));
           const cosP = Math.cos(orb.pitch);
           camera.position.set(

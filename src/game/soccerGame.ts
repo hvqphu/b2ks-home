@@ -250,6 +250,7 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
     const fbRoot = getActiveFbRoot();
     roomState.rev = (roomState.rev || 0) + revBump;
     roomState.updatedAt = Math.max(now, (roomState.updatedAt || 0) + 1);
+    if (slug === 'demo' || slug.startsWith('demo_')) return;
     try {
       localStorage.setItem(`${LOCAL_SOCCER_ROOM_KEY}_${slug}`, JSON.stringify(roomState));
     } catch {
@@ -268,14 +269,16 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
   function pushPenaltyPick(role: 'shot' | 'save', payload: PenaltyPickPayload) {
     const slug = getActiveSlug();
     const fbRoot = getActiveFbRoot();
+    if (role === 'shot') remoteShotPayload = payload;
+    else remoteSavePayload = payload;
+    if (slug === 'demo' || slug.startsWith('demo_')) return;
+
     const localKey = role === 'shot' ? `${LOCAL_PEN_SHOT_KEY}_${slug}` : `${LOCAL_PEN_SAVE_KEY}_${slug}`;
     try {
       localStorage.setItem(localKey, JSON.stringify(payload));
     } catch {
       // ignore
     }
-    if (role === 'shot') remoteShotPayload = payload;
-    else remoteSavePayload = payload;
 
     const fb = deps.getFirebaseUrl();
     if (fb) {
@@ -919,26 +922,28 @@ export function createSoccerMiniGame(deps: SoccerEngineDeps) {
     roomState.updatedAt = nextTs;
 
     const slug = getActiveSlug();
-    const fbRoot = getActiveFbRoot();
-    try {
-      localStorage.setItem(`${LOCAL_SOCCER_ROOM_KEY}_${slug}`, JSON.stringify(roomState));
-    } catch {
-      // ignore
-    }
-    const fb = deps.getFirebaseUrl();
-    if (fb) {
-      Promise.all([
-        fetch(`${fb}/${fbRoot}/soccer_room/readyMap/${encodeURIComponent(mySid)}.json`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(nextReady)
-        }),
-        fetch(`${fb}/${fbRoot}/soccer_room.json`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ rev: nextRev, updatedAt: nextTs })
-        })
-      ]).catch(() => {});
+    if (slug !== 'demo' && !slug.startsWith('demo_')) {
+      const fbRoot = getActiveFbRoot();
+      try {
+        localStorage.setItem(`${LOCAL_SOCCER_ROOM_KEY}_${slug}`, JSON.stringify(roomState));
+      } catch {
+        // ignore
+      }
+      const fb = deps.getFirebaseUrl();
+      if (fb) {
+        Promise.all([
+          fetch(`${fb}/${fbRoot}/soccer_room/readyMap/${encodeURIComponent(mySid)}.json`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(nextReady)
+          }),
+          fetch(`${fb}/${fbRoot}/soccer_room.json`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ rev: nextRev, updatedAt: nextTs })
+          })
+        ]).catch(() => {});
+      }
     }
 
     lastLobbySignature = '';
