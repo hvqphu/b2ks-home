@@ -361,6 +361,15 @@ export const DEFAULT_ACTIVITY_CONFIGS: Record<ActivityConfigId, ActivityConfigIt
     enabled: true,
     maxPerDay: 10,
     unitLabel: '⭐/câu'
+  },
+  coffee_shop_work: {
+    id: 'coffee_shop_work',
+    label: '☕ Thử Việc Quán Cà Phê (Cozy Brew)',
+    desc: 'Hoàn thành cả 4 bước phục vụ khách tại Quán Cà Phê (Nhận order, Thu ngân, Pha chế, Giao món) để nhận sao mỗi ngày',
+    reward: 3,
+    enabled: true,
+    maxPerDay: 5,
+    unitLabel: '⭐/đơn'
   }
 };
 
@@ -635,7 +644,8 @@ export const NEIGHBORHOOD_LOCATIONS: NavDestination[] = [
   { id: 'magic_portal', name: 'Cánh Cửa Thần Kỳ', icon: '🌀', category: 'play' as const, x: MAGIC_PORTAL_POS.x, y: MAGIC_PORTAL_POS.y, color: '#8B5CF6' },
   { id: 'soccer', name: 'Sân Bóng Đá B2KS', icon: '⚽', category: 'play' as const, x: SOCCER_PITCH_POS.x, y: SOCCER_PITCH_POS.y, color: '#15803D' },
   { id: 'mini_garage', name: 'Mini Garage', icon: '🔧', category: 'shop' as const, x: 2140, y: 2240, color: '#EA580C' },
-  { id: 'parking_lot', name: 'Bãi Đỗ Xe B2KS', icon: '🅿️', category: 'play' as const, x: 2510, y: 2240, color: '#0284C7' }
+  { id: 'parking_lot', name: 'Bãi Đỗ Xe B2KS', icon: '🅿️', category: 'play' as const, x: 2510, y: 2240, color: '#0284C7' },
+  { id: 'coffee_shop', name: 'Quán Cà Phê Cozy Brew', icon: '☕', category: 'play' as const, x: 3490, y: 645, color: '#D97706' }
 ];
 
 export const DEFAULT_MEMBER_AGES: Record<string, number> = {
@@ -1094,7 +1104,6 @@ export const MAP_STATIC_LANDMARKS = [
 
 export const DEFAULT_DECORATIVE_BUILDINGS: DecorativeBuildingItem[] = [
   { id: 'dec_e1', name: 'Chung Cư Đông 1', icon: '🏢', variant: 'apt_tall', paletteId: 'sky', x: 3160, y: 580, rotY: 0, floors: 4 },
-  { id: 'dec_e2', name: 'Quán Cà Phê Phố', icon: '☕', variant: 'cafe', paletteId: 'sunset', x: 3490, y: 580, rotY: 0, floors: 2 },
   { id: 'dec_e3', name: 'Tháp Kính Studio', icon: '🏙️', variant: 'studio_glass', paletteId: 'indigo', x: 3160, y: 1005, rotY: Math.PI, floors: 5 },
   { id: 'dec_e4', name: 'Tiệm Bánh Ngọt', icon: '🥐', variant: 'bakery_shop', paletteId: 'amber', x: 3490, y: 1005, rotY: Math.PI, floors: 2 },
   { id: 'dec_e5', name: 'Nhà Kính Tiệm Hoa', icon: '💐', variant: 'flower_shop', paletteId: 'emerald', x: 3160, y: 1175, rotY: 0, floors: 1 },
@@ -1167,7 +1176,8 @@ export const TERRAIN_LAYOUT_CONFIGS: Record<MapTerrainTheme, TerrainLayoutConfig
         NEIGHBORHOOD_LOCATIONS.map((l) => [l.id, { x: l.x, y: l.y, rotY: 0, shape: 'classic' }])
       ),
       mini_garage: { x: 2140, y: 2240, rotY: Math.PI, shape: 'modern' },
-      parking_lot: { x: 2510, y: 2240, rotY: Math.PI, shape: 'modern' }
+      parking_lot: { x: 2510, y: 2240, rotY: Math.PI, shape: 'modern' },
+      coffee_shop: { x: 3490, y: 645, rotY: 0, shape: 'classic' }
     },
     defaultLandmarks: {
       leaderboard: { x: 740, y: 970, rotY: 0 },
@@ -1225,7 +1235,8 @@ export const TERRAIN_LAYOUT_CONFIGS: Record<MapTerrainTheme, TerrainLayoutConfig
       salon: { x: 1480, y: 1860, rotY: 0, shape: 'classic' },
       flea_market: { x: 1920, y: 1860, rotY: 0, shape: 'pavilion' },
       mini_garage: { x: 2360, y: 1860, rotY: 0, shape: 'modern' },
-      parking_lot: { x: 2780, y: 1810, rotY: 0, shape: 'modern' }
+      parking_lot: { x: 2780, y: 1810, rotY: 0, shape: 'modern' },
+      coffee_shop: { x: 390, y: 1205, rotY: Math.PI / 2, shape: 'classic' }
     },
     defaultLandmarks: {
       billboard_1: { x: 1500, y: 520, rotY: 0 },
@@ -1234,7 +1245,6 @@ export const TERRAIN_LAYOUT_CONFIGS: Record<MapTerrainTheme, TerrainLayoutConfig
     },
     defaultDecor: [
       { id: 'dec_lh1', name: 'Nhà Vườn Đồi Tây', icon: '🏘️', variant: 'cottage', paletteId: 'amber', x: 390, y: 840, rotY: Math.PI / 2, floors: 1 },
-      { id: 'dec_lh2', name: 'Cà Phê Đỉnh Đồi', icon: '☕', variant: 'cafe', paletteId: 'sunset', x: 390, y: 1140, rotY: Math.PI / 2, floors: 2 },
       { id: 'dec_lh3', name: 'Tiệm Bánh Cao Nguyên', icon: '🥐', variant: 'bakery_shop', paletteId: 'rose', x: 390, y: 1720, rotY: Math.PI / 2, floors: 2 },
       { id: 'dec_lh4', name: 'Tháp Đồng Hồ Đông', icon: '🕰️', variant: 'clock_tower', paletteId: 'stone', x: 3500, y: 920, rotY: -Math.PI / 2, floors: 4 },
       { id: 'dec_lh5', name: 'Nhà Kính Hoa Rừng', icon: '💐', variant: 'flower_shop', paletteId: 'emerald', x: 3500, y: 1180, rotY: -Math.PI / 2, floors: 1 },
@@ -1326,7 +1336,8 @@ export const TERRAIN_LAYOUT_CONFIGS: Record<MapTerrainTheme, TerrainLayoutConfig
       zoo: { x: 1020, y: 2340, rotY: Math.PI, shape: 'pavilion' },
       soccer: { x: 2360, y: 2330, rotY: 0, shape: 'classic' },
       mini_garage: { x: 640, y: 2340, rotY: Math.PI, shape: 'modern' },
-      parking_lot: { x: 1520, y: 2290, rotY: Math.PI, shape: 'modern' }
+      parking_lot: { x: 1520, y: 2290, rotY: Math.PI, shape: 'modern' },
+      coffee_shop: { x: 960, y: 1205, rotY: Math.PI / 2, shape: 'classic' }
     },
     defaultLandmarks: {
       billboard_1: { x: 1560, y: 520, rotY: 0 },
@@ -1334,7 +1345,6 @@ export const TERRAIN_LAYOUT_CONFIGS: Record<MapTerrainTheme, TerrainLayoutConfig
       leaderboard: { x: 1380, y: 2290, rotY: Math.PI }
     },
     defaultDecor: [
-      { id: 'dec_lk1', name: 'Quán Cà Phê Bờ Tây', icon: '☕', variant: 'cafe', paletteId: 'sunset', x: 960, y: 1140, rotY: Math.PI / 2, floors: 2 },
       { id: 'dec_lk2', name: 'Chòi Ngắm Hồ Tây', icon: '⛩️', variant: 'gazebo', paletteId: 'amber', x: 960, y: 1740, rotY: Math.PI / 2, floors: 1 },
       { id: 'dec_lk3', name: 'Nhà Kính Ven Hồ Đông', icon: '💐', variant: 'flower_shop', paletteId: 'emerald', x: 2940, y: 1140, rotY: -Math.PI / 2, floors: 1 },
       { id: 'dec_lk4', name: 'Tiệm Bánh Bến Thuyền', icon: '🥐', variant: 'bakery_shop', paletteId: 'rose', x: 2940, y: 1740, rotY: -Math.PI / 2, floors: 2 },
@@ -1417,7 +1427,8 @@ export const TERRAIN_LAYOUT_CONFIGS: Record<MapTerrainTheme, TerrainLayoutConfig
       pet_shop: { x: 3040, y: 2300, rotY: 0, shape: 'classic' },
       salon: { x: 3340, y: 2300, rotY: 0, shape: 'modern' },
       mini_garage: { x: 2480, y: 2310, rotY: 0, shape: 'modern' },
-      parking_lot: { x: 3560, y: 2260, rotY: Math.PI, shape: 'modern' }
+      parking_lot: { x: 3560, y: 2260, rotY: Math.PI, shape: 'modern' },
+      coffee_shop: { x: 380, y: 1255, rotY: 0, shape: 'classic' }
     },
     defaultLandmarks: {
       billboard_1: { x: 600, y: 520, rotY: 0 },
@@ -1425,7 +1436,6 @@ export const TERRAIN_LAYOUT_CONFIGS: Record<MapTerrainTheme, TerrainLayoutConfig
       leaderboard: { x: 1940, y: 530, rotY: 0 }
     },
     defaultDecor: [
-      { id: 'dec_rv1', name: 'Quán Cà Phê Bờ Bắc', icon: '☕', variant: 'cafe', paletteId: 'sunset', x: 380, y: 1190, rotY: 0, floors: 2 },
       { id: 'dec_rv2', name: 'Chòi Ngắm Sông Giữa', icon: '⛩️', variant: 'gazebo', paletteId: 'amber', x: 2380, y: 1755, rotY: Math.PI, floors: 1 },
       { id: 'dec_rv3', name: 'Nhà Kính Bến Du Thuyền', icon: '💐', variant: 'flower_shop', paletteId: 'emerald', x: 2380, y: 1150, rotY: 0, floors: 1 },
       { id: 'dec_rv4', name: 'Chung Cư Ven Sông', icon: '🏢', variant: 'apt_tall', paletteId: 'sky', x: 3500, y: 1030, rotY: 0, floors: 4 },
@@ -1505,7 +1515,8 @@ export const TERRAIN_LAYOUT_CONFIGS: Record<MapTerrainTheme, TerrainLayoutConfig
       magic_portal: { x: 2480, y: 2140, rotY: 0, shape: 'pavilion' },
       zoo: { x: 3120, y: 2160, rotY: 0, shape: 'pavilion' },
       mini_garage: { x: 1140, y: 2220, rotY: Math.PI, shape: 'modern' },
-      parking_lot: { x: 1560, y: 2220, rotY: Math.PI / 2, shape: 'modern' }
+      parking_lot: { x: 1560, y: 2220, rotY: Math.PI / 2, shape: 'modern' },
+      coffee_shop: { x: 1460, y: 1185, rotY: 0.5, shape: 'classic' }
     },
     defaultLandmarks: {
       billboard_1: { x: 1360, y: 520, rotY: 0 },
@@ -1514,7 +1525,6 @@ export const TERRAIN_LAYOUT_CONFIGS: Record<MapTerrainTheme, TerrainLayoutConfig
     },
     defaultDecor: [
       { id: 'dec_wp1', name: 'Nhà Vườn Tây Bắc', icon: '🏘️', variant: 'cottage', paletteId: 'rose', x: 880, y: 920, rotY: 0.4, floors: 1 },
-      { id: 'dec_wp2', name: 'Quán Cà Phê Hoa Đào', icon: '☕', variant: 'cafe', paletteId: 'sunset', x: 1460, y: 1120, rotY: 0.5, floors: 2 },
       { id: 'dec_wp3', name: 'Tháp Đồng Hồ Đông Bắc', icon: '🕰️', variant: 'clock_tower', paletteId: 'stone', x: 2420, y: 1120, rotY: -0.5, floors: 4 },
       { id: 'dec_wp4', name: 'Nhà Kính Tiệm Hoa', icon: '💐', variant: 'flower_shop', paletteId: 'emerald', x: 3100, y: 910, rotY: 0, floors: 1 },
       { id: 'dec_wp5', name: 'Chòi Trà Cổ Tích', icon: '⛩️', variant: 'gazebo', paletteId: 'amber', x: 1460, y: 1780, rotY: 2.5, floors: 1 },
@@ -2215,6 +2225,8 @@ const VALID_DECOR_VARIANTS = new Set<DecorativeBuildingVariant>([
   'xmas_tree', 'xmas_snowman', 'xmas_sleigh'
 ]);
 
+const LEGACY_UPGRADED_CAFE_IDS = new Set(['dec_e2', 'dec_lh2', 'dec_lk1', 'dec_rv1', 'dec_wp2']);
+
 export function normalizeDecorativeBuildings(raw?: unknown): DecorativeBuildingItem[] {
   if (!Array.isArray(raw)) return DEFAULT_DECORATIVE_BUILDINGS.map((d) => ({ ...d }));
   const paletteIds = new Set(DECORATIVE_COLOR_PALETTES.map((p) => p.id));
@@ -2222,6 +2234,8 @@ export function normalizeDecorativeBuildings(raw?: unknown): DecorativeBuildingI
   raw.forEach((item, idx) => {
     if (!item || typeof item !== 'object') return;
     const obj = item as Partial<DecorativeBuildingItem>;
+    const cleanId = String(obj.id || `dec_${idx}_${Date.now()}`).slice(0, 64);
+    if (LEGACY_UPGRADED_CAFE_IDS.has(cleanId)) return;
     const variant: DecorativeBuildingVariant = VALID_DECOR_VARIANTS.has(obj.variant as DecorativeBuildingVariant)
       ? (obj.variant as DecorativeBuildingVariant)
       : 'apt_tall';
@@ -2236,7 +2250,7 @@ export function normalizeDecorativeBuildings(raw?: unknown): DecorativeBuildingI
     const rawRot = Number(obj.rotY);
     const rotY = Number.isFinite(rawRot) ? rawRot : 0;
     out.push({
-      id: String(obj.id || `dec_${idx}_${Date.now()}`).slice(0, 64),
+      id: cleanId,
       name: String(obj.name || tmpl.name).trim().slice(0, 48) || tmpl.name,
       icon: String(obj.icon || tmpl.icon).slice(0, 8) || tmpl.icon,
       variant,
@@ -2357,8 +2371,10 @@ export function getBuildingFootprint(idOrVariant: string, kind: 'functional' | '
       return { widthPx: 290, depthPx: 190, baseOffsetY: 0, localCenterY: 0 };
     case 'magic_portal':
       return { widthPx: 188, depthPx: 188, baseOffsetY: 0, localCenterY: 0, isRound: true };
+    case 'coffee_shop':
+      return { widthPx: 224, depthPx: 160, baseOffsetY: 65, localCenterY: 10 };
     default:
-      // All standard shop buildings (supermarket, cross_world, pet_shop, arcade, lab, english_center, fashion, salon, mini_garage)
+      // All standard shop buildings (supermarket, cross_world, pet_shop, arcade, lab, english_center, fashion, salon, mini_garage, coffee_shop)
       return { widthPx: 224, depthPx: 160, baseOffsetY: 65, localCenterY: 10 };
   }
 }

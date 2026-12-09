@@ -18,6 +18,7 @@ import { MagicPortalModal } from './components/MagicPortalModal';
 import { FeedbackModal } from './components/FeedbackModal';
 import { SettingsModal } from './components/SettingsModal';
 import { MiniGarageModal } from './components/MiniGarageModal';
+import { CoffeeShopModal } from './components/CoffeeShopModal';
 
 export default function App() {
   const [activeModal, setActiveModal] = useState<ActiveReactModal>(null);
@@ -192,6 +193,9 @@ export default function App() {
       )}
       {bridge && unlocked && activeModal === 'mini_garage' && (
         <MiniGarageModal bridge={bridge} onClose={close} />
+      )}
+      {bridge && unlocked && activeModal === 'coffee_shop' && (
+        <CoffeeShopModal bridge={bridge} onClose={close} />
       )}
       {bridge && unlocked && activeModal === 'admin_announcement' && (() => {
         const ann = bridge.getAdminAnnouncement?.();

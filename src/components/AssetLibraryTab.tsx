@@ -429,6 +429,13 @@ const BUILDING_CATALOG_DEFS: Array<{
     desc: 'Xưởng mua bộ phận và lắp ghép xe tự chế chạy ngoài khu phố cho mọi thành viên',
   },
   {
+    id: 'coffee_shop',
+    subkind: 'shop',
+    name: '☕ Quán Cà Phê Cozy Brew',
+    groupLabel: 'Công trình Khu phố',
+    desc: 'Quán cà phê ấm áp nơi thử việc Barista qua 4 bước: Nhận order, Thu ngân, Pha chế & Giao món',
+  },
+  {
     id: 'eng_park',
     subkind: 'outdoor',
     name: '💬 Công Viên Tiếng Anh',

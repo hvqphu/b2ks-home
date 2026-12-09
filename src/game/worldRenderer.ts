@@ -1166,7 +1166,8 @@ export interface ShopBuildingConfig {
     | 'zoo'
     | 'pet_shop'
     | 'church'
-    | 'mini_garage';
+    | 'mini_garage'
+    | 'coffee_shop';
   title: string;
   shape?: BuildingShape;
   npcName: string;
@@ -1844,6 +1845,55 @@ export function drawShopBuilding(
     ctx.font = '18px Arial';
     ctx.fillText('🔧', x - 80, y - 10);
     ctx.fillText('🛞', x + 80, y - 10);
+  } else if (type === 'coffee_shop') {
+    // Cozy Brew Coffee Shop - Warm cream & mint storefront with striped patio umbrellas
+    ctx.fillStyle = '#FFFBEB';
+    ctx.beginPath(); ctx.roundRect(x - 106, y - 66, 212, 128, [12, 12, 4, 4]); ctx.fill(); ctx.stroke();
+
+    // Roasted coffee roof fascia + mint trim
+    ctx.fillStyle = '#78350F';
+    ctx.beginPath(); ctx.roundRect(x - 112, y - 104, 224, 34, 10); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#A7F3D0';
+    ctx.fillRect(x - 106, y - 70, 212, 7);
+    ctx.fillStyle = '#FEF3C7';
+    ctx.font = 'bold 11.5px Fredoka, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(config.title, x, y - 82);
+
+    // Rooftop coffee cup emblem
+    ctx.fillStyle = '#D97706';
+    ctx.beginPath(); ctx.roundRect(x - 56, y - 124, 112, 20, 9); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 10px Fredoka, sans-serif';
+    ctx.fillText('☕ COZY BREW', x, y - 110);
+
+    // Striped Café Awning
+    for (let i = 0; i < 8; i++) {
+      ctx.fillStyle = i % 2 === 0 ? '#D97706' : '#FFF7ED';
+      ctx.beginPath();
+      ctx.roundRect(x - 102 + i * 25.5, y - 63, 25.5, 18, [0, 0, 7, 7]);
+      ctx.fill(); ctx.stroke();
+    }
+
+    // Center wood glass door + pastry showcase windows
+    ctx.fillStyle = '#92400E';
+    ctx.beginPath(); ctx.roundRect(x - 24, y - 24, 48, 80, 6); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = lighting.isNight ? '#FDE68A' : '#E0F2FE';
+    ctx.beginPath(); ctx.roundRect(x - 18, y - 16, 36, 42, 4); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(x - 88, y - 36, 52, 50, 8); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(x + 36, y - 36, 52, 50, 8); ctx.fill(); ctx.stroke();
+    ctx.font = '18px Arial';
+    ctx.fillText('🥐', x - 62, y - 4);
+    ctx.fillText('🧋', x + 62, y - 4);
+
+    // 3 Patio umbrellas on front terrace (coral, sky blue, sunny yellow)
+    const uCols = ['#EF4444', '#38BDF8', '#FACC15'];
+    [-68, 0, 68].forEach((ox, idx) => {
+      ctx.fillStyle = uCols[idx];
+      ctx.beginPath(); ctx.arc(x + ox, y + 66, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath(); ctx.arc(x + ox, y + 66, 5, 0, Math.PI * 2); ctx.fill();
+    });
   }
 
   ctx.restore();
@@ -2796,6 +2846,18 @@ export function drawNeighborhoodWorld(
       shape: garage.shape,
       npcName: 'Thợ Máy Tí', npcHairStyle: 'spiky', npcHairColor: '#1E293B',
       npcShirtColor: '#EA580C', npcShirtPattern: 'collar', npcPantsColor: '#334155', npcPantsStyle: 'pants', npcOutfit: '🧢'
+    }, lighting);
+  }
+
+  // 11C. COZY BREW COFFEE SHOP
+  if (byId.has('coffee_shop')) {
+    const cafe = getLoc('coffee_shop', 3490, 645);
+    drawShopBuilding(ctx, cafe.x, cafe.y - 65, {
+      buildingType: 'coffee_shop',
+      title: '☕ COZY BREW COFFEE',
+      shape: cafe.shape,
+      npcName: 'Barista Bông', npcHairStyle: 'ponytail', npcHairColor: '#78350F',
+      npcShirtColor: '#15803D', npcShirtPattern: 'collar', npcPantsColor: '#451A03', npcPantsStyle: 'skirt', npcOutfit: '☕'
     }, lighting);
   }
 

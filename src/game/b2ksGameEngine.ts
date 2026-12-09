@@ -15,6 +15,7 @@ import {
   BibleQuizProgress,
   BillboardSettings,
   BuildingLayoutOverride,
+  CoffeeShopProgress,
   CrossWorldRequest,
   CustomLabItem,
   DecorativeBuildingItem,
@@ -116,6 +117,7 @@ import {
   resolveEditableLandmarks,
   resolveNeighborhoodLocations
 } from './constants';
+import { getBaristaLevelInfo } from './coffeeShopData';
 import {
   GARAGE_MAX_SAVED_VEHICLES,
   GARAGE_PARTS_BY_ID,
@@ -616,6 +618,7 @@ export function initB2KSGameEngine() {
       m.inventory || [], m.vouchers || [], m.customLabItems || [], m.roomSlots || {}, m.roomSlotSpecs || {},
       m.roomDecor || [], m.roomDecorSpecs || {}, m.pets || [], m.activePetId ?? null, m.petAccessories || [],
       m.petFoodInventory || {}, m.unlockedZooAnimals || [], m.englishProgress || {}, m.bibleProgress || {},
+      m.coffeeShopProgress || {},
       m.englishQuizHistory?.length || 0, m.unlockedAchievements?.length || 0, m.completedTaskCount || 0,
       m.speakingLevel || 1, m.speakingStreak || 0, m.helperRobot || null,
       m.ownedGarageParts || [], m.garageVehicles || [], m.activeVehicleId ?? null, m.parkedVehicleSlots || {},
@@ -3061,6 +3064,7 @@ export function initB2KSGameEngine() {
       }
     });
     m.bibleProgress = normalizeBibleProgress(m.bibleProgress);
+    m.coffeeShopProgress = normalizeCoffeeShopProgress(m.coffeeShopProgress);
     if (!Array.isArray(m.pets)) m.pets = [];
     m.pets.forEach((p) => {
       if (!p.variant) p.variant = 'classic';
@@ -3301,6 +3305,19 @@ export function initB2KSGameEngine() {
       state.decorativeBuildings = normalizeDecorativeBuildings(state.decorativeBuildings);
       state.decorativeBuildingsInitialized = true;
     }
+    const LEGACY_PRIMARY_CAFE_IDS = new Set(['dec_e2', 'dec_lh2', 'dec_lk1', 'dec_rv1', 'dec_wp2']);
+    const legacyPrimaryCafe = (state.decorativeBuildings || []).find((db) => LEGACY_PRIMARY_CAFE_IDS.has(db.id));
+    if (legacyPrimaryCafe) {
+      if (!state.buildingLayouts.coffee_shop) {
+        state.buildingLayouts.coffee_shop = {
+          x: legacyPrimaryCafe.x,
+          y: Math.min(STREET_WORLD.height - 90, legacyPrimaryCafe.y + 65),
+          rotY: legacyPrimaryCafe.rotY || 0,
+          shape: 'classic'
+        };
+      }
+      state.decorativeBuildings = (state.decorativeBuildings || []).filter((db) => !LEGACY_PRIMARY_CAFE_IDS.has(db.id));
+    }
     if (typeof state.decorativeBuildingsUpdatedAt !== 'number') state.decorativeBuildingsUpdatedAt = 0;
     if (typeof state.billboardText !== 'string' || !state.billboardText.trim()) {
       state.billboardText = DEFAULT_BILLBOARD_TEXT;
@@ -3525,6 +3542,54 @@ export function initB2KSGameEngine() {
     };
   }
 
+  function normalizeCoffeeShopProgress(raw?: CoffeeShopProgress): CoffeeShopProgress {
+    const today = new Date().toDateString();
+    if (raw && typeof raw === 'object') {
+      const xp = Math.max(0, Math.round(Number(raw.xp) || 0));
+      const sameDay = raw.dailyDate === today;
+      const totalOrders = Math.max(0, Math.round(Number(raw.totalOrders) || 0));
+      const perfectOrders = Math.max(0, Math.min(totalOrders, Math.round(Number(raw.perfectOrders) || 0)));
+      return {
+        level: getBaristaLevelInfo(xp).level,
+        xp,
+        totalOrders,
+        perfectOrders,
+        dailyDate: today,
+        dailyRewardCount: sameDay ? Math.max(0, Math.round(Number(raw.dailyRewardCount) || 0)) : 0,
+        dailyStarsEarned: sameDay ? Math.max(0, Math.round(Number(raw.dailyStarsEarned) || 0)) : 0,
+        updatedAt: sanitizeSyncTs(raw.updatedAt)
+      };
+    }
+    return {
+      level: 1,
+      xp: 0,
+      totalOrders: 0,
+      perfectOrders: 0,
+      dailyDate: today,
+      dailyRewardCount: 0,
+      dailyStarsEarned: 0,
+      updatedAt: 0
+    };
+  }
+
+  function mergeCoffeeShopProgress(a?: CoffeeShopProgress, b?: CoffeeShopProgress): CoffeeShopProgress {
+    const na = normalizeCoffeeShopProgress(a);
+    const nb = normalizeCoffeeShopProgress(b);
+    const xp = Math.max(na.xp, nb.xp);
+    const totalOrders = Math.max(na.totalOrders, nb.totalOrders);
+    const perfectOrders = Math.min(totalOrders, Math.max(na.perfectOrders, nb.perfectOrders));
+    return {
+      level: getBaristaLevelInfo(xp).level,
+      xp,
+      totalOrders,
+      perfectOrders,
+      dailyDate: na.dailyDate || nb.dailyDate || new Date().toDateString(),
+      dailyRewardCount: Math.max(na.dailyRewardCount || 0, nb.dailyRewardCount || 0),
+      dailyStarsEarned: Math.max(na.dailyStarsEarned || 0, nb.dailyStarsEarned || 0),
+      updatedAt: Math.max(sanitizeSyncTs(na.updatedAt), sanitizeSyncTs(nb.updatedAt))
+    };
+  }
+
   function mergeBibleProgress(a?: BibleQuizProgress, b?: BibleQuizProgress): BibleQuizProgress {
     const na = normalizeBibleProgress(a);
     const nb = normalizeBibleProgress(b);
@@ -3718,6 +3783,7 @@ export function initB2KSGameEngine() {
           englishQuizHistory: mergeQuizHistory(prev?.englishQuizHistory || [], m.englishQuizHistory || []),
           englishProgress: mergeEnglishProgressMaps(prev?.englishProgress, m.englishProgress),
           bibleProgress: mergeBibleProgress(prev?.bibleProgress, m.bibleProgress),
+          coffeeShopProgress: mergeCoffeeShopProgress(prev?.coffeeShopProgress, m.coffeeShopProgress),
           comicReadStats: {
             ...(m.comicReadStats || { date: new Date().toDateString(), count: 0, lastReadAt: 0, completedIds: [] }),
             completedIds: unionStringLists(prev?.comicReadStats?.completedIds || [], m.comicReadStats?.completedIds || [])
@@ -3785,6 +3851,9 @@ export function initB2KSGameEngine() {
         }
         if (entry.bibleProgress) {
           m.bibleProgress = mergeBibleProgress(m.bibleProgress, entry.bibleProgress);
+        }
+        if (entry.coffeeShopProgress) {
+          m.coffeeShopProgress = mergeCoffeeShopProgress(m.coffeeShopProgress, entry.coffeeShopProgress);
         }
         if (Array.isArray(entry.unlockedAchievements)) {
           m.unlockedAchievements = mergeAchievementsList(m.unlockedAchievements, entry.unlockedAchievements);
@@ -5210,7 +5279,7 @@ export function initB2KSGameEngine() {
   }
 
   function openReactModal(modal: ActiveReactModal) {
-    const ALLOWED_VISITING_REACT: Set<ActiveReactModal> = new Set(['magic_portal', 'admin_announcement', 'flea_market', 'feedback', 'settings']);
+    const ALLOWED_VISITING_REACT: Set<ActiveReactModal> = new Set(['magic_portal', 'admin_announcement', 'flea_market', 'feedback', 'settings', 'coffee_shop']);
     if (isVisitingWorld() && modal && !ALLOWED_VISITING_REACT.has(modal)) {
       guardRestrictedWhileVisiting();
       return;
@@ -11553,6 +11622,134 @@ export function initB2KSGameEngine() {
           : `💡 Chưa chính xác rồi — hãy mở Kinh Thánh sách ${q.bookEn} (${q.bookVi}) để tìm nhé!`
       };
     },
+    getCoffeeShopConfig: () => {
+      const cfg = getActivityConfig('coffee_shop_work');
+      return {
+        reward: Math.max(0, Math.round(Number(cfg.reward ?? 3))),
+        maxPerDay: Math.max(1, Math.round(Number(cfg.maxPerDay ?? 5))),
+        enabled: cfg.enabled !== false
+      };
+    },
+    submitCoffeeOrderResult: (payload) => {
+      if (isVisitingWorld()) {
+        return {
+          ok: false,
+          awarded: 0,
+          baseAwarded: 0,
+          perfectBonus: 0,
+          dailyCapReached: false,
+          dailyRewardCount: 0,
+          dailyMaxPerDay: 0,
+          dailyStarsEarned: 0,
+          newXp: 0,
+          newLevel: 1,
+          leveledUp: false,
+          levelTitle: getBaristaLevelInfo(0).title,
+          msg: 'Khách tham quan chỉ ngồi thưởng thức đồ uống tại quán, không thử việc nhận sao.'
+        };
+      }
+
+      const me = getCurrentUser();
+      ensureMemberProps(me);
+      const prog = normalizeCoffeeShopProgress(me.coffeeShopProgress);
+      me.coffeeShopProgress = prog;
+      const prevLevel = prog.level || 1;
+
+      const cfg = getActivityConfig('coffee_shop_work');
+      const rewardEnabled = cfg.enabled !== false && (cfg.reward ?? 3) > 0;
+      const baseUnitReward = Math.max(0, Math.round(Number(cfg.reward ?? 3)));
+      const maxPerDay = Math.max(1, Math.round(Number(cfg.maxPerDay ?? 5)));
+
+      const mistakes = Math.max(0, Math.round(Number(payload.mistakes) || 0));
+      const isPerfect = mistakes === 0;
+      const now = Date.now();
+
+      let baseAwarded = 0;
+      let perfectBonus = 0;
+      let actualAwarded = 0;
+      const prevDailyCount = prog.dailyRewardCount || 0;
+      const canEarnToday = rewardEnabled && prevDailyCount < maxPerDay;
+
+      if (canEarnToday) {
+        baseAwarded = baseUnitReward;
+        perfectBonus = isPerfect ? 1 : 0;
+        const rawGain = baseAwarded + perfectBonus;
+        if (!isParent(me)) {
+          me.points += rawGain;
+          actualAwarded = rawGain;
+        } else {
+          actualAwarded = addParentPointsWithAllowanceCap(me, rawGain);
+        }
+        me.pointsUpdatedAt = now;
+        prog.dailyRewardCount = prevDailyCount + 1;
+        prog.dailyStarsEarned = (prog.dailyStarsEarned || 0) + actualAwarded;
+      }
+
+      const xpGain = 10 + (isPerfect ? 5 : 0);
+      prog.xp = (prog.xp || 0) + xpGain;
+      prog.totalOrders = (prog.totalOrders || 0) + 1;
+      if (isPerfect) prog.perfectOrders = (prog.perfectOrders || 0) + 1;
+      const lvlInfo = getBaristaLevelInfo(prog.xp);
+      prog.level = lvlInfo.level;
+      prog.updatedAt = now;
+      const leveledUp = lvlInfo.level > prevLevel;
+      const dailyCapReached = rewardEnabled && (prog.dailyRewardCount || 0) >= maxPerDay;
+
+      me.coffeeShopProgress = prog;
+      me.memberUpdatedAt = now;
+      touchMemberData(me, now);
+
+      logActivity({
+        memberId: me.id,
+        memberName: me.name,
+        action: 'coffee_work',
+        detail:
+          actualAwarded > 0
+            ? `Thử việc Cozy Brew (Bàn ${payload.tableId} · ${payload.customerName} · ${payload.summaryText})${isPerfect ? ' · Chuẩn 100%' : ''} (+${actualAwarded}⭐)`
+            : `Thử việc Cozy Brew (Bàn ${payload.tableId} · ${payload.customerName}) — đã đủ ${maxPerDay}/${maxPerDay} đơn thưởng hôm nay (+${xpGain} XP)`,
+        pointsDelta: actualAwarded
+      });
+
+      if (actualAwarded > 0 || leveledUp) {
+        AudioEngine.playCoin();
+        if (leveledUp || isPerfect) triggerConfetti();
+      } else {
+        AudioEngine.playSuccess();
+      }
+      triggerSpeechBubble(
+        me,
+        actualAwarded > 0 ? `Phục vụ xong Bàn ${payload.tableId}! +${actualAwarded}⭐` : `Xong đơn Bàn ${payload.tableId}! +${xpGain} XP`,
+        false
+      );
+
+      updateHUD();
+      saveGame(true);
+      notifySubscribers();
+
+      const msg = !rewardEnabled
+        ? `☕ Đã phục vụ xong ${payload.customerName} (+${xpGain} XP)!`
+        : actualAwarded > 0
+          ? isPerfect
+            ? `✨ Phục vụ hoàn hảo cho ${payload.customerName}: +${baseAwarded}⭐ + ${perfectBonus}⭐ thưởng chuẩn (+${actualAwarded}⭐ · +${xpGain} XP)!`
+            : `☕ Hoàn thành đơn Bàn ${payload.tableId}: +${actualAwarded}⭐ (+${xpGain} XP · ${prog.dailyRewardCount}/${maxPerDay} đơn hôm nay)!`
+          : `☕ Đã giao đơn cho ${payload.customerName}! Hôm nay bạn đã nhận đủ ${maxPerDay}/${maxPerDay} lượt sao, vẫn cộng +${xpGain} XP Barista!`;
+
+      return {
+        ok: true,
+        awarded: actualAwarded,
+        baseAwarded,
+        perfectBonus,
+        dailyCapReached,
+        dailyRewardCount: prog.dailyRewardCount || 0,
+        dailyMaxPerDay: maxPerDay,
+        dailyStarsEarned: prog.dailyStarsEarned || 0,
+        newXp: prog.xp,
+        newLevel: lvlInfo.level,
+        leveledUp,
+        levelTitle: lvlInfo.title,
+        msg
+      };
+    },
     adminListNeighborhoods: async () => {
       if (getActiveFamilySlug() !== 'b2ks' || getCurrentUser().role !== 'Bố') return [];
       const fbUrl = deviceConfig.firebaseUrl;
@@ -13095,6 +13292,7 @@ export function initB2KSGameEngine() {
         const pSoccer = locById.get('soccer');
         const pFlea = locById.get('flea_market');
         const pGarage = locById.get('mini_garage');
+        const pCoffee = locById.get('coffee_shop');
 
         if (pPortal) {
           const pt = getLocationEntrancePos(pPortal);
@@ -13117,6 +13315,16 @@ export function initB2KSGameEngine() {
               AudioEngine.playError();
               showToast('🚧 Hãy về khu phố của gia đình bạn để vào Xưởng Mini Garage!');
             }
+          });
+        }
+        if (pCoffee) {
+          const pt = getLocationEntrancePos(pCoffee);
+          items.push({
+            x: pt.x,
+            y: pt.y,
+            radius: 95,
+            label: `☕ Ghé Quán Cà Phê Cozy Brew ${activeBrand} (Ngồi uống 0⭐)`,
+            action: () => openReactModal('coffee_shop')
           });
         }
         if (pFlea) {
@@ -13187,6 +13395,7 @@ export function initB2KSGameEngine() {
       const pSoccer = locById.get('soccer');
       const pPortal = locById.get('magic_portal');
       const pGarage = locById.get('mini_garage');
+      const pCoffee = locById.get('coffee_shop');
 
       if (pHouse) { const pt = getLocationEntrancePos(pHouse); items.push({ x: pt.x, y: pt.y, radius: 75, label: '🏠 Vào nhà', action: () => openModal('house-modal') }); }
       if (pEngPark) { const pt = getLocationEntrancePos(pEngPark); items.push({ x: pt.x, y: pt.y, radius: 82, label: '💬 Luyện Tiếng Anh', action: () => { openContextualChatBar(`💬 Nhập câu tiếng Anh tại Công viên (${chatRewardText})...`); showToast(`💡 Hãy nhập một câu tiếng Anh để nhận ${chatRewardText}!`); } }); }
@@ -13204,6 +13413,16 @@ export function initB2KSGameEngine() {
           radius: 95,
           label: '🔧 Vào Mini Garage',
           action: () => openReactModal('mini_garage')
+        });
+      }
+      if (pCoffee) {
+        const pt = getLocationEntrancePos(pCoffee);
+        items.push({
+          x: pt.x,
+          y: pt.y,
+          radius: 95,
+          label: '☕ Vào Quán Cà Phê Cozy Brew (Thử việc)',
+          action: () => openReactModal('coffee_shop')
         });
       }
       if (pFlea) { const pt = getLocationEntrancePos(pFlea); items.push({ x: pt.x, y: pt.y, radius: 92, label: `🎪 Vào Chợ Trời ${homeBrand}`, action: () => openReactModal('flea_market') }); }
@@ -14063,6 +14282,7 @@ export function initB2KSGameEngine() {
             const mergedQuiz = mergeQuizHistory(lm.englishQuizHistory, rm.englishQuizHistory);
             const mergedEngProg = mergeEnglishProgressMaps(lm.englishProgress, rm.englishProgress);
             const mergedBibleProg = mergeBibleProgress(lm.bibleProgress, rm.bibleProgress);
+            const mergedCoffeeProg = mergeCoffeeShopProgress(lm.coffeeShopProgress, rm.coffeeShopProgress);
             const mergedComics = unionStringLists(
               lm.comicReadStats?.completedIds || [],
               rm.comicReadStats?.completedIds || []
@@ -14130,6 +14350,7 @@ export function initB2KSGameEngine() {
               rm.englishQuizHistory = mergedQuiz;
               rm.englishProgress = mergedEngProg;
               rm.bibleProgress = mergedBibleProg;
+              rm.coffeeShopProgress = mergedCoffeeProg;
               rm.customLabItems = mergedLab;
               rm.inventory = mergedInv;
               rm.ownedGarageParts = mergedGarageParts;
@@ -14220,6 +14441,7 @@ export function initB2KSGameEngine() {
                 englishQuizHistory: mergedQuiz,
                 englishProgress: mergedEngProg,
                 bibleProgress: mergedBibleProg,
+                coffeeShopProgress: mergedCoffeeProg,
                 customLabItems: mergedLab,
                 inventory: mergedInv,
                 ownedGarageParts: mergedGarageParts,
@@ -14243,6 +14465,7 @@ export function initB2KSGameEngine() {
               rm.englishQuizHistory = mergedQuiz;
               rm.englishProgress = mergedEngProg;
               rm.bibleProgress = mergedBibleProg;
+              rm.coffeeShopProgress = mergedCoffeeProg;
               rm.customLabItems = mergedLab;
               rm.inventory = mergedInv;
               rm.ownedGarageParts = mergedGarageParts;
@@ -14302,6 +14525,11 @@ export function initB2KSGameEngine() {
           const mergedBibleProg = mergeBibleProgress(m.bibleProgress, remoteM.bibleProgress);
           if (JSON.stringify(mergedBibleProg) !== JSON.stringify(m.bibleProgress)) {
             m.bibleProgress = mergedBibleProg;
+            anyStateChanged = true;
+          }
+          const mergedCoffeeProg = mergeCoffeeShopProgress(m.coffeeShopProgress, remoteM.coffeeShopProgress);
+          if (JSON.stringify(mergedCoffeeProg) !== JSON.stringify(m.coffeeShopProgress)) {
+            m.coffeeShopProgress = mergedCoffeeProg;
             anyStateChanged = true;
           }
           const mergedAch = mergeAchievementsList(m.unlockedAchievements, remoteM.unlockedAchievements);

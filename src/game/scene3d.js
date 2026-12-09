@@ -1375,6 +1375,81 @@ function buildShopBuilding3D(THREE, mats, x, z, type, shape, isNight, rotY = 0, 
     g.add(rack, spareTire);
 
     addBuildingShapeDecor3D(THREE, mats, g, shape, 9.1, 5.1, 5.2);
+  } else if (type === 'coffee_shop') {
+    // Cozy Brew Café: cream walls, sage-mint trim, warm espresso roof, steaming cup topper, & 3 striped patio umbrellas
+    const plinth = makeBox(THREE, 9.5, 0.7, 5.6, mats.get('#A7F3D0', { roughness: 0.72 }));
+    plinth.position.set(0, 0.44, -0.3);
+    const body = makeBox(THREE, 9.0, 4.1, 5.1, mats.get('#FFFBEB', { roughness: 0.74 }));
+    body.position.set(0, 2.25, -0.3);
+    const mintBand = makeBox(THREE, 9.25, 0.35, 5.3, mats.get('#6EE7B7', { roughness: 0.55 }));
+    mintBand.position.set(0, 4.12, -0.3);
+    const roofTrim = makeBox(THREE, 9.5, 0.85, 5.5, mats.get('#78350F', { roughness: 0.5 }));
+    roofTrim.position.set(0, 4.72, -0.3);
+    const roofCap = makeBox(THREE, 9.1, 0.28, 5.15, mats.get('#451A03', { roughness: 0.6 }));
+    roofCap.position.set(0, 5.24, -0.3);
+    g.add(plinth, body, mintBand, roofTrim, roofCap);
+
+    // Striped caramel-cream entrance awning
+    for (let i = 0; i < 8; i++) {
+      const stripe = makeBox(
+        THREE,
+        1.1,
+        0.26,
+        1.32,
+        mats.get(i % 2 === 0 ? '#D97706' : '#FFF7ED', { roughness: 0.52 })
+      );
+      stripe.position.set(-3.85 + i * 1.1, 3.22, 2.75);
+      stripe.rotation.x = 0.25;
+      g.add(stripe);
+    }
+
+    // Center wood glass door + flanked pastry/barista showcase windows
+    addRecessedDoor3D(THREE, mats, g, 0, 1.45, 2.25, 1.9, 2.35, mats.get('#78350F', { roughness: 0.5 }), winMat);
+    [-2.95, 2.95].forEach((wx) => addFramedWindow3D(THREE, mats, g, wx, 1.75, 2.25, 1.95, 1.45, frameMat, winMat));
+
+    // Glowing "Cozy Brew" rooftop signboard + giant coffee mug with cream foam
+    const signBoard = makeBox(
+      THREE,
+      4.6,
+      0.72,
+      0.32,
+      mats.get('#451A03', { roughness: 0.4, emissive: '#F59E0B', emissiveIntensity: isNight ? 0.58 : 0.16 })
+    );
+    signBoard.position.set(0, 5.65, 1.55);
+    const mug = makeCyl(THREE, 0.72, 0.56, 1.15, 14, mats.get('#D97706', { roughness: 0.38 }));
+    mug.position.set(-2.6, 5.88, 0.9);
+    const foam = makeSphere(THREE, 0.68, 10, 8, mats.get('#FFFBEB', { roughness: 0.45 }));
+    foam.scale.set(1, 0.45, 1);
+    foam.position.set(-2.6, 6.48, 0.9);
+    const mugHandle = new THREE.Mesh(
+      new THREE.TorusGeometry(0.32, 0.09, 8, 14),
+      mats.get('#D97706', { roughness: 0.38 })
+    );
+    mugHandle.position.set(-1.95, 5.88, 0.9);
+    g.add(signBoard, mug, foam, mugHandle);
+
+    // 3 Iconic Cozy Brew Striped Patio Umbrellas & Bistro Tables on front terrace
+    const umbrellaColors = ['#EF4444', '#38BDF8', '#FACC15'];
+    [-2.9, 0, 2.9].forEach((px, pi) => {
+      const pz = 3.65;
+      const tblTop = makeCyl(THREE, 0.62, 0.62, 0.08, 12, mats.get('#FFFBEB', { roughness: 0.45 }));
+      tblTop.position.set(px, 0.85, pz);
+      const pole = makeCyl(THREE, 0.06, 0.08, 2.35, 8, darkFrameMat);
+      pole.position.set(px, 1.25, pz);
+      const canopy = new THREE.Mesh(
+        new THREE.ConeGeometry(1.12, 0.45, 8),
+        mats.get(umbrellaColors[pi], { roughness: 0.52 })
+      );
+      canopy.position.set(px, 2.48, pz);
+      const trim = new THREE.Mesh(
+        new THREE.ConeGeometry(0.75, 0.47, 8),
+        mats.get('#FFFFFF', { roughness: 0.5 })
+      );
+      trim.position.set(px, 2.5, pz);
+      g.add(tblTop, pole, canopy, trim);
+    });
+
+    addBuildingShapeDecor3D(THREE, mats, g, shape, 9.0, 5.1, 5.1);
   } else if (type === 'zoo') {
     // Detailed Safari Zoo Compound with stone arch gate, striped awning, giraffe beside acacia tree, elephant, lion & pond
     const grassMat = mats.get('#86EFAC', { roughness: 0.88 });
@@ -11360,6 +11435,7 @@ export async function createScene3D(canvasEl) {
       { id: 'church', fx: 2345, fy: 955, type: 'church', title: 'TIN LÀNH', lightCol: '#FDE68A' },
       { id: 'zoo', fx: 820, fy: 1485, type: 'zoo', title: `🦁 Sở Thú Ảo ${brand} Zoo`, lightCol: '#FCD34D' },
       { id: 'mini_garage', fx: 2300, fy: 1990, type: 'mini_garage', title: '🔧 Mini Garage', lightCol: '#FB923C' },
+      { id: 'coffee_shop', fx: 3490, fy: 645, type: 'coffee_shop', title: '☕ Quán Cà Phê Cozy Brew', lightCol: '#FDE68A' },
     ];
     shopDefs.forEach((sd) => {
       if (!byId.has(sd.id)) return;

@@ -143,6 +143,18 @@ const SHOP_PREVIEW_PRESETS: Record<string, ShopBuildingConfig> = {
     npcPantsStyle: 'pants',
     npcOutfit: '🧢',
   },
+  coffee_shop: {
+    buildingType: 'coffee_shop',
+    title: '☕ COZY BREW COFFEE',
+    npcName: 'Barista Bông',
+    npcHairStyle: 'ponytail',
+    npcHairColor: '#78350F',
+    npcShirtColor: '#15803D',
+    npcShirtPattern: 'collar',
+    npcPantsColor: '#451A03',
+    npcPantsStyle: 'skirt',
+    npcOutfit: '☕',
+  },
 };
 
 export function renderBuilding2DDataUrl(

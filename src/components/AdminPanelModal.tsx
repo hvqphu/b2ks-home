@@ -991,14 +991,14 @@ export const AdminPanelModal: React.FC<Props> = ({ bridge, onClose }) => {
                             />
                           </label>
                         )}
-                        {(actId === 'english_chat' || actId === 'read_comic' || actId === 'bible_quiz') && (
+                        {(actId === 'english_chat' || actId === 'read_comic' || actId === 'bible_quiz' || actId === 'coffee_shop_work') && (
                           <label className="flex items-center gap-1 text-xs font-bold text-indigo-800">
                             <span>📊 Tối đa/ngày:</span>
                             <input
                               type="number"
                               min={1}
                               max={100}
-                              value={cfg.maxPerDay ?? (actId === 'read_comic' ? 5 : 10)}
+                              value={cfg.maxPerDay ?? (actId === 'read_comic' || actId === 'coffee_shop_work' ? 5 : 10)}
                               onChange={(e) =>
                                 setDraftActConfigs((prev) => ({
                                   ...prev,

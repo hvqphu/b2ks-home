@@ -704,6 +704,7 @@ export interface Member {
   speakingStreak?: number;
   speakingHistory?: SpeakingAttemptRecord[];
   bibleProgress?: BibleQuizProgress;
+  coffeeShopProgress?: CoffeeShopProgress;
   helperRobot?: HelperRobotConfig;
   pets?: OwnedPet[];
   activePetId?: string | null;
@@ -858,6 +859,7 @@ export interface ActivityLogEntry {
     | 'gift_points'
     | 'admin_points'
     | 'read_comic'
+    | 'coffee_work'
     | 'member_add'
     | 'member_remove'
     | 'member_reset_pos';
@@ -876,7 +878,8 @@ export type ActivityConfigId =
   | 'english_quiz_high_bonus'
   | 'homework_high_bonus'
   | 'read_comic'
-  | 'bible_quiz';
+  | 'bible_quiz'
+  | 'coffee_shop_work';
 
 export interface ActivityConfigItem {
   id: ActivityConfigId;
@@ -940,6 +943,84 @@ export interface BibleQuizProgress {
   totalAnswered: number;
   updatedAt?: number;
   resetAt?: number;
+}
+
+export interface CoffeeShopProgress {
+  level: number;
+  xp: number;
+  totalOrders: number;
+  perfectOrders: number;
+  dailyDate?: string;
+  dailyRewardCount?: number;
+  dailyStarsEarned?: number;
+  updatedAt?: number;
+}
+
+export type CoffeeIngredientId =
+  | 'cup'
+  | 'plate'
+  | 'espresso'
+  | 'water'
+  | 'milk'
+  | 'foam'
+  | 'matcha'
+  | 'choco'
+  | 'caramel'
+  | 'ice'
+  | 'pastry'
+  | 'butter'
+  | 'cream';
+
+export interface CoffeeMenuItem {
+  id: string;
+  nameVi: string;
+  nameEn: string;
+  category: 'coffee' | 'tea' | 'pastry';
+  icon: string;
+  accentColor: string;
+  price: number;
+  ingredients: CoffeeIngredientId[];
+  tagline: string;
+}
+
+export type CoffeeWorkStage = 'order' | 'cashier' | 'brew' | 'deliver';
+
+export interface CoffeeTableSlot {
+  id: number;
+  label: string;
+  zone: 'indoor' | 'patio';
+  xPct: number;
+  yPct: number;
+  umbrellaColor?: string;
+}
+
+export interface CoffeeCustomerOrder {
+  orderId: string;
+  customerName: string;
+  customerAvatar: string;
+  customerColor: string;
+  tableId: number;
+  items: Array<{ menuId: string; qty: number }>;
+  totalPrice: number;
+  cashGiven: number;
+  changeDue: number;
+  moodLine: string;
+}
+
+export interface CoffeeOrderSubmitResult {
+  ok: boolean;
+  awarded: number;
+  baseAwarded: number;
+  perfectBonus: number;
+  dailyCapReached: boolean;
+  dailyRewardCount: number;
+  dailyMaxPerDay: number;
+  dailyStarsEarned: number;
+  newXp: number;
+  newLevel: number;
+  leveledUp: boolean;
+  levelTitle: string;
+  msg: string;
 }
 
 export interface ZooAnimal {
@@ -1066,7 +1147,8 @@ export type ActiveReactModal =
   | 'magic_portal'
   | 'feedback'
   | 'settings'
-  | 'mini_garage';
+  | 'mini_garage'
+  | 'coffee_shop';
 
 export interface B2KSBridge {
   getState: () => B2KSState;
@@ -1208,6 +1290,15 @@ export interface B2KSBridge {
     verseVi: string;
     msg: string;
   };
+  getCoffeeShopConfig?: () => { reward: number; maxPerDay: number; enabled: boolean };
+  submitCoffeeOrderResult?: (payload: {
+    orderId: string;
+    customerName: string;
+    tableId: number;
+    itemCount: number;
+    mistakes: number;
+    summaryText: string;
+  }) => CoffeeOrderSubmitResult;
   getMaxParentPoints?: () => number;
   adminListNeighborhoods?: () => Promise<AdminNeighborhoodRecord[]>;
   adminCreateNeighborhood?: (familyName: string, dadName?: string, momName?: string) => Promise<{ ok: boolean; msg: string; slug?: string }>;
