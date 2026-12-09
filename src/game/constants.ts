@@ -352,6 +352,15 @@ export const DEFAULT_ACTIVITY_CONFIGS: Record<ActivityConfigId, ActivityConfigIt
     cooldownMs: 120 * 1000,
     maxPerDay: 5,
     unitLabel: '⭐/truyện'
+  },
+  bible_quiz: {
+    id: 'bible_quiz',
+    label: '⛪ Đố Kinh Thánh (Nhà Thờ Tin Lành)',
+    desc: 'Mỗi câu chỉ hỏi 1 lần cho đến khi trả lời đúng; giới hạn số câu có thưởng sao mỗi ngày để chống cày điểm',
+    reward: 1,
+    enabled: true,
+    maxPerDay: 10,
+    unitLabel: '⭐/câu'
   }
 };
 

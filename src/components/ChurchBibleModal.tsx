@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -29,6 +29,11 @@ interface AnswerFeedback {
   newStreak: number;
   questionCorrectCount: number;
   retired: boolean;
+  alreadyAnswered?: boolean;
+  dailyCapReached?: boolean;
+  dailyRewardCount?: number;
+  dailyMaxPerDay?: number;
+  dailyStarsEarned?: number;
   bookEn: string;
   bookVi: string;
   ref: string;
@@ -64,30 +69,44 @@ export const ChurchBibleModal: React.FC<Props> = ({ bridge, onClose }) => {
 
   const progress = user.bibleProgress || {
     correctCounts: {},
+    answeredCorrectIds: [],
     streak: 0,
     totalCorrect: 0,
     totalAnswered: 0,
     updatedAt: 0,
   };
   const correctCounts = progress.correctCounts || {};
+  const answeredCorrectSet = useMemo(() => {
+    const s = new Set<string>(progress.answeredCorrectIds || []);
+    Object.entries(correctCounts).forEach(([id, cnt]) => {
+      if ((cnt || 0) >= 1) s.add(id);
+    });
+    return s;
+  }, [correctCounts, progress.answeredCorrectIds]);
+
+  const quizCfg = bridge.getBibleQuizConfig?.() || { reward: 1, maxPerDay: 10, enabled: true };
+  const todayStr = new Date().toDateString();
+  const dailyRewardCount = progress.dailyDate === todayStr ? progress.dailyRewardCount || 0 : 0;
+  const dailyStarsEarned = progress.dailyDate === todayStr ? progress.dailyStarsEarned || 0 : 0;
 
   const [categoryFilter, setCategoryFilter] = useState<'all' | BibleQuestionCategory>('all');
   const [inspectOptionWords, setInspectOptionWords] = useState(false);
   const [wordLookup, setWordLookup] = useState<{ token: string; meaningVi: string | null } | null>(null);
   const [feedback, setFeedback] = useState<AnswerFeedback | null>(null);
   const [currentQuestionId, setCurrentQuestionId] = useState<string>('');
+  const submittingRef = useRef(false);
 
   const masteredTotal = useMemo(
-    () => bank.filter((q) => (correctCounts[q.id] || 0) >= 3).length,
-    [bank, correctCounts]
+    () => bank.filter((q) => answeredCorrectSet.has(q.id)).length,
+    [bank, answeredCorrectSet]
   );
 
   const activePool = useMemo(() => {
-    const unretired = bank.filter((q) => (correctCounts[q.id] || 0) < 3);
+    const unretired = bank.filter((q) => !answeredCorrectSet.has(q.id));
     if (categoryFilter === 'all') return unretired;
     const filtered = unretired.filter((q) => q.category === categoryFilter);
     return filtered.length > 0 ? filtered : unretired;
-  }, [bank, correctCounts, categoryFilter]);
+  }, [bank, answeredCorrectSet, categoryFilter]);
 
   const pickRandomQuestionId = (pool: BibleQuestion[], excludeId?: string): string => {
     if (pool.length === 0) return '';
@@ -98,7 +117,7 @@ export const ChurchBibleModal: React.FC<Props> = ({ bridge, onClose }) => {
 
   useEffect(() => {
     if (activePool.length === 0) {
-      setCurrentQuestionId('');
+      if (!feedback) setCurrentQuestionId('');
       return;
     }
     const stillValid = activePool.some((q) => q.id === currentQuestionId);
@@ -110,10 +129,10 @@ export const ChurchBibleModal: React.FC<Props> = ({ bridge, onClose }) => {
   const currentQ: BibleQuestion | undefined = useMemo(() => {
     if (currentQuestionId) {
       const hit = bank.find((q) => q.id === currentQuestionId);
-      if (hit && ((correctCounts[hit.id] || 0) < 3 || feedback !== null)) return hit;
+      if (hit && (!answeredCorrectSet.has(hit.id) || feedback !== null)) return hit;
     }
     return activePool[0];
-  }, [bank, currentQuestionId, activePool, correctCounts, feedback]);
+  }, [bank, currentQuestionId, activePool, answeredCorrectSet, feedback]);
 
   const handleWordClick = (rawToken: string) => {
     const cleanWord = rawToken.replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9'’-]+$/g, '');
@@ -127,7 +146,6 @@ export const ChurchBibleModal: React.FC<Props> = ({ bridge, onClose }) => {
   };
 
   const renderClickableText = (text: string) => {
-    // Split preserving spaces and parenthesized Vietnamese proper noun notes
     const parts = String(text || '').split(/(\([^)]*\)|\s+)/);
     return parts.map((part, idx) => {
       if (!part) return null;
@@ -167,14 +185,19 @@ export const ChurchBibleModal: React.FC<Props> = ({ bridge, onClose }) => {
   };
 
   const handleSelectAnswer = (optIdx: number) => {
-    if (!currentQ || feedback) return;
+    if (!currentQ || feedback || submittingRef.current) return;
     if (inspectOptionWords) return;
-    const res = bridge.submitBibleAnswer?.(currentQ.id, optIdx);
-    if (res) {
-      setFeedback({
-        selectedIdx: optIdx,
-        ...res,
-      });
+    submittingRef.current = true;
+    try {
+      const res = bridge.submitBibleAnswer?.(currentQ.id, optIdx);
+      if (res) {
+        setFeedback({
+          selectedIdx: optIdx,
+          ...res,
+        });
+      }
+    } finally {
+      submittingRef.current = false;
     }
   };
 
@@ -184,17 +207,18 @@ export const ChurchBibleModal: React.FC<Props> = ({ bridge, onClose }) => {
     setWordLookup(null);
     setInspectOptionWords(false);
     const nextPool = bank.filter((q) => {
-      const c = correctCounts[q.id] || 0;
-      if (c >= 3) return false;
+      if (answeredCorrectSet.has(q.id)) return false;
       return categoryFilter === 'all' || q.category === categoryFilter;
     });
-    const fallbackPool = nextPool.length > 0 ? nextPool : bank.filter((q) => (correctCounts[q.id] || 0) < 3);
+    const fallbackPool = nextPool.length > 0 ? nextPool : bank.filter((q) => !answeredCorrectSet.has(q.id));
     setCurrentQuestionId(pickRandomQuestionId(fallbackPool, currentQ?.id));
   };
 
   const currentStreak = feedback ? feedback.newStreak : progress.streak || 0;
   const streakMod = currentStreak % 3;
-  const currentQCount = currentQ ? correctCounts[currentQ.id] || 0 : 0;
+  const shownDailyCount = feedback?.dailyRewardCount ?? dailyRewardCount;
+  const shownDailyMax = feedback?.dailyMaxPerDay ?? quizCfg.maxPerDay;
+  const shownDailyStars = feedback?.dailyStarsEarned ?? dailyStarsEarned;
 
   return (
     <div className="fixed inset-0 z-[240] flex items-center justify-center bg-slate-950/75 p-3">
@@ -229,26 +253,26 @@ export const ChurchBibleModal: React.FC<Props> = ({ bridge, onClose }) => {
           </button>
         </div>
 
-        {/* Clean Metrics Strip (No Static Pills) */}
+        {/* Clean Metrics Strip */}
         <div className="grid grid-cols-3 gap-2 px-4 py-2.5 bg-white border-b border-slate-200 text-xs">
           <div className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5">
-            <div className="text-[10px] font-semibold text-slate-500">Đã thuộc (3/3)</div>
+            <div className="text-[10px] font-semibold text-slate-500">Đã trả lời đúng</div>
             <div className="font-extrabold text-sm text-slate-900 tabular-nums">
               {masteredTotal} / {bank.length} câu
             </div>
           </div>
           <div className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5">
-            <div className="text-[10px] font-semibold text-slate-500 flex items-center gap-1">
-              <Flame className="w-3 h-3 text-amber-600" /> Chuỗi đúng liên tiếp
-            </div>
-            <div className="font-extrabold text-sm text-amber-700 tabular-nums">
-              {currentStreak} câu ({streakMod}/3 → +1⭐)
+            <div className="text-[10px] font-semibold text-slate-500">Thưởng hôm nay</div>
+            <div className="font-extrabold text-sm text-sky-700 tabular-nums">
+              {shownDailyCount}/{shownDailyMax} câu (+{shownDailyStars}⭐)
             </div>
           </div>
           <div className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5">
-            <div className="text-[10px] font-semibold text-slate-500">Điểm hiện có</div>
-            <div className="font-extrabold text-sm text-sky-700 tabular-nums">
-              {user.points}⭐
+            <div className="text-[10px] font-semibold text-slate-500 flex items-center gap-1">
+              <Flame className="w-3 h-3 text-amber-600" /> Chuỗi &amp; Sao
+            </div>
+            <div className="font-extrabold text-sm text-amber-700 tabular-nums">
+              {currentStreak} ({streakMod}/3) · {user.points}⭐
             </div>
           </div>
         </div>
@@ -265,7 +289,7 @@ export const ChurchBibleModal: React.FC<Props> = ({ bridge, onClose }) => {
                   setCategoryFilter(cat.id);
                   if (!feedback) {
                     const nextPool = bank.filter(
-                      (q) => (correctCounts[q.id] || 0) < 3 && (cat.id === 'all' || q.category === cat.id)
+                      (q) => !answeredCorrectSet.has(q.id) && (cat.id === 'all' || q.category === cat.id)
                     );
                     if (nextPool.length > 0) {
                       setCurrentQuestionId(pickRandomQuestionId(nextPool));
@@ -307,10 +331,10 @@ export const ChurchBibleModal: React.FC<Props> = ({ bridge, onClose }) => {
             <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-6 text-center space-y-2">
               <div className="text-4xl">🏆</div>
               <h3 className="text-base font-extrabold text-emerald-950">
-                Chúc mừng {user.name}! Con đã hoàn thành toàn bộ ngân hàng câu hỏi!
+                Chúc mừng {user.name}! Bạn đã trả lời đúng hết {bank.length} câu hỏi Đố Kinh Thánh!
               </h3>
               <p className="text-xs text-emerald-800 max-w-md mx-auto leading-relaxed">
-                Tất cả {bank.length} câu hỏi Đố Kinh Thánh đều đã được trả lời đúng đủ 3 lần nên sẽ không hỏi lại nữa. Ba mẹ có thể thêm câu hỏi mới trong Bảng Điều Khiển Phụ Huynh!
+                Tất cả {bank.length} câu hỏi đã được trả lời đúng và lưu lại cho {user.name} nên sẽ không hỏi lại nữa. Ba mẹ có thể thêm câu hỏi mới hoặc xem chi tiết trong Bảng Điều Khiển Phụ Huynh!
               </p>
             </div>
           ) : (
@@ -329,7 +353,9 @@ export const ChurchBibleModal: React.FC<Props> = ({ bridge, onClose }) => {
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>
-                    Đã đúng câu này: <b className="text-slate-900 tabular-nums">{currentQCount}/3 lần</b>
+                    {feedback?.correct || answeredCorrectSet.has(currentQ.id)
+                      ? '✅ Đã hoàn thành (không hỏi lại)'
+                      : `Câu #${currentQ.id} · Đúng 1 lần sẽ lưu hoàn thành`}
                   </span>
                 </div>
                 <button
@@ -401,7 +427,6 @@ export const ChurchBibleModal: React.FC<Props> = ({ bridge, onClose }) => {
                   const isWrongSelected = Boolean(feedback && !feedback.correct && isSelected);
                   const isRightSelected = Boolean(feedback && feedback.correct && isSelected);
 
-                  // Strictly NEVER reveal the correct option if the player answered wrong!
                   let btnClass =
                     'bg-white border-slate-300 text-slate-900 hover:border-sky-500 hover:bg-sky-50/60';
                   if (isRightSelected) {
@@ -462,14 +487,14 @@ export const ChurchBibleModal: React.FC<Props> = ({ bridge, onClose }) => {
                         </div>
                         {feedback.streakBonus > 0 && (
                           <span className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-800 bg-amber-100 border border-amber-300 rounded-lg px-2 py-0.5">
-                            <Sparkles className="w-3.5 h-3.5" /> Thưởng chuỗi 3 câu: +1⭐
+                            <Sparkles className="w-3.5 h-3.5" /> Thưởng chuỗi 3 câu: +{feedback.streakBonus}⭐
                           </span>
                         )}
                       </div>
 
                       {feedback.retired && (
                         <div className="text-xs font-bold text-emerald-800">
-                          🎯 Con đã trả lời đúng câu này đủ 3/3 lần — câu hỏi sẽ không xuất hiện lại cho {user.name} nữa!
+                          🎯 Câu hỏi này đã được lưu vào danh sách hoàn thành của {user.name} và sẽ không hỏi lại nữa!
                         </div>
                       )}
 

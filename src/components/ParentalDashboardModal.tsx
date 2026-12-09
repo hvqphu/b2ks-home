@@ -189,6 +189,9 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
   // Shared Bible Quiz Bank state (NIV & Truyền Thống 1925)
   const [bibleCatFilter, setBibleCatFilter] = useState<'all' | BibleQuestionCategory>('all');
   const [bibleSearch, setBibleSearch] = useState('');
+  const [selectedBibleMemberId, setSelectedBibleMemberId] = useState<string>('');
+  const [bibleMemberFilter, setBibleMemberFilter] = useState<'solved' | 'unsolved' | 'all'>('solved');
+  const [confirmResetMemberBibleId, setConfirmResetMemberBibleId] = useState<string | null>(null);
   const [bibleCsvMode, setBibleCsvMode] = useState<'merge' | 'replace'>('merge');
   const [confirmResetBible, setConfirmResetBible] = useState(false);
   const bibleCsvInputRef = useRef<HTMLInputElement | null>(null);
@@ -2056,44 +2059,269 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
             </div>
           )}
 
-          {tab === 'bible' && (
+          {tab === 'bible' && (() => {
+            const bibleCfg = bridge.getBibleQuizConfig?.() || { reward: 1, maxPerDay: 10, enabled: true };
+            const activeNeighborhoodName = bridge.getFamilyName?.() || state.familyName || 'B2KS';
+            const orderedBibleMembers = [...kids, ...state.members.filter((m) => bridge.isParent(m))];
+            const inspectedBibleMember =
+              orderedBibleMembers.find((m) => m.id === selectedBibleMemberId) ||
+              kids[0] ||
+              orderedBibleMembers[0] ||
+              null;
+            const todayDateStr = new Date().toDateString();
+            const getMemberSolvedSet = (memberObj: typeof orderedBibleMembers[number] | null) => {
+              const s = new Set<string>(memberObj?.bibleProgress?.answeredCorrectIds || []);
+              Object.entries(memberObj?.bibleProgress?.correctCounts || {}).forEach(([qid, cnt]) => {
+                if ((cnt || 0) >= 1) s.add(qid);
+              });
+              return s;
+            };
+            const inspectedSolvedSet = getMemberSolvedSet(inspectedBibleMember);
+            const inspectedHistory = inspectedBibleMember?.bibleProgress?.answeredHistory || {};
+            const inspectedSolvedCount = sharedBibleBank.filter((q) => inspectedSolvedSet.has(q.id)).length;
+            const inspectedUnsolvedCount = Math.max(0, sharedBibleBank.length - inspectedSolvedCount);
+            const inspectedFilteredList = sharedBibleBank.filter((q) => {
+              const isSolved = inspectedSolvedSet.has(q.id);
+              if (bibleMemberFilter === 'solved' && !isSolved) return false;
+              if (bibleMemberFilter === 'unsolved' && isSolved) return false;
+              if (bibleCatFilter !== 'all' && q.category !== bibleCatFilter) return false;
+              const term = bibleSearch.trim().toLowerCase();
+              if (!term) return true;
+              return (
+                String(q.id || '').toLowerCase().includes(term) ||
+                String(q.q || '').toLowerCase().includes(term) ||
+                String(q.bookEn || '').toLowerCase().includes(term) ||
+                String(q.bookVi || '').toLowerCase().includes(term) ||
+                String(q.ref || '').toLowerCase().includes(term)
+              );
+            });
+            const formatSolvedTime = (ts?: number) => {
+              if (!ts || ts <= 0) return 'Đã hoàn thành';
+              const d = new Date(ts);
+              const hh = String(d.getHours()).padStart(2, '0');
+              const mm = String(d.getMinutes()).padStart(2, '0');
+              const dd = String(d.getDate()).padStart(2, '0');
+              const mo = String(d.getMonth() + 1).padStart(2, '0');
+              return `${hh}:${mm} ${dd}/${mo}`;
+            };
+
+            return (
             <div className="space-y-4">
               {/* Bible Bank Header & CSV Controls */}
               <div className="rounded-xl border-2 border-[#2C3E50] bg-sky-50 p-3.5 space-y-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h3 className="font-extrabold text-sm text-sky-950">
-                      ⛪ Ngân Hàng Câu Hỏi Đố Kinh Thánh (NIV &amp; Truyền Thống 1925)
+                      ⛪ Ngân Hàng &amp; Theo Dõi Đố Kinh Thánh (NIV &amp; Truyền Thống 1925)
                     </h3>
                     <p className="text-xs text-sky-800 mt-0.5">
-                      Bộ câu hỏi cho Nhà Thờ Tin Lành (6–16 tuổi). Đúng mỗi câu +1⭐, đúng 3 câu liên tiếp thưởng +1⭐; trả lời đúng đủ 3 lần sẽ tự ẩn khỏi bộ câu của thành viên đó.
+                      Đúng mỗi câu +{bibleCfg.reward}⭐, đúng 3 câu liên tiếp thưởng +1⭐ (tối đa <b>{bibleCfg.maxPerDay} câu có thưởng/ngày</b>). Câu đã trả lời đúng sẽ được <b>lưu theo khu phố &amp; không hỏi lại</b> thành viên đó nữa.
                     </p>
                   </div>
-                  <span className="px-2.5 py-1 rounded-lg bg-white border-2 border-sky-500 text-xs font-extrabold text-sky-900 tabular-nums shrink-0">
-                    📖 {sharedBibleBank.length} câu
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <span className="px-2.5 py-1 rounded-lg bg-white border-2 border-emerald-500 text-xs font-extrabold text-emerald-900">
+                      🏘️ Khu phố: {activeNeighborhoodName}
+                    </span>
+                    <span className="px-2.5 py-1 rounded-lg bg-white border-2 border-sky-500 text-xs font-extrabold text-sky-900 tabular-nums">
+                      📖 {sharedBibleBank.length} câu
+                    </span>
+                  </div>
                 </div>
 
-                {/* Kids Bible Progress Summary */}
+                {/* Per-Member Bible Progress Summary Cards */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {kids.map((kid) => {
-                    const bp = kid.bibleProgress || { correctCounts: {}, streak: 0, totalCorrect: 0, totalAnswered: 0 };
-                    const mastered = sharedBibleBank.filter((q) => (bp.correctCounts?.[q.id] || 0) >= 3).length;
+                  {orderedBibleMembers.map((member) => {
+                    const bp = member.bibleProgress || { correctCounts: {}, answeredCorrectIds: [], streak: 0, totalCorrect: 0, totalAnswered: 0 };
+                    const solvedSet = getMemberSolvedSet(member);
+                    const solvedCount = sharedBibleBank.filter((q) => solvedSet.has(q.id)).length;
+                    const pct = sharedBibleBank.length > 0 ? Math.round((solvedCount / sharedBibleBank.length) * 100) : 0;
+                    const dailyCount = bp.dailyDate === todayDateStr ? bp.dailyRewardCount || 0 : 0;
+                    const dailyStars = bp.dailyDate === todayDateStr ? bp.dailyStarsEarned || 0 : 0;
+                    const isSelected = inspectedBibleMember?.id === member.id;
                     return (
-                      <div key={kid.id} className="rounded-lg border border-sky-200 bg-white px-3 py-2 flex items-center justify-between text-xs">
-                        <div>
-                          <div className="font-extrabold text-slate-900">{kid.name}</div>
-                          <div className="text-[11px] text-slate-600">
-                            Đúng {bp.totalCorrect || 0}/{bp.totalAnswered || 0} lượt · Chuỗi: {bp.streak || 0}
+                      <button
+                        key={member.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedBibleMemberId(member.id);
+                          setConfirmResetMemberBibleId(null);
+                        }}
+                        className={`text-left rounded-xl border-2 px-3 py-2.5 text-xs transition-all cursor-pointer space-y-1.5 ${
+                          isSelected
+                            ? 'border-[#0369A1] bg-white ring-2 ring-sky-200 shadow-sm'
+                            : 'border-sky-200 bg-white/85 hover:border-sky-400'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="font-extrabold text-slate-900 truncate">
+                            {member.name}{' '}
+                            <span className="text-[10px] font-bold text-slate-500">({member.role})</span>
+                          </div>
+                          <div className="font-extrabold text-sky-800 tabular-nums shrink-0">
+                            {solvedCount}/{sharedBibleBank.length} câu ({pct}%)
                           </div>
                         </div>
-                        <div className="text-right font-extrabold text-sky-800 tabular-nums">
-                          {mastered}/{sharedBibleBank.length} đã thuộc (3/3)
+                        <progress
+                          value={solvedCount}
+                          max={Math.max(1, sharedBibleBank.length)}
+                          className="w-full h-1.5 rounded-full overflow-hidden accent-emerald-600"
+                        />
+                        <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-600">
+                          <span>
+                            Hôm nay: <b className="text-sky-800">{dailyCount}/{bibleCfg.maxPerDay}</b> (+{dailyStars}⭐)
+                          </span>
+                          <span>
+                            Đúng {bp.totalCorrect || 0}/{bp.totalAnswered || 0} lượt · Chuỗi: {bp.streak || 0}
+                          </span>
                         </div>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
+
+                {/* Detailed Per-Member Answered Questions Inspector */}
+                {inspectedBibleMember && (
+                  <div className="rounded-xl border-2 border-sky-300 bg-white p-3 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-extrabold text-sky-950">
+                          📋 Chi tiết câu Đố Kinh Thánh của {inspectedBibleMember.name} ({activeNeighborhoodName})
+                        </div>
+                        <div className="text-[11px] text-slate-600">
+                          Đã trả lời đúng <b>{inspectedSolvedCount}</b> câu · Còn lại <b>{inspectedUnsolvedCount}</b> câu chưa hỏi hoặc chưa trả lời đúng
+                        </div>
+                      </div>
+
+                      {confirmResetMemberBibleId === inspectedBibleMember.id ? (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const res = bridge.resetMemberBibleProgress?.(inspectedBibleMember.id);
+                              setConfirmResetMemberBibleId(null);
+                              if (res) {
+                                bridge.showToast(res.msg);
+                                if (res.ok) bridge.playSuccess();
+                                else bridge.playError();
+                                forceRefresh();
+                              }
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold hover:bg-rose-700 cursor-pointer"
+                          >
+                            Xác nhận đặt lại
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmResetMemberBibleId(null)}
+                            className="px-2.5 py-1 rounded-lg bg-slate-200 text-slate-800 text-[11px] font-bold hover:bg-slate-300 cursor-pointer"
+                          >
+                            Hủy
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmResetMemberBibleId(inspectedBibleMember.id)}
+                          className="px-2.5 py-1 rounded-lg border border-amber-400 bg-amber-50 text-amber-900 text-[11px] font-bold hover:bg-amber-100 cursor-pointer flex items-center gap-1"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Đặt lại tiến độ của {inspectedBibleMember.name}</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setBibleMemberFilter('solved')}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                            bibleMemberFilter === 'solved'
+                              ? 'bg-emerald-600 text-white border-emerald-700'
+                              : 'bg-slate-50 text-slate-700 border-slate-300'
+                          }`}
+                        >
+                          ✅ Đã trả lời đúng ({inspectedSolvedCount})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setBibleMemberFilter('unsolved')}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                            bibleMemberFilter === 'unsolved'
+                              ? 'bg-sky-700 text-white border-sky-800'
+                              : 'bg-slate-50 text-slate-700 border-slate-300'
+                          }`}
+                        >
+                          ⏳ Chưa trả lời đúng ({inspectedUnsolvedCount})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setBibleMemberFilter('all')}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                            bibleMemberFilter === 'all'
+                              ? 'bg-[#2C3E50] text-white border-[#2C3E50]'
+                              : 'bg-slate-50 text-slate-700 border-slate-300'
+                          }`}
+                        >
+                          Tất cả ({sharedBibleBank.length})
+                        </button>
+                      </div>
+                      <span className="text-[11px] text-slate-500 font-semibold">
+                        Hiển thị {Math.min(inspectedFilteredList.length, 60)}/{inspectedFilteredList.length} câu
+                      </span>
+                    </div>
+
+                    <div className="max-h-[210px] overflow-y-auto space-y-1.5 pr-1">
+                      {inspectedFilteredList.length === 0 ? (
+                        <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4 text-center text-xs text-slate-500">
+                          {bibleMemberFilter === 'solved'
+                            ? `${inspectedBibleMember.name} chưa trả lời đúng câu Kinh Thánh nào trong khu phố ${activeNeighborhoodName}.`
+                            : 'Không có câu hỏi nào khớp với bộ lọc hiện tại.'}
+                        </div>
+                      ) : (
+                        inspectedFilteredList.slice(0, 60).map((qItem) => {
+                          const isDone = inspectedSolvedSet.has(qItem.id);
+                          const histEntry = inspectedHistory[qItem.id];
+                          return (
+                            <div
+                              key={qItem.id}
+                              className={`rounded-lg border px-2.5 py-2 text-xs flex items-start justify-between gap-2 ${
+                                isDone ? 'border-emerald-200 bg-emerald-50/60' : 'border-slate-200 bg-slate-50/70'
+                              }`}
+                            >
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                                  <span className={isDone ? 'text-emerald-800' : 'text-slate-600'}>
+                                    {isDone ? '✅' : '⏳'} #{qItem.id}
+                                  </span>
+                                  <span className="text-sky-900">
+                                    {qItem.bookEn} ({qItem.bookVi}) {qItem.ref}
+                                  </span>
+                                </div>
+                                <div className="font-semibold text-slate-900 leading-snug">{qItem.q}</div>
+                                <div className="text-[11px] text-slate-600">
+                                  Đáp án {['A', 'B', 'C', 'D'][qItem.ans]}: <b>{qItem.opts[qItem.ans]}</b>
+                                </div>
+                              </div>
+                              <div className="text-right shrink-0 text-[10px] font-bold">
+                                {isDone ? (
+                                  <div className="text-emerald-800 space-y-0.5">
+                                    <div>{formatSolvedTime(histEntry?.answeredAt)}</div>
+                                    {histEntry && histEntry.starsEarned > 0 && (
+                                      <div className="text-amber-700">+{histEntry.starsEarned}⭐</div>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <span className="text-slate-500">Chưa xong</span>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 {/* CSV Controls */}
                 <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-sky-200">
@@ -2336,7 +2564,8 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                   ))}
               </div>
             </div>
-          )}
+            );
+          })()}
 
           {tab === 'family' && (
             <div className="space-y-4">

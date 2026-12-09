@@ -875,7 +875,8 @@ export type ActivityConfigId =
   | 'english_quiz_per_correct'
   | 'english_quiz_high_bonus'
   | 'homework_high_bonus'
-  | 'read_comic';
+  | 'read_comic'
+  | 'bible_quiz';
 
 export interface ActivityConfigItem {
   id: ActivityConfigId;
@@ -918,12 +919,27 @@ export interface BibleQuestion {
   custom?: boolean;
 }
 
+export interface BibleQuizAnsweredEntry {
+  questionId: string;
+  answeredAt: number;
+  starsEarned: number;
+  bookEn?: string;
+  bookVi?: string;
+  ref?: string;
+}
+
 export interface BibleQuizProgress {
   correctCounts: Record<string, number>;
+  answeredCorrectIds?: string[];
+  answeredHistory?: Record<string, BibleQuizAnsweredEntry>;
+  dailyDate?: string;
+  dailyRewardCount?: number;
+  dailyStarsEarned?: number;
   streak: number;
   totalCorrect: number;
   totalAnswered: number;
   updatedAt?: number;
+  resetAt?: number;
 }
 
 export interface ZooAnimal {
@@ -1167,6 +1183,8 @@ export interface B2KSBridge {
   deleteBibleQuestion?: (id: string) => { ok: boolean; msg: string };
   importBibleBankQuestions?: (incoming: BibleQuestion[], mode?: 'merge' | 'replace') => { ok: boolean; added: number; updated: number; total: number; msg: string };
   resetBibleBankToDefault?: () => { ok: boolean; total: number; msg: string };
+  getBibleQuizConfig?: () => { reward: number; maxPerDay: number; enabled: boolean };
+  resetMemberBibleProgress?: (memberId: string) => { ok: boolean; msg: string };
   submitBibleAnswer?: (
     questionId: string,
     selectedIndex: number
@@ -1178,6 +1196,11 @@ export interface B2KSBridge {
     newStreak: number;
     questionCorrectCount: number;
     retired: boolean;
+    alreadyAnswered?: boolean;
+    dailyCapReached?: boolean;
+    dailyRewardCount?: number;
+    dailyMaxPerDay?: number;
+    dailyStarsEarned?: number;
     bookEn: string;
     bookVi: string;
     ref: string;

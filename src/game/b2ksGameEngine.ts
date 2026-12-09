@@ -11,6 +11,7 @@ import {
   B2KSState,
   BgmThemeId,
   BibleQuestion,
+  BibleQuizAnsweredEntry,
   BibleQuizProgress,
   BillboardSettings,
   BuildingLayoutOverride,
@@ -2866,6 +2867,10 @@ export function initB2KSGameEngine() {
     return `b2ks_member_archive_v1_${getActiveFamilySlug(overrideName)}`;
   }
 
+  function getBibleProgressStorageKey(overrideName?: string): string {
+    return `b2ks_bible_answered_v1_${getActiveFamilySlug(overrideName)}`;
+  }
+
   function defaultEnglishProgressMap(): Record<number, EnglishGradeProgress> {
     return {
       4: { unit: 1, highScoreStreak: 0 },
@@ -3055,23 +3060,7 @@ export function initB2KSGameEngine() {
         cur.highScoreStreak = Math.max(0, Math.min(3, Math.round(Number(cur.highScoreStreak) || 0)));
       }
     });
-    if (!m.bibleProgress || typeof m.bibleProgress !== 'object') {
-      m.bibleProgress = { correctCounts: {}, streak: 0, totalCorrect: 0, totalAnswered: 0, updatedAt: 0 };
-    } else {
-      const rawCounts = m.bibleProgress.correctCounts && typeof m.bibleProgress.correctCounts === 'object' ? m.bibleProgress.correctCounts : {};
-      const cleanCounts: Record<string, number> = {};
-      Object.entries(rawCounts).forEach(([qid, val]) => {
-        const c = Math.max(0, Math.min(3, Math.round(Number(val) || 0)));
-        if (c > 0) cleanCounts[qid] = c;
-      });
-      m.bibleProgress = {
-        correctCounts: cleanCounts,
-        streak: Math.max(0, Math.round(Number(m.bibleProgress.streak) || 0)),
-        totalCorrect: Math.max(0, Math.round(Number(m.bibleProgress.totalCorrect) || 0)),
-        totalAnswered: Math.max(0, Math.round(Number(m.bibleProgress.totalAnswered) || 0)),
-        updatedAt: Number(m.bibleProgress.updatedAt) || 0
-      };
-    }
+    m.bibleProgress = normalizeBibleProgress(m.bibleProgress);
     if (!Array.isArray(m.pets)) m.pets = [];
     m.pets.forEach((p) => {
       if (!p.variant) p.variant = 'classic';
@@ -3459,32 +3448,215 @@ export function initB2KSGameEngine() {
     return out;
   }
 
+  function normalizeBibleProgress(raw?: BibleQuizProgress): BibleQuizProgress {
+    const today = new Date().toDateString();
+    const solvedSet = new Set<string>();
+    const cleanCounts: Record<string, number> = {};
+    const cleanHistory: Record<string, BibleQuizAnsweredEntry> = {};
+
+    if (raw && typeof raw === 'object') {
+      const resetAt = sanitizeSyncTs(raw.resetAt);
+      if (raw.correctCounts && typeof raw.correctCounts === 'object') {
+        Object.entries(raw.correctCounts).forEach(([qid, val]) => {
+          const cleanId = String(qid || '').trim();
+          if (cleanId && Math.round(Number(val) || 0) > 0) {
+            solvedSet.add(cleanId);
+          }
+        });
+      }
+      if (Array.isArray(raw.answeredCorrectIds)) {
+        raw.answeredCorrectIds.forEach((qid) => {
+          const cleanId = String(qid || '').trim();
+          if (cleanId) solvedSet.add(cleanId);
+        });
+      }
+      if (raw.answeredHistory && typeof raw.answeredHistory === 'object') {
+        Object.entries(raw.answeredHistory).forEach(([qid, entry]) => {
+          const cleanId = String(entry?.questionId || qid || '').trim();
+          if (!cleanId) return;
+          const answeredAt = sanitizeSyncTs(entry?.answeredAt);
+          if (resetAt > 0 && answeredAt > 0 && answeredAt < resetAt) return;
+          solvedSet.add(cleanId);
+          cleanHistory[cleanId] = {
+            questionId: cleanId,
+            answeredAt,
+            starsEarned: Math.max(0, Math.round(Number(entry?.starsEarned) || 0)),
+            ...(entry?.bookEn ? { bookEn: String(entry.bookEn) } : {}),
+            ...(entry?.bookVi ? { bookVi: String(entry.bookVi) } : {}),
+            ...(entry?.ref ? { ref: String(entry.ref) } : {})
+          };
+        });
+      }
+      solvedSet.forEach((qid) => {
+        cleanCounts[qid] = 1;
+      });
+      const answeredCorrectIds = Array.from(solvedSet);
+      const rawDate = typeof raw.dailyDate === 'string' ? raw.dailyDate : '';
+      const sameDay = rawDate === today;
+      const totalCorrect = Math.max(answeredCorrectIds.length, Math.round(Number(raw.totalCorrect) || 0));
+      const totalAnswered = Math.max(totalCorrect, Math.round(Number(raw.totalAnswered) || 0));
+      return {
+        correctCounts: cleanCounts,
+        answeredCorrectIds,
+        answeredHistory: cleanHistory,
+        dailyDate: today,
+        dailyRewardCount: sameDay ? Math.max(0, Math.round(Number(raw.dailyRewardCount) || 0)) : 0,
+        dailyStarsEarned: sameDay ? Math.max(0, Math.round(Number(raw.dailyStarsEarned) || 0)) : 0,
+        streak: Math.max(0, Math.round(Number(raw.streak) || 0)),
+        totalCorrect,
+        totalAnswered,
+        updatedAt: sanitizeSyncTs(raw.updatedAt),
+        resetAt
+      };
+    }
+
+    return {
+      correctCounts: {},
+      answeredCorrectIds: [],
+      answeredHistory: {},
+      dailyDate: today,
+      dailyRewardCount: 0,
+      dailyStarsEarned: 0,
+      streak: 0,
+      totalCorrect: 0,
+      totalAnswered: 0,
+      updatedAt: 0,
+      resetAt: 0
+    };
+  }
+
   function mergeBibleProgress(a?: BibleQuizProgress, b?: BibleQuizProgress): BibleQuizProgress {
+    const na = normalizeBibleProgress(a);
+    const nb = normalizeBibleProgress(b);
+    const tsA = sanitizeSyncTs(na.updatedAt);
+    const tsB = sanitizeSyncTs(nb.updatedAt);
+    const resetA = sanitizeSyncTs(na.resetAt);
+    const resetB = sanitizeSyncTs(nb.resetAt);
+    const maxReset = Math.max(resetA, resetB);
+
+    if (resetA > tsB) return { ...na, resetAt: maxReset };
+    if (resetB > tsA) return { ...nb, resetAt: maxReset };
+
+    const solvedSet = new Set<string>();
     const counts: Record<string, number> = {};
-    const addCounts = (src?: Record<string, number>) => {
+    const history: Record<string, BibleQuizAnsweredEntry> = {};
+
+    const absorbHistory = (src?: Record<string, BibleQuizAnsweredEntry>) => {
       if (!src || typeof src !== 'object') return;
-      Object.entries(src).forEach(([qid, cnt]) => {
-        const val = Math.max(0, Math.min(3, Math.round(Number(cnt) || 0)));
-        if (val > 0) counts[qid] = Math.max(counts[qid] || 0, val);
+      Object.entries(src).forEach(([qid, entry]) => {
+        const cleanId = String(entry?.questionId || qid || '').trim();
+        if (!cleanId) return;
+        const answeredAt = sanitizeSyncTs(entry?.answeredAt);
+        if (maxReset > 0 && answeredAt > 0 && answeredAt < maxReset) return;
+        solvedSet.add(cleanId);
+        const prev = history[cleanId];
+        if (!prev) {
+          history[cleanId] = { ...entry, questionId: cleanId, answeredAt, starsEarned: Math.max(0, Math.round(Number(entry?.starsEarned) || 0)) };
+        } else {
+          history[cleanId] = {
+            questionId: cleanId,
+            answeredAt:
+              prev.answeredAt > 0 && answeredAt > 0
+                ? Math.min(prev.answeredAt, answeredAt)
+                : Math.max(prev.answeredAt, answeredAt),
+            starsEarned: Math.max(prev.starsEarned || 0, Math.round(Number(entry?.starsEarned) || 0)),
+            bookEn: prev.bookEn || entry?.bookEn,
+            bookVi: prev.bookVi || entry?.bookVi,
+            ref: prev.ref || entry?.ref
+          };
+        }
       });
     };
-    addCounts(a?.correctCounts);
-    addCounts(b?.correctCounts);
-    const tsA = Number(a?.updatedAt) || 0;
-    const tsB = Number(b?.updatedAt) || 0;
+
+    absorbHistory(na.answeredHistory);
+    absorbHistory(nb.answeredHistory);
+    (na.answeredCorrectIds || []).forEach((id) => solvedSet.add(id));
+    (nb.answeredCorrectIds || []).forEach((id) => solvedSet.add(id));
+    Object.keys(na.correctCounts || {}).forEach((id) => {
+      if ((na.correctCounts[id] || 0) > 0) solvedSet.add(id);
+    });
+    Object.keys(nb.correctCounts || {}).forEach((id) => {
+      if ((nb.correctCounts[id] || 0) > 0) solvedSet.add(id);
+    });
+    solvedSet.forEach((qid) => {
+      counts[qid] = 1;
+    });
+
+    const answeredCorrectIds = Array.from(solvedSet);
+    const today = new Date().toDateString();
     const streak =
       tsB > tsA
-        ? Math.max(0, Math.round(Number(b?.streak) || 0))
+        ? Math.max(0, Math.round(Number(nb.streak) || 0))
         : tsA > tsB
-          ? Math.max(0, Math.round(Number(a?.streak) || 0))
-          : Math.max(Number(a?.streak) || 0, Number(b?.streak) || 0);
+          ? Math.max(0, Math.round(Number(na.streak) || 0))
+          : Math.max(Number(na.streak) || 0, Number(nb.streak) || 0);
+    const totalCorrect = Math.max(answeredCorrectIds.length, Number(na.totalCorrect) || 0, Number(nb.totalCorrect) || 0);
+    const totalAnswered = Math.max(totalCorrect, Number(na.totalAnswered) || 0, Number(nb.totalAnswered) || 0);
+
     return {
       correctCounts: counts,
+      answeredCorrectIds,
+      answeredHistory: history,
+      dailyDate: today,
+      dailyRewardCount: Math.max(Number(na.dailyRewardCount) || 0, Number(nb.dailyRewardCount) || 0),
+      dailyStarsEarned: Math.max(Number(na.dailyStarsEarned) || 0, Number(nb.dailyStarsEarned) || 0),
       streak,
-      totalCorrect: Math.max(Number(a?.totalCorrect) || 0, Number(b?.totalCorrect) || 0),
-      totalAnswered: Math.max(Number(a?.totalAnswered) || 0, Number(b?.totalAnswered) || 0),
-      updatedAt: Math.max(tsA, tsB)
+      totalCorrect,
+      totalAnswered,
+      updatedAt: Math.max(tsA, tsB),
+      resetAt: maxReset
     };
+  }
+
+  function persistNeighborhoodBibleProgress(famName?: string) {
+    if (isActiveDemoNeighborhood(famName)) return;
+    try {
+      const key = getBibleProgressStorageKey(famName);
+      let prev: Record<string, BibleQuizProgress> = {};
+      try {
+        prev = JSON.parse(localStorage.getItem(key) || '{}') || {};
+      } catch {
+        prev = {};
+      }
+      const next: Record<string, BibleQuizProgress> = { ...prev };
+      state.members.forEach((m) => {
+        ensureMemberProps(m);
+        next[m.id] = mergeBibleProgress(prev[m.id], m.bibleProgress);
+      });
+      localStorage.setItem(key, JSON.stringify(next));
+    } catch {
+      // ignore quota error
+    }
+  }
+
+  function restoreNeighborhoodBibleProgress(famName?: string) {
+    if (isActiveDemoNeighborhood(famName)) return;
+    try {
+      const raw = localStorage.getItem(getBibleProgressStorageKey(famName));
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (!saved || typeof saved !== 'object') return;
+      state.members.forEach((m) => {
+        ensureMemberProps(m);
+        if (saved[m.id]) {
+          m.bibleProgress = mergeBibleProgress(m.bibleProgress, saved[m.id]);
+        }
+      });
+    } catch {
+      // ignore parse error
+    }
+  }
+
+  function pushMemberBibleProgressToFirebase(memberId: string, prog: BibleQuizProgress) {
+    if (!deviceConfig.firebaseUrl || isActiveDemoNeighborhood()) return;
+    const fbBase = getFirebaseBasePath();
+    const body = JSON.stringify(normalizeBibleProgress(prog));
+    fetch(`${deviceConfig.firebaseUrl}/${fbBase}/bible_quiz_progress/${memberId}.json`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+      ...(body.length < 60000 ? { keepalive: true } : {})
+    }).catch(() => {});
   }
 
   function persistDurableMemberArchive() {
@@ -4125,6 +4297,7 @@ export function initB2KSGameEngine() {
       persistPointsLedger();
       persistDurableSecrets();
       persistDurableMemberArchive();
+      persistNeighborhoodBibleProgress();
 
       const extraToSync = Array.from(new Set([...changedMembers, ...Array.from(dirtyMemberIds)]));
       dirtyMemberIds.clear();
@@ -11169,29 +11342,97 @@ export function initB2KSGameEngine() {
         msg: `↺ Đã khôi phục bộ 200 câu Đố Kinh Thánh chuẩn (NIV & Truyền Thống 1925)!`
       };
     },
+    getBibleQuizConfig: () => {
+      const cfg = getActivityConfig('bible_quiz');
+      return {
+        reward: Math.max(0, Math.round(Number(cfg.reward ?? 1))),
+        maxPerDay: Math.max(1, Math.round(Number(cfg.maxPerDay ?? 10))),
+        enabled: cfg.enabled !== false
+      };
+    },
+    resetMemberBibleProgress: (memberId: string) => {
+      const target = state.members.find((m) => m.id === memberId);
+      if (!target) {
+        return { ok: false, msg: 'Không tìm thấy thành viên cần đặt lại tiến độ Đố Kinh Thánh!' };
+      }
+      const now = Date.now();
+      target.bibleProgress = {
+        correctCounts: {},
+        answeredCorrectIds: [],
+        answeredHistory: {},
+        dailyDate: new Date().toDateString(),
+        dailyRewardCount: 0,
+        dailyStarsEarned: 0,
+        streak: 0,
+        totalCorrect: 0,
+        totalAnswered: 0,
+        updatedAt: now,
+        resetAt: now
+      };
+      target.memberUpdatedAt = now;
+      touchMemberData(target, now);
+      updateHUD();
+      saveGame(true);
+      persistNeighborhoodBibleProgress();
+      pushMemberBibleProgressToFirebase(target.id, target.bibleProgress);
+      notifySubscribers();
+      return {
+        ok: true,
+        msg: `↺ Đã đặt lại toàn bộ lịch sử Đố Kinh Thánh của ${target.name} trong khu phố hiện tại!`
+      };
+    },
     submitBibleAnswer: (questionId: string, selectedIndex: number) => {
       const me = getCurrentUser();
       ensureMemberProps(me);
-      const q = globalBibleBank.find((item) => item.id === questionId) || globalBibleBank[0];
-      const prog = me.bibleProgress!;
-      const now = Date.now();
-      const prevCount = Math.max(0, Math.min(3, Math.round(Number(prog.correctCounts[q.id]) || 0)));
+      const q = globalBibleBank.find((item) => item.id === questionId);
+      if (!q) {
+        return {
+          correct: false,
+          awarded: 0,
+          baseAwarded: 0,
+          streakBonus: 0,
+          newStreak: me.bibleProgress?.streak || 0,
+          questionCorrectCount: 0,
+          retired: false,
+          bookEn: '',
+          bookVi: '',
+          ref: '',
+          verseEn: '',
+          verseVi: '',
+          msg: '⚠️ Không tìm thấy câu hỏi Kinh Thánh này trong ngân hàng hiện tại!'
+        };
+      }
 
-      if (prevCount >= 3) {
+      const prog = normalizeBibleProgress(me.bibleProgress);
+      me.bibleProgress = prog;
+      const now = Date.now();
+      const cfg = getActivityConfig('bible_quiz');
+      const rewardEnabled = cfg.enabled !== false && (cfg.reward ?? 1) > 0;
+      const baseUnitReward = Math.max(0, Math.round(Number(cfg.reward ?? 1)));
+      const maxPerDay = Math.max(1, Math.round(Number(cfg.maxPerDay ?? 10)));
+      const alreadySolved =
+        (prog.correctCounts[q.id] || 0) >= 1 || (prog.answeredCorrectIds || []).includes(q.id);
+
+      if (alreadySolved) {
         return {
           correct: true,
           awarded: 0,
           baseAwarded: 0,
           streakBonus: 0,
           newStreak: prog.streak || 0,
-          questionCorrectCount: 3,
+          questionCorrectCount: 1,
           retired: true,
+          alreadyAnswered: true,
+          dailyCapReached: (prog.dailyRewardCount || 0) >= maxPerDay,
+          dailyRewardCount: prog.dailyRewardCount || 0,
+          dailyMaxPerDay: maxPerDay,
+          dailyStarsEarned: prog.dailyStarsEarned || 0,
           bookEn: q.bookEn,
           bookVi: q.bookVi,
           ref: q.ref,
           verseEn: q.verseEn,
           verseVi: q.verseVi,
-          msg: '✅ Câu hỏi này bạn đã trả lời đúng đủ 3 lần nên sẽ không hỏi lại nữa!'
+          msg: '✅ Câu hỏi này bạn đã trả lời đúng trước đó rồi nên không cộng điểm lại và sẽ không hỏi lại nữa!'
         };
       }
 
@@ -11200,52 +11441,95 @@ export function initB2KSGameEngine() {
       let baseAwarded = 0;
       let streakBonus = 0;
       let actualAwarded = 0;
-      let nextCount = prevCount;
+      let nextCount = 0;
+      let dailyCapReached = false;
 
       if (isCorrect) {
-        nextCount = Math.min(3, prevCount + 1);
-        prog.correctCounts[q.id] = nextCount;
-        prog.totalCorrect = (prog.totalCorrect || 0) + 1;
-        prog.streak = (prog.streak || 0) + 1;
+        nextCount = 1;
+        prog.correctCounts[q.id] = 1;
+        if (!prog.answeredCorrectIds) prog.answeredCorrectIds = [];
+        if (!prog.answeredCorrectIds.includes(q.id)) prog.answeredCorrectIds.push(q.id);
+        prog.totalCorrect = Math.max(prog.answeredCorrectIds.length, (prog.totalCorrect || 0) + 1);
 
-        baseAwarded = 1;
-        streakBonus = prog.streak > 0 && prog.streak % 3 === 0 ? 1 : 0;
-        const rawGain = baseAwarded + streakBonus;
+        const prevDailyCount = prog.dailyRewardCount || 0;
+        const canEarnToday = rewardEnabled && prevDailyCount < maxPerDay;
 
-        if (!isParent(me)) {
-          me.points += rawGain;
-          actualAwarded = rawGain;
+        if (canEarnToday) {
+          prog.streak = (prog.streak || 0) + 1;
+          baseAwarded = baseUnitReward;
+          streakBonus = prog.streak > 0 && prog.streak % 3 === 0 ? 1 : 0;
+          const rawGain = baseAwarded + streakBonus;
+
+          if (!isParent(me)) {
+            me.points += rawGain;
+            actualAwarded = rawGain;
+          } else {
+            actualAwarded = addParentPointsWithAllowanceCap(me, rawGain);
+          }
+          me.pointsUpdatedAt = now;
+          prog.dailyRewardCount = prevDailyCount + 1;
+          prog.dailyStarsEarned = (prog.dailyStarsEarned || 0) + actualAwarded;
+          dailyCapReached = prog.dailyRewardCount >= maxPerDay;
         } else {
-          actualAwarded = addParentPointsWithAllowanceCap(me, rawGain);
+          dailyCapReached = rewardEnabled && prevDailyCount >= maxPerDay;
         }
-        me.pointsUpdatedAt = now;
+
+        if (!prog.answeredHistory) prog.answeredHistory = {};
+        prog.answeredHistory[q.id] = {
+          questionId: q.id,
+          answeredAt: now,
+          starsEarned: actualAwarded,
+          bookEn: q.bookEn,
+          bookVi: q.bookVi,
+          ref: q.ref
+        };
 
         logActivity({
           memberId: me.id,
           memberName: me.name,
           action: 'bible_done',
-          detail: `Đố Kinh Thánh (${q.bookVi} ${q.ref}) — Đúng lần ${nextCount}/3${streakBonus > 0 ? ' · Thưởng chuỗi 3 câu liên tiếp!' : ''} (+${actualAwarded}⭐)`,
+          detail:
+            actualAwarded > 0
+              ? `Đố Kinh Thánh (${q.bookVi} ${q.ref}) — Hoàn thành câu #${q.id}${streakBonus > 0 ? ' · Thưởng chuỗi 3 câu!' : ''} (+${actualAwarded}⭐)`
+              : `Đố Kinh Thánh (${q.bookVi} ${q.ref}) — Hoàn thành câu #${q.id} (đã đủ ${maxPerDay}/${maxPerDay} lượt thưởng hôm nay, +0⭐)`,
           pointsDelta: actualAwarded
         });
 
-        AudioEngine.playCoin();
-        if (streakBonus > 0) {
-          triggerConfetti();
+        if (actualAwarded > 0) {
+          AudioEngine.playCoin();
+          if (streakBonus > 0) triggerConfetti();
+        } else {
+          AudioEngine.playSuccess();
         }
-        triggerSpeechBubble(me, `Amen! +${actualAwarded}⭐ (${q.bookEn} ${q.ref})`, true);
+        triggerSpeechBubble(
+          me,
+          actualAwarded > 0 ? `Amen! +${actualAwarded}⭐ (${q.bookEn} ${q.ref})` : `Amen! (${q.bookEn} ${q.ref})`,
+          true
+        );
       } else {
         prog.streak = 0;
         AudioEngine.playError();
       }
 
       prog.updatedAt = now;
+      me.bibleProgress = prog;
       me.memberUpdatedAt = now;
       touchMemberData(me, now);
       updateHUD();
       saveGame(true);
+      persistNeighborhoodBibleProgress();
+      pushMemberBibleProgressToFirebase(me.id, prog);
       notifySubscribers();
 
-      const retired = nextCount >= 3;
+      const retired = nextCount >= 1;
+      const doneMsg = !rewardEnabled
+        ? `✅ Chính xác! Đã lưu câu hỏi hoàn thành (phần thưởng Đố Kinh Thánh đang tắt).`
+        : actualAwarded > 0
+          ? streakBonus > 0
+            ? `🌟 Tuyệt vời! Đúng 3 câu liên tiếp: +${baseAwarded}⭐ + ${streakBonus}⭐ thưởng (+${actualAwarded}⭐)!`
+            : `✅ Chính xác! Nhận +${actualAwarded}⭐ (Hôm nay: ${prog.dailyRewardCount}/${maxPerDay} câu có thưởng).`
+          : `✅ Chính xác! Hôm nay bạn đã nhận đủ ${maxPerDay}/${maxPerDay} lượt thưởng sao (+0⭐), câu này đã được lưu hoàn thành!`;
+
       return {
         correct: isCorrect,
         awarded: actualAwarded,
@@ -11254,15 +11538,18 @@ export function initB2KSGameEngine() {
         newStreak: prog.streak,
         questionCorrectCount: nextCount,
         retired,
+        alreadyAnswered: false,
+        dailyCapReached,
+        dailyRewardCount: prog.dailyRewardCount || 0,
+        dailyMaxPerDay: maxPerDay,
+        dailyStarsEarned: prog.dailyStarsEarned || 0,
         bookEn: q.bookEn,
         bookVi: q.bookVi,
         ref: q.ref,
         verseEn: q.verseEn,
         verseVi: q.verseVi,
         msg: isCorrect
-          ? streakBonus > 0
-            ? `🌟 Tuyệt vời! Đúng 3 câu liên tiếp: +1⭐ + 1⭐ thưởng (+${actualAwarded}⭐)!`
-            : `✅ Chính xác! Nhận +${actualAwarded}⭐ (${nextCount}/3 lần để hoàn thành câu này).`
+          ? doneMsg
           : `💡 Chưa chính xác rồi — hãy mở Kinh Thánh sách ${q.bookEn} (${q.bookVi}) để tìm nhé!`
       };
     },
@@ -13113,6 +13400,7 @@ export function initB2KSGameEngine() {
           getDurableSecretsKey(famName),
           getPointsLedgerKey(famName),
           getMemberArchiveKey(famName),
+          getBibleProgressStorageKey(famName),
           getVisitorReadStorageKey()
         ].forEach((k) => localStorage.removeItem(k));
       } catch {
@@ -13232,6 +13520,7 @@ export function initB2KSGameEngine() {
       }
 
       restoreDurableMemberArchive(famName);
+      restoreNeighborhoodBibleProgress(famName);
     }
     ensureStateArrays();
     exitVehicleOnSceneOrMemberChange();
@@ -13427,15 +13716,17 @@ export function initB2KSGameEngine() {
     const curId = getCurrentUser().id || deviceConfig.currentMemberId;
 
     const runPull = async () => {
-      const [metaRes, sharedRes, memberRes] = await Promise.allSettled([
+      const [metaRes, sharedRes, memberRes, bibleRes] = await Promise.allSettled([
         fetch(`${deviceConfig.firebaseUrl}/${fbBase}/auth_meta.json`, { cache: 'no-store' }).then((r) => r.json()),
         fetch(`${deviceConfig.firebaseUrl}/${fbBase}/shared.json`, { cache: 'no-store' }).then((r) => r.json()),
-        fetch(`${deviceConfig.firebaseUrl}/${fbBase}/member_data.json`, { cache: 'no-store' }).then((r) => r.json())
+        fetch(`${deviceConfig.firebaseUrl}/${fbBase}/member_data.json`, { cache: 'no-store' }).then((r) => r.json()),
+        fetch(`${deviceConfig.firebaseUrl}/${fbBase}/bible_quiz_progress.json`, { cache: 'no-store' }).then((r) => r.json())
       ]);
 
       const meta = metaRes.status === 'fulfilled' ? metaRes.value : null;
       const remote = sharedRes.status === 'fulfilled' ? sharedRes.value : null;
       const memberMap = memberRes.status === 'fulfilled' ? memberRes.value : null;
+      const remoteBibleMap = bibleRes.status === 'fulfilled' ? bibleRes.value : null;
       const sharedFetchedOk = sharedRes.status === 'fulfilled';
 
       let anyStateChanged = false;
@@ -14160,6 +14451,20 @@ export function initB2KSGameEngine() {
         });
       }
 
+      if (remoteBibleMap && typeof remoteBibleMap === 'object') {
+        state.members.forEach((m) => {
+          const rBible = remoteBibleMap[m.id] as BibleQuizProgress | undefined;
+          if (!rBible) return;
+          ensureMemberProps(m);
+          const merged = mergeBibleProgress(m.bibleProgress, rBible);
+          if (JSON.stringify(merged) !== JSON.stringify(m.bibleProgress)) {
+            m.bibleProgress = merged;
+            if (m.id === curId) anyCurMemberChanged = true;
+            anyStateChanged = true;
+          }
+        });
+      }
+
       // 3. Apply authoritative auth_meta LAST so stale shared.json never overrides passwords/PIN/familyName
       if (meta && typeof meta === 'object') {
         const mFamTs = sanitizeSyncTs(meta.familyNameUpdatedAt);
@@ -14211,6 +14516,7 @@ export function initB2KSGameEngine() {
           persistPointsLedger();
           persistDurableSecrets();
           persistDurableMemberArchive();
+          persistNeighborhoodBibleProgress();
         }
         lastHudSignature = '';
         if (anyHudOrBrandingChanged) updateFamilyBrandingDOM();

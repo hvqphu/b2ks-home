@@ -974,40 +974,40 @@ export const AdminPanelModal: React.FC<Props> = ({ bridge, onClose }) => {
                         </label>
 
                         {(actId === 'english_chat' || actId === 'read_comic') && (
-                          <>
-                            <label className="flex items-center gap-1 text-xs font-bold text-sky-800">
-                              <span>⏳ Giãn cách(s):</span>
-                              <input
-                                type="number"
-                                min={0}
-                                max={3600}
-                                value={Math.round((cfg.cooldownMs ?? (actId === 'read_comic' ? 120000 : 30000)) / 1000)}
-                                onChange={(e) =>
-                                  setDraftActConfigs((prev) => ({
-                                    ...prev,
-                                    [actId]: { ...cfg, cooldownMs: Math.max(0, Number(e.target.value)) * 1000 },
-                                  }))
-                                }
-                                className="w-16 px-2 py-1 rounded border-2 border-[#2C3E50] bg-white text-xs font-bold text-center"
-                              />
-                            </label>
-                            <label className="flex items-center gap-1 text-xs font-bold text-indigo-800">
-                              <span>📊 Tối đa/ngày:</span>
-                              <input
-                                type="number"
-                                min={1}
-                                max={100}
-                                value={cfg.maxPerDay ?? (actId === 'read_comic' ? 5 : 10)}
-                                onChange={(e) =>
-                                  setDraftActConfigs((prev) => ({
-                                    ...prev,
-                                    [actId]: { ...cfg, maxPerDay: Number(e.target.value) },
-                                  }))
-                                }
-                                className="w-14 px-2 py-1 rounded border-2 border-[#2C3E50] bg-white text-xs font-bold text-center"
-                              />
-                            </label>
-                          </>
+                          <label className="flex items-center gap-1 text-xs font-bold text-sky-800">
+                            <span>⏳ Giãn cách(s):</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={3600}
+                              value={Math.round((cfg.cooldownMs ?? (actId === 'read_comic' ? 120000 : 30000)) / 1000)}
+                              onChange={(e) =>
+                                setDraftActConfigs((prev) => ({
+                                  ...prev,
+                                  [actId]: { ...cfg, cooldownMs: Math.max(0, Number(e.target.value)) * 1000 },
+                                }))
+                              }
+                              className="w-16 px-2 py-1 rounded border-2 border-[#2C3E50] bg-white text-xs font-bold text-center"
+                            />
+                          </label>
+                        )}
+                        {(actId === 'english_chat' || actId === 'read_comic' || actId === 'bible_quiz') && (
+                          <label className="flex items-center gap-1 text-xs font-bold text-indigo-800">
+                            <span>📊 Tối đa/ngày:</span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={100}
+                              value={cfg.maxPerDay ?? (actId === 'read_comic' ? 5 : 10)}
+                              onChange={(e) =>
+                                setDraftActConfigs((prev) => ({
+                                  ...prev,
+                                  [actId]: { ...cfg, maxPerDay: Number(e.target.value) },
+                                }))
+                              }
+                              className="w-14 px-2 py-1 rounded border-2 border-[#2C3E50] bg-white text-xs font-bold text-center"
+                            />
+                          </label>
                         )}
 
                         <button
