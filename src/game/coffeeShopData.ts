@@ -249,21 +249,159 @@ export const COFFEE_TABLES: CoffeeTableSlot[] = [
   { id: 7, label: 'Hiên 7 (Dù Vàng)', zone: 'patio', xPct: 72, yPct: 84, umbrellaColor: '#FACC15' },
 ];
 
-const CUSTOMER_PROFILES = [
-  { name: 'Chú Minh', avatar: '🧑‍💼', color: '#2563EB' },
-  { name: 'Cô Lan', avatar: '👩‍🎨', color: '#EC4899' },
-  { name: 'Bạn Tí', avatar: '🧒', color: '#16A34A' },
-  { name: 'Bác Hùng', avatar: '👴', color: '#B45309' },
-  { name: 'Chị Vy', avatar: '👩‍💻', color: '#7C3AED' },
-  { name: 'Cô Thảo', avatar: '👩‍🍳', color: '#0D9488' },
-  { name: 'Anh Khoa', avatar: '🧑‍🚀', color: '#EA580C' },
+export type CoffeeNpcHairStyle =
+  | 'spiky'
+  | 'bob'
+  | 'bun'
+  | 'ponytail'
+  | 'curly'
+  | 'parted'
+  | 'silver_side'
+  | 'wavy';
+
+export type CoffeeNpcHatStyle = 'none' | 'cap' | 'beret' | 'chef_band' | 'headphones' | 'sunhat';
+
+export interface CoffeeNpcAppearance {
+  styleId: string;
+  name: string;
+  roleLabel: string;
+  avatar: string;
+  color: string;
+  skinTone: string;
+  hairStyle: CoffeeNpcHairStyle;
+  hairColor: string;
+  shirtColor: string;
+  collarColor: string;
+  hat: CoffeeNpcHatStyle;
+  glasses?: boolean;
+  mustache?: boolean;
+  rosyCheeks?: boolean;
+}
+
+export const COFFEE_NPC_PROFILES: CoffeeNpcAppearance[] = [
+  {
+    styleId: 'minh_office',
+    name: 'Chú Minh',
+    roleLabel: 'Nhân viên văn phòng',
+    avatar: '🧑‍💼',
+    color: '#2563EB',
+    skinTone: '#F6C6A5',
+    hairStyle: 'parted',
+    hairColor: '#1E293B',
+    shirtColor: '#2563EB',
+    collarColor: '#FFFFFF',
+    hat: 'none',
+    glasses: true,
+  },
+  {
+    styleId: 'lan_artist',
+    name: 'Cô Lan',
+    roleLabel: 'Họa sĩ phố cổ',
+    avatar: '👩‍🎨',
+    color: '#EC4899',
+    skinTone: '#FCE0C8',
+    hairStyle: 'bob',
+    hairColor: '#5C3317',
+    shirtColor: '#F43F5E',
+    collarColor: '#FFE4E6',
+    hat: 'beret',
+    rosyCheeks: true,
+  },
+  {
+    styleId: 'ti_student',
+    name: 'Bạn Tí',
+    roleLabel: 'Học sinh tiểu học',
+    avatar: '🧒',
+    color: '#16A34A',
+    skinTone: '#F8CCA8',
+    hairStyle: 'spiky',
+    hairColor: '#27272A',
+    shirtColor: '#22C55E',
+    collarColor: '#FEF08A',
+    hat: 'cap',
+    rosyCheeks: true,
+  },
+  {
+    styleId: 'hung_grandpa',
+    name: 'Bác Hùng',
+    roleLabel: 'Ông hàng xóm vui tính',
+    avatar: '👴',
+    color: '#B45309',
+    skinTone: '#F2BC94',
+    hairStyle: 'silver_side',
+    hairColor: '#E2E8F0',
+    shirtColor: '#D97706',
+    collarColor: '#FEF3C7',
+    hat: 'none',
+    glasses: true,
+    mustache: true,
+  },
+  {
+    styleId: 'vy_music',
+    name: 'Chị Vy',
+    roleLabel: 'Sinh viên yêu nhạc',
+    avatar: '👩‍💻',
+    color: '#7C3AED',
+    skinTone: '#FAD5B8',
+    hairStyle: 'ponytail',
+    hairColor: '#3B2314',
+    shirtColor: '#8B5CF6',
+    collarColor: '#EDE9FE',
+    hat: 'headphones',
+    rosyCheeks: true,
+  },
+  {
+    styleId: 'thao_baker',
+    name: 'Cô Thảo',
+    roleLabel: 'Chủ tiệm hoa bên cạnh',
+    avatar: '👩‍🍳',
+    color: '#0D9488',
+    skinTone: '#F9D6B9',
+    hairStyle: 'bun',
+    hairColor: '#451A03',
+    shirtColor: '#14B8A6',
+    collarColor: '#CCFBF1',
+    hat: 'sunhat',
+    rosyCheeks: true,
+  },
+  {
+    styleId: 'khoa_sport',
+    name: 'Anh Khoa',
+    roleLabel: 'Vận động viên chạy bộ',
+    avatar: '🧑‍🚀',
+    color: '#EA580C',
+    skinTone: '#E8B088',
+    hairStyle: 'curly',
+    hairColor: '#18181B',
+    shirtColor: '#F97316',
+    collarColor: '#FFEDD5',
+    hat: 'chef_band',
+  },
+  {
+    styleId: 'nhi_kid',
+    name: 'Bé Nhi',
+    roleLabel: 'Cô bé thích bánh ngọt',
+    avatar: '👧',
+    color: '#DB2777',
+    skinTone: '#FFE0C4',
+    hairStyle: 'wavy',
+    hairColor: '#6D3B1A',
+    shirtColor: '#FACC15',
+    collarColor: '#FFFFFF',
+    hat: 'none',
+    rosyCheeks: true,
+  },
 ];
 
+export const COFFEE_NPC_BY_ID: Record<string, CoffeeNpcAppearance> = Object.fromEntries(
+  COFFEE_NPC_PROFILES.map((p) => [p.styleId, p])
+);
+
 const MOOD_LINES = [
-  'Quán hôm nay thơm mùi cà phê quá! Cho mình gọi món nhé:',
-  'Mình đang chờ bạn ở bàn này, làm giúp mình phần này nha:',
-  'Mình ghé Cozy Brew nghỉ chân chút, cho mình đặt:',
-  'Hương bánh nướng tuyệt quá! Mình muốn gọi:',
+  'Quán thơm mùi cà phê quá! Cho mình gọi:',
+  'Chào Barista dễ thương, cho mình đặt nhé:',
+  'Mình ghé Cozy Brew nghỉ chân chút, cho mình gọi:',
+  'Hương bánh nướng hấp dẫn quá! Mình muốn gọi:',
 ];
 
 export interface BaristaLevelInfo {
@@ -292,7 +430,11 @@ export function getBaristaLevelInfo(xp: number): BaristaLevelInfo {
 }
 
 export function generateCoffeeOrder(orderSeq: number): CoffeeCustomerOrder {
-  const cust = CUSTOMER_PROFILES[Math.floor(Math.random() * CUSTOMER_PROFILES.length)];
+  const cust = COFFEE_NPC_PROFILES[Math.floor(Math.random() * COFFEE_NPC_PROFILES.length)];
+  const companions = COFFEE_NPC_PROFILES.filter((p) => p.styleId !== cust.styleId)
+    .sort(() => Math.random() - 0.5)
+    .slice(0, 2)
+    .map((p) => p.styleId);
   const table = COFFEE_TABLES[Math.floor(Math.random() * COFFEE_TABLES.length)];
   const moodLine = MOOD_LINES[Math.floor(Math.random() * MOOD_LINES.length)];
 
@@ -300,7 +442,7 @@ export function generateCoffeeOrder(orderSeq: number): CoffeeCustomerOrder {
   const pastries = COFFEE_MENU.filter((m) => m.category === 'pastry');
 
   const firstDrink = drinks[Math.floor(Math.random() * drinks.length)];
-  const includePastry = Math.random() < 0.65;
+  const includePastry = Math.random() < 0.7;
   const items: Array<{ menuId: string; qty: number }> = [{ menuId: firstDrink.id, qty: 1 }];
   if (includePastry) {
     const pastry = pastries[Math.floor(Math.random() * pastries.length)];
@@ -309,11 +451,16 @@ export function generateCoffeeOrder(orderSeq: number): CoffeeCustomerOrder {
 
   const totalPrice = items.reduce((sum, it) => sum + (COFFEE_MENU_BY_ID[it.menuId]?.price || 0) * it.qty, 0);
 
-  // Pick a clean realistic cash tendered amount so exact change is easy & fun
-  const candidateNotes = [totalPrice, Math.ceil(totalPrice / 5) * 5 + 5, Math.ceil(totalPrice / 10) * 10, 50, 100].filter(
-    (v) => v >= totalPrice && v <= 100
+  // Pick realistic higher denomination notes ~90% of the time so players calculate change manually
+  const nextFive = Math.ceil((totalPrice + 1) / 5) * 5;
+  const nextTen = Math.ceil((totalPrice + 1) / 10) * 10;
+  const higherNotes = Array.from(new Set([nextFive, nextTen, nextTen + 10, 50, 100])).filter(
+    (v) => v > totalPrice && v <= 100
   );
-  const cashGiven = candidateNotes[Math.floor(Math.random() * candidateNotes.length)] || totalPrice;
+  const useExact = Math.random() < 0.1 || higherNotes.length === 0;
+  const cashGiven = useExact
+    ? totalPrice
+    : higherNotes[Math.floor(Math.random() * higherNotes.length)];
   const changeDue = Math.max(0, cashGiven - totalPrice);
 
   return {
@@ -321,6 +468,8 @@ export function generateCoffeeOrder(orderSeq: number): CoffeeCustomerOrder {
     customerName: cust.name,
     customerAvatar: cust.avatar,
     customerColor: cust.color,
+    customerStyleId: cust.styleId,
+    companionStyleIds: companions,
     tableId: table.id,
     items,
     totalPrice,

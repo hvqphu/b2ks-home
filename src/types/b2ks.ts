@@ -999,6 +999,8 @@ export interface CoffeeCustomerOrder {
   customerName: string;
   customerAvatar: string;
   customerColor: string;
+  customerStyleId?: string;
+  companionStyleIds?: string[];
   tableId: number;
   items: Array<{ menuId: string; qty: number }>;
   totalPrice: number;
