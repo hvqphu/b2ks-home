@@ -26,7 +26,6 @@ import {
   GARAGE_PARTS_CATALOG,
   GARAGE_SIZE_PRESETS,
   GARAGE_SLOT_META,
-  VEHICLE_ENERGY_FULL_SECONDS,
   createBlankGarageVehicleDraft,
   drawGaragePart2D,
   drawVehicleSidePreview2D,
@@ -950,16 +949,22 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
                   {savedVehicles.map((veh) => {
                     const depEntry = deployedById.get(veh.id);
                     const isOutOnStreet = Boolean(depEntry);
+                    const rawSavedSlot = user.parkedVehicleSlots?.[veh.id];
+                    const parsedSavedSlotIdx =
+                      typeof rawSavedSlot === 'number'
+                        ? rawSavedSlot
+                        : typeof rawSavedSlot === 'string' && rawSavedSlot.includes('::')
+                          ? Number(rawSavedSlot.split('::').pop())
+                          : null;
                     const parkedSlotIdx =
                       typeof depEntry?.parkedSlotIndex === 'number'
                         ? depEntry.parkedSlotIndex
-                        : typeof user.parkedVehicleSlots?.[veh.id] === 'number'
-                          ? user.parkedVehicleSlots[veh.id]
+                        : typeof parsedSavedSlotIdx === 'number' && Number.isInteger(parsedSavedSlotIdx)
+                          ? parsedSavedSlotIdx
                           : null;
                     const vStats = getVehicleStats(veh);
                     const vEnergyPct = getVehicleEnergyPct(depEntry?.config || veh);
                     const vEnergyPctInt = Math.round(vEnergyPct);
-                    const vRemainMin = Math.max(0, Math.round((vEnergyPct / 100) * (VEHICLE_ENERGY_FULL_SECONDS / 60)));
                     const vChargeSpec = getVehicleChargeSpec(veh, vEnergyPct);
                     const isChargingNow = Boolean(depEntry?.isCharging);
                     return (
@@ -1016,7 +1021,7 @@ export const MiniGarageModal: React.FC<Props> = ({ bridge, onClose }) => {
                                       : 'text-emerald-700'
                                 }`}
                               >
-                                🔋 {vEnergyPctInt}% ({vRemainMin}p)
+                                🔋 {vEnergyPctInt}%
                               </span>
                             </div>
                             <div className="mt-1 h-1.5 w-full rounded-full bg-slate-200 overflow-hidden">

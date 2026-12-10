@@ -949,6 +949,14 @@ export const DECORATIVE_BUILDING_LIBRARY: DecorativeBuildingTemplate[] = [
     desc: 'Cỗ xe trượt tuyết khổng lồ chở đầy quà tặng cùng đôi tuần lộc đón Giáng Sinh',
     defaultFloors: 1,
     defaultPaletteId: 'sunset'
+  },
+  {
+    id: 'parking_lot',
+    name: 'Bãi Đỗ Xe (4 Ô)',
+    icon: '🅿️',
+    desc: 'Bãi đỗ xe 4 ô tự động nối đường nhựa ra phố & giữ nguyên vị trí xe khi thoát game',
+    defaultFloors: 1,
+    defaultPaletteId: 'sky'
   }
 ];
 
@@ -1781,11 +1789,22 @@ export function getNeighborhoodSurfaceAt(
 }
 
 export interface ParkingLotSlotInfo {
+  lotId?: string;
+  lotName?: string;
   slotIndex: number;
   label: string;
   x: number;
   y: number;
   yaw: number;
+}
+
+export interface ActiveParkingLotNode {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  rotY: number;
+  hidden?: boolean;
 }
 
 export interface ParkingLotAccessRoadRect {
@@ -1795,6 +1814,39 @@ export interface ParkingLotAccessRoadRect {
   height: number;
   swWidth: number;
   swHeight: number;
+}
+
+export function getAllActiveParkingLots(
+  locations?: Array<Pick<NavDestination, 'id' | 'x' | 'y' | 'rotY' | 'hidden'> & { name?: string }> | null,
+  decorativeBuildings?: Array<Pick<DecorativeBuildingItem, 'id' | 'variant' | 'x' | 'y' | 'rotY'> & { name?: string }> | null
+): ActiveParkingLotNode[] {
+  const out: ActiveParkingLotNode[] = [];
+  const primary = locations?.find((l) => l.id === 'parking_lot' && !l.hidden);
+  if (primary) {
+    out.push({
+      id: 'parking_lot',
+      name: primary.name || 'Bãi Đỗ Xe',
+      x: primary.x,
+      y: primary.y,
+      rotY: primary.rotY || 0,
+      hidden: false
+    });
+  }
+  if (Array.isArray(decorativeBuildings)) {
+    decorativeBuildings.forEach((db) => {
+      if (db && db.variant === 'parking_lot') {
+        out.push({
+          id: db.id,
+          name: db.name || 'Bãi Đỗ Xe (4 Ô)',
+          x: db.x,
+          y: db.y,
+          rotY: db.rotY || 0,
+          hidden: false
+        });
+      }
+    });
+  }
+  return out;
 }
 
 export function getParkingLotSlots(
@@ -1842,18 +1894,21 @@ export function isPointInsideParkingLotPad(
 export function findParkingSlotAtPoint(
   px: number,
   py: number,
-  locations: Array<Pick<NavDestination, 'id' | 'x' | 'y' | 'rotY' | 'hidden'>> | null | undefined
+  locations: Array<Pick<NavDestination, 'id' | 'x' | 'y' | 'rotY' | 'hidden'> & { name?: string }> | null | undefined,
+  decorativeBuildings?: Array<Pick<DecorativeBuildingItem, 'id' | 'variant' | 'x' | 'y' | 'rotY'> & { name?: string }> | null
 ): ParkingLotSlotInfo | null {
-  const lot = locations?.find((l) => l.id === 'parking_lot' && !l.hidden);
-  if (!lot || !isPointInsideParkingLotPad(px, py, lot, 18)) return null;
-  const slots = getParkingLotSlots(lot);
+  const lots = getAllActiveParkingLots(locations, decorativeBuildings);
   let best: ParkingLotSlotInfo | null = null;
   let bestDist = Infinity;
-  for (const s of slots) {
-    const d = Math.hypot(px - s.x, py - s.y);
-    if (d < bestDist && d <= 72) {
-      best = s;
-      bestDist = d;
+  for (const lot of lots) {
+    if (!isPointInsideParkingLotPad(px, py, lot, 18)) continue;
+    const slots = getParkingLotSlots(lot);
+    for (const s of slots) {
+      const d = Math.hypot(px - s.x, py - s.y);
+      if (d < bestDist && d <= 72) {
+        best = { ...s, lotId: lot.id, lotName: lot.name };
+        bestDist = d;
+      }
     }
   }
   return best;
@@ -2007,7 +2062,8 @@ export function isPointOnRoadAsphalt(
   x: number,
   y: number,
   rawTheme?: unknown,
-  locations?: Array<Pick<NavDestination, 'id' | 'x' | 'y' | 'rotY' | 'hidden'>> | null
+  locations?: Array<Pick<NavDestination, 'id' | 'x' | 'y' | 'rotY' | 'hidden'>> | null,
+  decorativeBuildings?: Array<Pick<DecorativeBuildingItem, 'id' | 'variant' | 'x' | 'y' | 'rotY'>> | null
 ): boolean {
   const theme = normalizeMapTerrainTheme(rawTheme);
   const cfg = TERRAIN_LAYOUT_CONFIGS[theme];
@@ -2035,8 +2091,8 @@ export function isPointOnRoadAsphalt(
     }
   }
 
-  const parkingLoc = locations?.find((l) => l.id === 'parking_lot' && !l.hidden);
-  if (parkingLoc) {
+  const parkingLots = getAllActiveParkingLots(locations, decorativeBuildings);
+  for (const parkingLoc of parkingLots) {
     if (isPointInsideParkingLotPad(x, y, parkingLoc, 0)) {
       return true;
     }
@@ -2054,14 +2110,15 @@ export function isPointOnSidewalk(
   x: number,
   y: number,
   rawTheme?: unknown,
-  locations?: Array<Pick<NavDestination, 'id' | 'x' | 'y' | 'rotY' | 'hidden'>> | null
+  locations?: Array<Pick<NavDestination, 'id' | 'x' | 'y' | 'rotY' | 'hidden'>> | null,
+  decorativeBuildings?: Array<Pick<DecorativeBuildingItem, 'id' | 'variant' | 'x' | 'y' | 'rotY'>> | null
 ): boolean {
   const theme = normalizeMapTerrainTheme(rawTheme);
   const cfg = TERRAIN_LAYOUT_CONFIGS[theme];
   if (!cfg) return false;
 
   // Intersections & parking driveways remain drivable asphalt
-  if (isPointOnRoadAsphalt(x, y, theme, locations)) return false;
+  if (isPointOnRoadAsphalt(x, y, theme, locations, decorativeBuildings)) return false;
 
   for (const r of cfg.hRoads) {
     const x1 = r.xStart ?? 0;
@@ -2084,8 +2141,8 @@ export function isPointOnSidewalk(
       return true;
     }
   }
-  const parkingLoc = locations?.find((l) => l.id === 'parking_lot' && !l.hidden);
-  if (parkingLoc) {
+  const parkingLots = getAllActiveParkingLots(locations, decorativeBuildings);
+  for (const parkingLoc of parkingLots) {
     const spurs = getParkingLotAccessRoadRects(parkingLoc, theme);
     for (const s of spurs) {
       if (Math.abs(x - s.cx) <= s.swWidth * 0.5 && Math.abs(y - s.cy) <= s.swHeight * 0.5) {
@@ -2100,7 +2157,8 @@ export function findNearestDrivableRoadPoint(
   originX: number,
   originY: number,
   rawTheme?: unknown,
-  locations?: Array<Pick<NavDestination, 'id' | 'x' | 'y' | 'rotY' | 'hidden'>> | null
+  locations?: Array<Pick<NavDestination, 'id' | 'x' | 'y' | 'rotY' | 'hidden'>> | null,
+  decorativeBuildings?: Array<Pick<DecorativeBuildingItem, 'id' | 'variant' | 'x' | 'y' | 'rotY'>> | null
 ): { x: number; y: number; yaw: number } {
   const theme = normalizeMapTerrainTheme(rawTheme);
   const cfg = TERRAIN_LAYOUT_CONFIGS[theme];
@@ -2112,7 +2170,7 @@ export function findNearestDrivableRoadPoint(
   const consider = (px: number, py: number, yaw: number) => {
     const cx = Math.max(65, Math.min(STREET_WORLD.width - 65, Math.round(px)));
     const cy = Math.max(270, Math.min(STREET_WORLD.height - 65, Math.round(py)));
-    if (isPointInBlockedWater(cx, cy, theme) || isPointOnSidewalk(cx, cy, theme, locations)) return;
+    if (isPointInBlockedWater(cx, cy, theme) || isPointOnSidewalk(cx, cy, theme, locations, decorativeBuildings)) return;
     const dist = Math.hypot(cx - originX, cy - originY);
     if (!best || dist < best.dist) {
       best = { x: cx, y: cy, yaw, dist };
@@ -2222,7 +2280,7 @@ export function getThemePresetDecorativeBuildings(rawTheme?: unknown): Decorativ
 const VALID_DECOR_VARIANTS = new Set<DecorativeBuildingVariant>([
   'apt_tall', 'cafe', 'studio_glass', 'bakery_shop', 'market_corner',
   'cottage', 'flower_shop', 'clock_tower', 'gazebo', 'playground', 'lotus_pond',
-  'xmas_tree', 'xmas_snowman', 'xmas_sleigh'
+  'xmas_tree', 'xmas_snowman', 'xmas_sleigh', 'parking_lot'
 ]);
 
 const LEGACY_UPGRADED_CAFE_IDS = new Set(['dec_e2', 'dec_lh2', 'dec_lk1', 'dec_rv1', 'dec_wp2']);
@@ -2336,6 +2394,9 @@ export function getBuildingFootprint(idOrVariant: string, kind: 'functional' | '
     return { widthPx: 290, depthPx: 64, baseOffsetY: 0, localCenterY: 0 };
   }
   if (kind === 'decor') {
+    if (idOrVariant === 'parking_lot') {
+      return { widthPx: 290, depthPx: 190, baseOffsetY: 0, localCenterY: 0 };
+    }
     if (idOrVariant === 'xmas_tree') {
       return { widthPx: 214, depthPx: 186, baseOffsetY: 0, localCenterY: 6, isRound: true };
     }

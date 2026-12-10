@@ -68,6 +68,7 @@ import {
   doWorldShapesOverlap,
   doesWorldShapeHitRoadOrFence,
   formatFamilyBrand,
+  getAllActiveParkingLots,
   getBuildingFootprint,
   getBuildingWorldBox,
   getLocationVisualCenter,
@@ -899,8 +900,62 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
     );
   };
 
-  const handleAddDecorativeFromLibrary = (tmpl: (typeof DECORATIVE_BUILDING_LIBRARY)[number]) => {
+  const findOpenDecorativeSpot = (variant: DecorativeBuildingVariant): { x: number; y: number } => {
+    const fp = getBuildingFootprint(variant, 'decor');
+    const existingBoxes = [
+      ...previewLocations
+        .filter((l) => !l.hidden)
+        .map((l) => getBuildingWorldBox(getLocationVisualCenter(l).x, getLocationVisualCenter(l).y, getBuildingFootprint(l.id, 'functional'), l.rotY || 0)),
+      ...draftDecor.map((d) => getBuildingWorldBox(d.x, d.y, getBuildingFootprint(d.variant, 'decor'), d.rotY || 0)),
+      ...previewLandmarks.map((lm) => getBuildingWorldBox(lm.x, lm.y, getBuildingFootprint(lm.id, 'landmark'), lm.rotY || 0)),
+    ];
+    for (let cy = 420; cy <= STREET_WORLD.height - 160; cy += 120) {
+      for (let cx = 240; cx <= STREET_WORLD.width - 220; cx += 140) {
+        const box = getBuildingWorldBox(cx, cy, fp, 0);
+        const env = doesWorldShapeHitRoadOrFence(box, draftMapTheme);
+        if (env.hitRoad || env.hitFence || env.hitWater) continue;
+        const hitsAny = existingBoxes.some((eb) => doWorldShapesOverlap(box, eb, 18));
+        if (!hitsAny) {
+          return { x: cx, y: cy };
+        }
+      }
+    }
     const offset = (draftDecor.length % 6) * 65;
+    return {
+      x: Math.min(STREET_WORLD.width - 170, 2680 + (offset % 320)),
+      y: Math.min(STREET_WORLD.height - 140, 620 + offset * 2),
+    };
+  };
+
+  const handleAddParkingLot = () => {
+    const currentLots = getAllActiveParkingLots(previewLocations, draftDecor);
+    const nextNum = currentLots.length + 1;
+    const spot = findOpenDecorativeSpot('parking_lot');
+    const newId = `dec_parking_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const newItem: DecorativeBuildingItem = {
+      id: newId,
+      name: `Bãi Đỗ Xe #${nextNum}`,
+      icon: '🅿️',
+      variant: 'parking_lot',
+      paletteId: 'sky',
+      x: spot.x,
+      y: spot.y,
+      rotY: 0,
+      floors: 1,
+    };
+    setDraftDecor((prev) => [...prev, newItem]);
+    setSelectedMapKind('decor');
+    setSelectedDecorId(newId);
+    bridge.playSuccess();
+    bridge.showToast(`🅿️ Đã thêm "${newItem.name} (4 Ô)" vào bản đồ — kéo thả / xoay hướng rồi bấm "Lưu bản đồ" để áp dụng!`);
+  };
+
+  const handleAddDecorativeFromLibrary = (tmpl: (typeof DECORATIVE_BUILDING_LIBRARY)[number]) => {
+    if (tmpl.id === 'parking_lot') {
+      handleAddParkingLot();
+      return;
+    }
+    const spot = findOpenDecorativeSpot(tmpl.id);
     const newId = `dec_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const newItem: DecorativeBuildingItem = {
       id: newId,
@@ -908,8 +963,8 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
       icon: tmpl.icon,
       variant: tmpl.id,
       paletteId: tmpl.defaultPaletteId,
-      x: Math.min(STREET_WORLD.width - 140, 2680 + (offset % 320)),
-      y: Math.min(STREET_WORLD.height - 110, 620 + offset * 2),
+      x: spot.x,
+      y: spot.y,
       rotY: 0,
       floors: tmpl.defaultFloors,
     };
@@ -3396,6 +3451,16 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
+                      onClick={handleAddParkingLot}
+                      className="btn btn-sm text-white"
+                      style={{ background: '#0284C7' }}
+                      title="Thêm một Bãi Đỗ Xe 4 Ô mới lên bản đồ (tự nối đường nhựa ra phố)"
+                    >
+                      <PlusCircle className="w-3.5 h-3.5" />
+                      <span>🅿️ Thêm bãi đỗ xe</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => {
                         setDraftLayouts((prev) => getThemePresetBuildingLayouts(draftMapTheme, prev));
                         setDraftDecor(getThemePresetDecorativeBuildings(draftMapTheme));
@@ -3425,8 +3490,11 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-[#2C3E50] font-bold text-[#2C3E50]">
                     🏛️ Công trình chức năng ({previewLocations.length - hiddenFunctionalLocations.length}/{previewLocations.length} đang hiện)
                   </span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-100 border border-sky-700 font-bold text-sky-950">
+                    🅿️ Bãi đỗ xe ({getAllActiveParkingLots(previewLocations, draftDecor).length} bãi)
+                  </span>
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 border border-emerald-700 font-bold text-emerald-950">
-                    🌳 Trang trí &amp; Kiến trúc ({draftDecor.length} mục)
+                    🌳 Trang trí &amp; Kiến trúc ({draftDecor.filter((d) => d.variant !== 'parking_lot').length} mục)
                   </span>
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 border border-amber-700 font-bold text-amber-950">
                     📺 2 Bảng LED &amp; Bảng Vàng (có thể dời &amp; xoay)
@@ -3806,18 +3874,23 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                     );
                   })}
 
-                  {/* Auto-Generated Parking Lot Connecting Spur Road */}
+                  {/* Auto-Generated Parking Lot Connecting Spur Roads (Primary + Added Lots) */}
                   {(() => {
-                    const pLoc = previewLocations.find((l) => l.id === 'parking_lot' && !l.hidden);
-                    if (!pLoc) return null;
-                    const spurs = getParkingLotAccessRoadRects(pLoc, draftMapTheme);
+                    const activeLots = getAllActiveParkingLots(previewLocations, draftDecor);
+                    if (activeLots.length === 0) return null;
                     const swColor = draftTerrainCfg.roadSurface === 'country' ? '#E7D3B0' : draftTerrainCfg.roadSurface === 'cobble' ? '#E7E5E4' : '#E6C29F';
                     const rdColor = draftTerrainCfg.roadSurface === 'waterfront' ? '#1E293B' : draftTerrainCfg.roadSurface === 'cobble' ? '#57534E' : '#475569';
+                    const allSpurs = activeLots.flatMap((lot) =>
+                      getParkingLotAccessRoadRects(lot, draftMapTheme).map((sp, si) => ({
+                        key: `${lot.id}_${si}`,
+                        sp,
+                      }))
+                    );
                     return (
                       <>
-                        {spurs.map((sp, si) => (
+                        {allSpurs.map(({ key, sp }) => (
                           <div
-                            key={`p_sw_${si}`}
+                            key={`p_sw_${key}`}
                             className="absolute pointer-events-none"
                             style={{
                               backgroundColor: swColor,
@@ -3828,9 +3901,9 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                             }}
                           />
                         ))}
-                        {spurs.map((sp, si) => (
+                        {allSpurs.map(({ key, sp }) => (
                           <div
-                            key={`p_rd_${si}`}
+                            key={`p_rd_${key}`}
                             className="absolute pointer-events-none border border-amber-300/70"
                             style={{
                               backgroundColor: rdColor,
@@ -3926,10 +3999,14 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                               ? 'bg-rose-300/95 border-rose-900 ring-2 ring-rose-600 text-rose-950 z-30'
                               : 'bg-rose-200/90 border-rose-700 ring-2 ring-rose-500 text-rose-950 z-20'
                             : isSelected
-                              ? 'bg-emerald-300/95 border-slate-950 ring-2 ring-amber-400 text-slate-950 z-30'
-                              : 'bg-emerald-100/90 border-emerald-800 text-emerald-950 z-10 hover:bg-emerald-200/95'
+                              ? dec.variant === 'parking_lot'
+                                ? 'bg-sky-300/95 border-slate-950 ring-2 ring-sky-600 text-slate-950 z-30'
+                                : 'bg-emerald-300/95 border-slate-950 ring-2 ring-amber-400 text-slate-950 z-30'
+                              : dec.variant === 'parking_lot'
+                                ? 'bg-sky-100/95 border-sky-800 text-sky-950 z-15 hover:bg-sky-200/95'
+                                : 'bg-emerald-100/90 border-emerald-800 text-emerald-950 z-10 hover:bg-emerald-200/95'
                         }`}
-                        title={`[Trang trí] ${dec.name} (${fp.widthPx}×${fp.depthPx}px • X=${dec.x}, Y=${dec.y}, Xoay=${((deg % 360) + 360) % 360}°)`}
+                        title={`[${dec.variant === 'parking_lot' ? 'Bãi đỗ xe' : 'Trang trí'}] ${dec.name} (${fp.widthPx}×${fp.depthPx}px • X=${dec.x}, Y=${dec.y}, Xoay=${((deg % 360) + 360) % 360}°)`}
                       >
                         <div
                           style={{ transform: `rotate(${deg}deg)` }}
@@ -4321,84 +4398,104 @@ export const ParentalDashboardModal: React.FC<Props> = ({ bridge, onClose }) => 
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-                      <div>
-                        <label className="block font-bold text-slate-700 mb-1">Tên gọi:</label>
-                        <input
-                          type="text"
-                          maxLength={40}
-                          value={selectedDecor.name}
-                          onChange={(e) => updateDecorItem({ name: e.target.value })}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-600 bg-white font-bold"
-                        />
+                    {selectedDecor.variant === 'parking_lot' ? (
+                      <div className="space-y-2.5 text-xs">
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1">Tên Bãi Đỗ Xe:</label>
+                          <input
+                            type="text"
+                            maxLength={40}
+                            value={selectedDecor.name}
+                            onChange={(e) => updateDecorItem({ name: e.target.value })}
+                            className="w-full sm:w-80 px-2.5 py-1.5 rounded-lg border border-sky-600 bg-white font-bold"
+                          />
+                        </div>
+                        <div className="rounded-lg border border-sky-300 bg-sky-50/90 px-3 py-2 text-[11px] text-sky-950 font-semibold">
+                          🅿️ <b>Bãi Đỗ Xe 4 Ô tiêu chuẩn</b>: tự động nối đường nhựa &amp; vỉa hè ra tuyến phố gần nhất, hỗ trợ đỗ &amp; lưu giữ vị trí tối đa 4 xe.
+                        </div>
                       </div>
+                    ) : (
+                      <>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                          <div>
+                            <label className="block font-bold text-slate-700 mb-1">Tên gọi:</label>
+                            <input
+                              type="text"
+                              maxLength={40}
+                              value={selectedDecor.name}
+                              onChange={(e) => updateDecorItem({ name: e.target.value })}
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-600 bg-white font-bold"
+                            />
+                          </div>
 
-                      <div>
-                        <label className="block font-bold text-slate-700 mb-1">Mẫu kiến trúc:</label>
-                        <select
-                          value={selectedDecor.variant}
-                          onChange={(e) => {
-                            const nextVar = e.target.value as DecorativeBuildingVariant;
-                            const tmpl = DECORATIVE_BUILDING_LIBRARY.find((t) => t.id === nextVar);
-                            updateDecorItem({
-                              variant: nextVar,
-                              icon: tmpl?.icon || selectedDecor.icon,
-                              floors: tmpl?.defaultFloors || selectedDecor.floors,
-                            });
-                          }}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-600 bg-white font-bold"
-                        >
-                          {DECORATIVE_BUILDING_LIBRARY.map((t) => (
-                            <option key={t.id} value={t.id}>
-                              {t.icon} {t.name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block font-bold text-slate-700 mb-1">Số tầng:</label>
-                        <select
-                          value={selectedDecor.floors}
-                          onChange={(e) => updateDecorItem({ floors: Number(e.target.value) })}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-600 bg-white font-bold"
-                        >
-                          {[1, 2, 3, 4, 5, 6].map((f) => (
-                            <option key={f} value={f}>
-                              {f} tầng
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-
-                    {/* Color Palette Selector */}
-                    <div className="space-y-1">
-                      <div className="text-xs font-bold text-slate-700">Bảng màu công trình:</div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {DECORATIVE_COLOR_PALETTES.map((pal) => {
-                          const activePal = selectedDecor.paletteId === pal.id;
-                          return (
-                            <button
-                              key={pal.id}
-                              type="button"
-                              onClick={() => updateDecorItem({ paletteId: pal.id })}
-                              className={`px-2.5 py-1 rounded-lg border-2 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer ${
-                                activePal
-                                  ? 'bg-emerald-700 border-slate-950 text-white shadow'
-                                  : 'bg-white border-slate-300 text-slate-700 hover:border-emerald-500'
-                              }`}
+                          <div>
+                            <label className="block font-bold text-slate-700 mb-1">Mẫu kiến trúc:</label>
+                            <select
+                              value={selectedDecor.variant}
+                              onChange={(e) => {
+                                const nextVar = e.target.value as DecorativeBuildingVariant;
+                                const tmpl = DECORATIVE_BUILDING_LIBRARY.find((t) => t.id === nextVar);
+                                updateDecorItem({
+                                  variant: nextVar,
+                                  icon: tmpl?.icon || selectedDecor.icon,
+                                  floors: tmpl?.defaultFloors || selectedDecor.floors,
+                                });
+                              }}
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-600 bg-white font-bold"
                             >
-                              <span
-                                className="w-3.5 h-3.5 rounded-full border border-slate-800 inline-block"
-                                style={{ backgroundColor: pal.accent }}
-                              />
-                              <span>{pal.label}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
+                              {DECORATIVE_BUILDING_LIBRARY.map((t) => (
+                                <option key={t.id} value={t.id}>
+                                  {t.icon} {t.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="block font-bold text-slate-700 mb-1">Số tầng:</label>
+                            <select
+                              value={selectedDecor.floors}
+                              onChange={(e) => updateDecorItem({ floors: Number(e.target.value) })}
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-600 bg-white font-bold"
+                            >
+                              {[1, 2, 3, 4, 5, 6].map((f) => (
+                                <option key={f} value={f}>
+                                  {f} tầng
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+
+                        {/* Color Palette Selector */}
+                        <div className="space-y-1">
+                          <div className="text-xs font-bold text-slate-700">Bảng màu công trình:</div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {DECORATIVE_COLOR_PALETTES.map((pal) => {
+                              const activePal = selectedDecor.paletteId === pal.id;
+                              return (
+                                <button
+                                  key={pal.id}
+                                  type="button"
+                                  onClick={() => updateDecorItem({ paletteId: pal.id })}
+                                  className={`px-2.5 py-1 rounded-lg border-2 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer ${
+                                    activePal
+                                      ? 'bg-emerald-700 border-slate-950 text-white shadow'
+                                      : 'bg-white border-slate-300 text-slate-700 hover:border-emerald-500'
+                                  }`}
+                                >
+                                  <span
+                                    className="w-3.5 h-3.5 rounded-full border border-slate-800 inline-block"
+                                    style={{ backgroundColor: pal.accent }}
+                                  />
+                                  <span>{pal.label}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </>
+                    )}
                   </div>
                   );
                 })()}

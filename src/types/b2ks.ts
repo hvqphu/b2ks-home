@@ -158,7 +158,8 @@ export type DecorativeBuildingVariant =
   | 'lotus_pond'
   | 'xmas_tree'
   | 'xmas_snowman'
-  | 'xmas_sleigh';
+  | 'xmas_sleigh'
+  | 'parking_lot';
 
 export interface DecorativeBuildingPalette {
   id: string;
@@ -727,7 +728,7 @@ export interface Member {
   petAccessories?: string[];
   ownedGarageParts?: string[];
   garageVehicles?: GarageVehicleConfig[];
-  parkedVehicleSlots?: Record<string, number>;
+  parkedVehicleSlots?: Record<string, number | string>;
   activeVehicleId?: string | null;
   isDrivingVehicle?: boolean;
   altitude?: number;

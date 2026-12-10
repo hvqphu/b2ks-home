@@ -10,15 +10,16 @@ Webgame nhập vai (RPG) dành cho gia đình (Bố, Mẹ và các con) kết h�
 
 - **🔋 Cơ chế Năng lượng & Máy bay Sạc 3D cho mọi loại xe**:
   - Mọi loại xe lưu giữ bền vững mức năng lượng **0–100%** (không bị reset khi lên/xuống xe hay thoát game). Đầy **100%** di chuyển được **15 phút** (`900 giây`); năng lượng **chỉ tiêu hao** khi xe di chuyển qua ga / đi tới / phanh-lùi / điều khiển 3D.
-  - Giao diện lái xe hiển thị thanh pin %, thời gian chạy còn lại và nút **⚡ Sạc** với chi phí từ 0–100%:
+  - Giao diện lái xe hiển thị mức năng lượng theo **`%`** (`0–100%`) và nút **⚡ Sạc** với chi phí từ 0–100%:
     - **🛵 Xe 2 bánh (Scooter):** `5⭐` (`5 giây`).
     - **🚗 Xe 4 bánh (Ô tô):** `10⭐` (`10 giây`).
     - **🚀 Xe bay:** `25⭐` (`25 giây`).
   - Khi bấm **⚡ Sạc**, một **máy bay năng lượng hiện đại** sẽ bay tới phía trước phía trên xe và phóng tia kết nối nạp pin — **nhìn thấy rõ cả từ trong khoang lái (1P) lẫn bên ngoài (3P, 3D, đi bộ)**. Trong lúc đang sạc vẫn có thể **Lên/Xuống xe** (trừ Xe bay đang ở trên không), nhưng xe tạm khóa không di chuyển cho tới khi sạc xong.
 - **📍 Cố định nút `Lên xe / Xuống xe` cùng một vị trí**: Nút lên/xuống xe luôn cố định tại cùng tọa độ màn hình giữa lúc đứng gần xe, lái `3D`, `3P`, `1P` và `Xe bay` để người chơi dễ thao tác quen tay.
-- **🅿️ Garage & Bãi Đỗ Xe chung của gia đình**:
+- **🅿️ Garage, Bãi Đỗ Xe & Thêm nhiều Bãi Đỗ Xe**:
   - Thấy được xe đang đỗ của các thành viên khác ngay tại khu vực Garage / Bãi đỗ (chỉ xem, không thể lên lái xe của người khác).
   - Không thể đỗ chồng vào ô (`Ô 1..Ô 4`) hoặc vị trí đã có xe khác đỗ trước đó.
+  - Phụ huynh có thể bấm **🅿️ Thêm bãi đỗ xe** ngay trong mục **Bản đồ** của Bảng Điều Khiển Phụ Huynh để đặt thêm nhiều bãi đỗ xe 4 ô (tự nối đường nhựa ra phố & lưu vị trí xe).
 - **☕ Coffee Shop — Thử việc Barista 2D (Góc nhìn thứ nhất)**:
   - Nâng cấp công trình **Coffee Shop** ngoài khu phố cho mọi thành viên thử việc nhân viên quán cà phê qua 4 bước: **Nhận Order** từ bong bóng hội thoại NPC, **Thu ngân tự nhập tổng tiền & tiền thối** (máy kiểm tra sai/đúng, không tự điền sẵn), **Pha chế** và **Deliver** ra bàn.
 
@@ -68,7 +69,7 @@ Webgame nhập vai (RPG) dành cho gia đình (Bố, Mẹ và các con) kết h�
 - **Bảng Điều Khiển Phụ Huynh, Công Cụ Admin, Góp Ý & Mini Window**:
   - Mở bảng Phụ Huynh bằng nút **📊 Phụ Huynh** (Passcode mặc định: **`1234`**).
   - **Menu Gia Đình & Nhật Ký**: Quản lý Tên gia đình, 2 Mật khẩu (*Mật khẩu vào Khu Phố* và *Passcode Phụ Huynh*), bật/tắt **Cánh Cửa Thần Kỳ** & **Mật khẩu khách**, **điều chỉnh điểm thưởng/phạt hiện tại cho các con**, thêm/bớt/sửa tên & tuổi thành viên, **reset vị trí thành viên (hoặc cả nhà) về trước cổng nhà** khi bị kẹt, chọn 5 chủ đề Nhạc nền, xem Nhật Ký Gia Đình.
-  - **Menu Bản Đồ riêng biệt (Chuẩn tỉ lệ 1:1, 5 Địa hình mở rộng & Bãi Đỗ Xe)**: Bản đồ khu phố sạch sẽ vẽ các công trình đúng **tỉ lệ 1:1** ngoài bản đồ 3D kèm vỉa hè, hàng rào và **cảnh báo trùng/đè**; hỗ trợ thêm **🅿️ Bãi Đỗ Xe 4 ô tự nối đường**, chọn **5 dạng địa hình khu phố mở rộng vành đai**, kéo thả & tinh chỉnh tọa độ `±10px`, **xoay hướng cho cả công trình chức năng, công trình trang trí, Bãi đỗ xe, 2 Bảng Quảng Cáo LED và Bảng Xếp Hạng**, chọn **5 kiểu kiến trúc công trình** (bao gồm chủ đề **Giáng Sinh**), **thêm/xóa/tùy biến tòa nhà trang trí** từ thư viện kiến trúc hoặc **ẩn / thêm lại các tòa nhà chức năng** mà vẫn giữ nguyên 100% dữ liệu của mọi thành viên.
+  - **Menu Bản Đồ riêng biệt (Chuẩn tỉ lệ 1:1, 5 Địa hình mở rộng & Thêm Bãi Đỗ Xe)**: Bản đồ khu phố sạch sẽ vẽ các công trình đúng **tỉ lệ 1:1** ngoài bản đồ 3D kèm vỉa hè, hàng rào và **cảnh báo trùng/đè**; có nút **🅿️ Thêm bãi đỗ xe** giúp đặt thêm nhiều **Bãi Đỗ Xe 4 ô tự nối đường**, chọn **5 dạng địa hình khu phố mở rộng vành đai**, kéo thả & tinh chỉnh tọa độ `±10px`, **xoay hướng cho cả công trình chức năng, công trình trang trí, Bãi đỗ xe, 2 Bảng Quảng Cáo LED và Bảng Xếp Hạng**, chọn **5 kiểu kiến trúc công trình** (bao gồm chủ đề **Giáng Sinh**), **thêm/xóa/tùy biến tòa nhà trang trí** từ thư viện kiến trúc hoặc **ẩn / thêm lại các tòa nhà chức năng** mà vẫn giữ nguyên 100% dữ liệu của mọi thành viên.
   - **2 Bảng Quảng Cáo LED Khu Phố**: Bố mẹ tùy chỉnh nội dung chạy chữ độc lập cho Bảng 1 & Bảng 2, cỡ chữ, màu chữ, màu nền, viền Neon, tốc độ chạy cũng như **vị trí và góc xoay** ngay trong menu Bản Đồ.
   - **Quản lý Ngân Hàng**: Xem tiến độ Lớp/Unit Tiếng Anh (Lớp 4–9) của các con, theo dõi chi tiết từng câu **Đố Kinh Thánh** mà mỗi thành viên đã trả lời đúng theo từng khu phố (có thể đặt lại tiến độ nếu muốn), và quản lý **Ngân Hàng Tiếng Anh (2.880 câu)**, **Speaking** & **Đố Kinh Thánh** (Xuất/Nhập CSV UTF-8 BOM).
   - **💬 Nút Góp Ý & ⚙️ Menu Setting**: Trong thanh công cụ rút gọn phía dưới (**⋯ Thêm**), người chơi có thể mở **🎨 Tùy chỉnh** (khuôn mặt, kiểu tóc, trang phục nhân vật & phòng riêng), **💬 Góp ý** gửi phản hồi cho Admin và **⚙️ Setting** (gộp chung bật/tắt **Nhạc**, chọn **Chủ đề nhạc nền**, bật/tắt **Thông báo** bài tập mới và cài đặt **Gia đình / PIN / Firebase**).

@@ -956,8 +956,8 @@ export const AssetLibraryTab: React.FC<Props> = ({ bridge }) => {
       });
     });
 
-    // 5B. All 14 Decorative Buildings & Christmas Landmarks
-    DECORATIVE_BUILDING_LIBRARY.forEach((tmpl) => {
+    // 5B. All Decorative Buildings & Christmas Landmarks (excluding parking_lot which is in outdoor landmarks above)
+    DECORATIVE_BUILDING_LIBRARY.filter((tmpl) => tmpl.id !== 'parking_lot').forEach((tmpl) => {
       out.push({
         key: `decor:${tmpl.id}`,
         kind: 'building',

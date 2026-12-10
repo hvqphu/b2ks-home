@@ -103,6 +103,7 @@ import {
   findParkingSlotAtPoint,
   findStepOutSpotFromVehicle,
   formatFamilyBrand,
+  getAllActiveParkingLots,
   getFamilyFirebaseRoot,
   getLocationEntrancePos,
   getNeighborhoodSurfaceAt,
@@ -826,14 +827,29 @@ export function initB2KSGameEngine() {
     return clamped;
   }
 
-  function formatEnergyTimeShort(sec: number): string {
-    const s = Math.max(0, Math.round(sec));
-    if (s <= 0) return '0s';
-    const mins = Math.floor(s / 60);
-    const rem = s % 60;
-    if (mins >= 1 && rem === 0) return `${mins}p`;
-    if (mins >= 1) return `${mins}p${rem < 10 ? '0' : ''}${rem}s`;
-    return `${s}s`;
+  function parseParkedSlotEntry(raw: unknown): { lotId: string; slotIndex: number } | null {
+    if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw <= 3) {
+      return { lotId: 'parking_lot', slotIndex: raw };
+    }
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim();
+      if (/^[0-3]$/.test(trimmed)) {
+        return { lotId: 'parking_lot', slotIndex: Number(trimmed) };
+      }
+      const sep = trimmed.lastIndexOf('::');
+      if (sep > 0) {
+        const lotId = trimmed.slice(0, sep).trim();
+        const idx = Number(trimmed.slice(sep + 2));
+        if (lotId && Number.isInteger(idx) && idx >= 0 && idx <= 3) {
+          return { lotId, slotIndex: idx };
+        }
+      }
+    }
+    return null;
+  }
+
+  function encodeParkedSlotEntry(lotId: string, slotIndex: number): number | string {
+    return !lotId || lotId === 'parking_lot' ? slotIndex : `${lotId}::${slotIndex}`;
   }
 
   function resetDrivingTelemetry(keepFlightState = false) {
@@ -905,9 +921,12 @@ export function initB2KSGameEngine() {
     if (typeof state === 'undefined' || !state?.members?.length) return;
 
     const resolvedLocs = resolveNeighborhoodLocations(state);
-    const lotLoc = resolvedLocs.find((l) => l.id === 'parking_lot' && !l.hidden);
-    const lotSlots = lotLoc ? getParkingLotSlots(lotLoc) : [];
-    const usedSlots = new Set<number>();
+    const allLots = getAllActiveParkingLots(resolvedLocs, state.decorativeBuildings);
+    const slotsByLotId = new Map<string, ReturnType<typeof getParkingLotSlots>>();
+    allLots.forEach((lot) => {
+      slotsByLotId.set(lot.id, getParkingLotSlots(lot));
+    });
+    const usedBayKeys = new Set<string>();
     const perOwnerCount = new Map<string, number>();
 
     // First re-attach any active street vehicles if requested (e.g. when switching local family character)
@@ -927,7 +946,7 @@ export function initB2KSGameEngine() {
       });
     }
 
-    if (!lotLoc || lotSlots.length === 0) return;
+    if (allLots.length === 0) return;
 
     const activeCurId = state.currentUserId;
     const orderedMembers = [...state.members].sort((a, b) => {
@@ -944,8 +963,10 @@ export function initB2KSGameEngine() {
         const curCnt = perOwnerCount.get(m.id) || 0;
         if (curCnt >= MAX_DEPLOYED_VEHICLES) break;
         if (deployedVehicles.some((dv) => dv.vehicleId === vehId)) continue;
-        const slotIdx = Number(savedSlots[vehId]);
-        if (!Number.isInteger(slotIdx) || slotIdx < 0 || slotIdx >= lotSlots.length || usedSlots.has(slotIdx)) {
+        const parsed = parseParkedSlotEntry(savedSlots[vehId]);
+        const lotSlots = parsed ? slotsByLotId.get(parsed.lotId) : undefined;
+        const bayKey = parsed ? `${parsed.lotId}::${parsed.slotIndex}` : '';
+        if (!parsed || !lotSlots || parsed.slotIndex < 0 || parsed.slotIndex >= lotSlots.length || usedBayKeys.has(bayKey)) {
           delete m.parkedVehicleSlots![vehId];
           continue;
         }
@@ -954,8 +975,8 @@ export function initB2KSGameEngine() {
           delete m.parkedVehicleSlots![vehId];
           continue;
         }
-        const slotInfo = lotSlots[slotIdx];
-        usedSlots.add(slotIdx);
+        const slotInfo = lotSlots[parsed.slotIndex];
+        usedBayKeys.add(bayKey);
         perOwnerCount.set(m.id, curCnt + 1);
         const sess = chargingVehicleSessions.get(veh.id);
         deployedVehicles.push({
@@ -966,8 +987,8 @@ export function initB2KSGameEngine() {
           x: slotInfo.x,
           y: slotInfo.y,
           yaw: slotInfo.yaw,
-          parkedLotId: lotLoc.id,
-          parkedSlotIndex: slotIdx,
+          parkedLotId: parsed.lotId,
+          parkedSlotIndex: parsed.slotIndex,
           deployedAt: Date.now(),
           isCharging: Boolean(sess),
           chargeProgressPct: sess
@@ -1118,9 +1139,9 @@ export function initB2KSGameEngine() {
     const garageLoc = resolvedLocs.find((l) => l.id === 'mini_garage');
     const ent = garageLoc ? getLocationEntrancePos(garageLoc) : { x: 2560, y: 1960 };
     const candidateOffsets = [0, 105, -105, 210, -210, 315, -315];
-    let spawnPt = findNearestDrivableRoadPoint(ent.x, ent.y + 36, state.mapTheme, resolvedLocs);
+    let spawnPt = findNearestDrivableRoadPoint(ent.x, ent.y + 36, state.mapTheme, resolvedLocs, state.decorativeBuildings);
     for (const off of candidateOffsets) {
-      const cand = findNearestDrivableRoadPoint(ent.x + off, ent.y + 36, state.mapTheme, resolvedLocs);
+      const cand = findNearestDrivableRoadPoint(ent.x + off, ent.y + 36, state.mapTheme, resolvedLocs, state.decorativeBuildings);
       const occupied = deployedVehicles.some(
         (dv) => dv.vehicleId !== cleanVeh.id && Math.hypot(dv.x - cand.x, dv.y - cand.y) < 76
       );
@@ -1302,8 +1323,8 @@ export function initB2KSGameEngine() {
       fpEnergyBadge.classList.toggle('is-low', pctRound <= 20 && !snap.isCharging);
       fpEnergyBadge.classList.toggle('is-charging', Boolean(snap.isCharging));
       fpEnergyBadge.title = snap.isCharging
-        ? `⚡ Đang sạc (${Math.ceil(snap.chargeRemainingSec ?? 0)}s)`
-        : `Năng lượng còn ~${formatEnergyTimeShort(snap.energyRemainingSec ?? 900)}`;
+        ? `⚡ Đang sạc (${pctRound}%)`
+        : `Năng lượng còn ${pctRound}%`;
     }
     if (altBadgeEl) {
       altBadgeEl.style.display = snap.isFlying ? 'inline-flex' : 'none';
@@ -1962,7 +1983,7 @@ export function initB2KSGameEngine() {
       const homeLocs = resolveNeighborhoodLocations(state);
       const portalOriginX = portalLoc ? portalLoc.x : MAGIC_PORTAL_POS.x;
       const portalOriginY = (portalLoc ? portalLoc.y : MAGIC_PORTAL_POS.y) + 65;
-      const roadSpawn = findNearestDrivableRoadPoint(portalOriginX, portalOriginY, state.mapTheme, homeLocs);
+      const roadSpawn = findNearestDrivableRoadPoint(portalOriginX, portalOriginY, state.mapTheme, homeLocs, state.decorativeBuildings);
       syncParkedSlotVehiclesForCurrentUser(me);
       if (me.parkedVehicleSlots) delete me.parkedVehicleSlots[wasDrivingVeh.id];
       deployedVehicles = deployedVehicles.filter((dv) => dv.vehicleId !== wasDrivingVeh.id);
@@ -2145,7 +2166,7 @@ export function initB2KSGameEngine() {
       if (drivingVeh) {
         const portalX = hostPortalLoc ? hostPortalLoc.x : MAGIC_PORTAL_POS.x;
         const portalY = (hostPortalLoc ? hostPortalLoc.y : MAGIC_PORTAL_POS.y) + 65;
-        const roadSpawn = findNearestDrivableRoadPoint(portalX, portalY, nextVisitingWorld.hostMapTheme, hostLocs);
+        const roadSpawn = findNearestDrivableRoadPoint(portalX, portalY, nextVisitingWorld.hostMapTheme, hostLocs, nextVisitingWorld.hostDecorativeBuildings);
         deployedVehicles = [
           {
             vehicleId: drivingVeh.id,
@@ -3391,13 +3412,13 @@ export function initB2KSGameEngine() {
     if (!m.activeVehicleId || !m.garageVehicles.some((v) => v.id === m.activeVehicleId)) {
       m.activeVehicleId = null;
     }
-    const cleanSlots: Record<string, number> = {};
+    const cleanSlots: Record<string, number | string> = {};
     if (m.parkedVehicleSlots && typeof m.parkedVehicleSlots === 'object') {
       const ownedVehicleIds = new Set(m.garageVehicles.map((v) => v.id));
       Object.entries(m.parkedVehicleSlots).forEach(([vid, rawSlot]) => {
-        const idx = Number(rawSlot);
-        if (ownedVehicleIds.has(vid) && Number.isInteger(idx) && idx >= 0 && idx <= 3) {
-          cleanSlots[vid] = idx;
+        const parsed = parseParkedSlotEntry(rawSlot);
+        if (ownedVehicleIds.has(vid) && parsed) {
+          cleanSlots[vid] = encodeParkedSlotEntry(parsed.lotId, parsed.slotIndex);
         }
       });
     }
@@ -5154,15 +5175,13 @@ export function initB2KSGameEngine() {
         }
         if (energyPctEl) energyPctEl.textContent = `${pctInt}%`;
         if (energyTimeEl) {
-          energyTimeEl.textContent = isChargingNow
-            ? `⚡ ${Math.ceil(vSnap.chargeRemainingSec ?? 0)}s`
-            : formatEnergyTimeShort(vSnap.energyRemainingSec ?? 900);
+          energyTimeEl.style.display = 'none';
         }
         if (energyPill) {
           energyPill.classList.toggle('is-charging', isChargingNow);
           energyPill.title = isChargingNow
-            ? `Đang sạc từ máy bay năng lượng — còn ${Math.ceil(vSnap.chargeRemainingSec ?? 0)}s`
-            : `Năng lượng còn ${pctInt}% (~${formatEnergyTimeShort(vSnap.energyRemainingSec ?? 900)} chạy xe)`;
+            ? `Đang sạc từ máy bay năng lượng (${pctInt}%)`
+            : `Năng lượng còn ${pctInt}%`;
         }
         if (chargeBtn) {
           chargeBtn.classList.toggle('is-charging', isChargingNow);
@@ -5173,12 +5192,12 @@ export function initB2KSGameEngine() {
             chargeBtn.title = 'Máy bay năng lượng đang sạc — xe tạm dừng di chuyển cho đến khi đầy 100%';
           } else if (isFull) {
             chargeBtn.textContent = '✅ Pin 100%';
-            chargeBtn.title = 'Xe đang đầy 100% năng lượng (15 phút chạy)';
+            chargeBtn.title = 'Xe đang đầy 100% năng lượng';
           } else {
             const cost = vSnap.chargeCostStars ?? 1;
             const dur = Math.ceil(vSnap.chargeDurationSec ?? 1);
             chargeBtn.textContent = `⚡ Sạc ${cost}⭐`;
-            chargeBtn.title = `Gọi máy bay năng lượng bay tới sạc đầy 100% (tốn ${cost}⭐ · ${dur}s; sạc 0→100%: 2B ${vSnap.chargeFullCostStars === 5 ? '5⭐/5s' : ''}${vSnap.isFlying ? 'Xe bay 25⭐/25s' : vSnap.isScooter ? '2B 5⭐/5s' : '4B 10⭐/10s'})`;
+            chargeBtn.title = `Gọi máy bay năng lượng bay tới sạc đầy 100% (tốn ${cost}⭐ · ${dur}s; sạc 0→100%: ${vSnap.isFlying ? 'Xe bay 25⭐/25s' : vSnap.isScooter ? '2B 5⭐/5s' : '4B 10⭐/10s'})`;
           }
         }
       }
@@ -10587,6 +10606,7 @@ export function initB2KSGameEngine() {
       const nextTheme = normalizeMapTerrainTheme(theme);
       state.mapTheme = nextTheme;
       state.mapThemeUpdatedAt = Date.now();
+      syncParkedSlotVehiclesForCurrentUser(getCurrentUser(), true);
       saveGame(true);
       updateHUD();
       notifySubscribers();
@@ -10599,6 +10619,7 @@ export function initB2KSGameEngine() {
       if (activeNavTargetId && state.buildingLayouts[activeNavTargetId]?.hidden) {
         activeNavTargetId = null;
       }
+      syncParkedSlotVehiclesForCurrentUser(getCurrentUser(), true);
       saveGame(true);
       updateHUD();
       notifySubscribers();
@@ -10606,6 +10627,7 @@ export function initB2KSGameEngine() {
     resetBuildingLayouts: () => {
       state.buildingLayouts = {};
       state.buildingLayoutsUpdatedAt = Date.now();
+      syncParkedSlotVehiclesForCurrentUser(getCurrentUser(), true);
       saveGame(true);
       updateHUD();
       notifySubscribers();
@@ -10614,6 +10636,7 @@ export function initB2KSGameEngine() {
       state.decorativeBuildings = normalizeDecorativeBuildings(items);
       state.decorativeBuildingsInitialized = true;
       state.decorativeBuildingsUpdatedAt = Date.now();
+      syncParkedSlotVehiclesForCurrentUser(getCurrentUser(), true);
       saveGame(true);
       notifySubscribers();
     },
@@ -10621,6 +10644,7 @@ export function initB2KSGameEngine() {
       state.decorativeBuildings = DEFAULT_DECORATIVE_BUILDINGS.map((d) => ({ ...d }));
       state.decorativeBuildingsInitialized = true;
       state.decorativeBuildingsUpdatedAt = Date.now();
+      syncParkedSlotVehiclesForCurrentUser(getCurrentUser(), true);
       saveGame(true);
       notifySubscribers();
     },
@@ -11149,14 +11173,16 @@ export function initB2KSGameEngine() {
         let depRecRef: DeployedGarageVehicle | null = null;
         if (curVeh) {
           let depRec = deployedVehicles.find((dv) => dv.vehicleId === curVeh.id);
-          // Check if stopped inside a Parking Lot (4 slots), BLOCK parking over another vehicle's bay
-          const matchedSlot = findParkingSlotAtPoint(me.x, me.y, activeLocs);
-          const parkingLot = activeLocs.find((l) => l.id === 'parking_lot' && !l.hidden);
-          if (matchedSlot && parkingLot) {
+          const activeDecor =
+            isVisitingWorld() && visitingWorld ? visitingWorld.hostDecorativeBuildings : state.decorativeBuildings;
+          // Check if stopped inside any Parking Lot (4 slots), BLOCK parking over another vehicle's bay
+          const matchedSlot = findParkingSlotAtPoint(me.x, me.y, activeLocs, activeDecor);
+          const matchedLotId = matchedSlot?.lotId || '';
+          if (matchedSlot && matchedLotId) {
             const blockerInBay = deployedVehicles.find(
               (dv) =>
                 dv.vehicleId !== curVeh.id &&
-                dv.parkedLotId === parkingLot.id &&
+                dv.parkedLotId === matchedLotId &&
                 dv.parkedSlotIndex === matchedSlot.slotIndex
             );
             if (blockerInBay) {
@@ -11200,17 +11226,18 @@ export function initB2KSGameEngine() {
           depRec.ownerName = me.name;
           depRec.config = { ...curVeh };
 
-          if (matchedSlot && parkingLot && !isVisitingWorld()) {
+          if (matchedSlot && matchedLotId && !isVisitingWorld()) {
             depRec.x = matchedSlot.x;
             depRec.y = matchedSlot.y;
             depRec.yaw = matchedSlot.yaw;
-            depRec.parkedLotId = parkingLot.id;
+            depRec.parkedLotId = matchedLotId;
             depRec.parkedSlotIndex = matchedSlot.slotIndex;
             if (!me.parkedVehicleSlots) me.parkedVehicleSlots = {};
-            me.parkedVehicleSlots[curVeh.id] = matchedSlot.slotIndex;
+            me.parkedVehicleSlots[curVeh.id] = encodeParkedSlotEntry(matchedLotId, matchedSlot.slotIndex);
             me.memberUpdatedAt = Math.max(Date.now(), (me.memberUpdatedAt || 0) + 1);
             dirtyMemberIds.add(me.id);
-            parkedSlotMsg = `🅿️ Đã đỗ "${curVeh.name}" vào ${matchedSlot.label} Bãi Đỗ Xe (giữ nguyên vị trí & mức năng lượng khi thoát game)!`;
+            const lotDisplayName = (matchedSlot.lotName || 'Bãi Đỗ Xe').replace(/^🅿️\s*/, '').trim();
+            parkedSlotMsg = `🅿️ Đã đỗ "${curVeh.name}" vào ${matchedSlot.label} (${lotDisplayName})!`;
           } else {
             depRec.x = me.x;
             depRec.y = me.y;
@@ -15819,12 +15846,15 @@ export function initB2KSGameEngine() {
     const isGroundDrivingNow = Boolean(isDrivingNow && !isFlyingDrivingNow && drivingViewMode !== 'free_3d');
     const curActiveTheme = isVisitingWorld() && visitingWorld ? visitingWorld.hostMapTheme : state.mapTheme;
     const activeWorldLocsForDriving = resolveNeighborhoodLocations(getActiveWorldLocationsState());
+    const activeWorldDecorForDriving =
+      isVisitingWorld() && visitingWorld ? visitingWorld.hostDecorativeBuildings : state.decorativeBuildings;
 
     const tryAdvanceDrivingStep = (nx: number, ny: number): { moved: boolean; hitSidewalk: boolean } => {
       const clampedX = Math.max(40, Math.min(STREET_WORLD.width - 40, nx));
       const clampedY = Math.max(265, Math.min(STREET_WORLD.height - 40, ny));
       const isVehicleBlocked = (tx: number, ty: number) =>
-        isPointInBlockedWater(tx, ty, curActiveTheme) || isPointOnSidewalk(tx, ty, curActiveTheme, activeWorldLocsForDriving);
+        isPointInBlockedWater(tx, ty, curActiveTheme) ||
+        isPointOnSidewalk(tx, ty, curActiveTheme, activeWorldLocsForDriving, activeWorldDecorForDriving);
 
       if (!isVehicleBlocked(clampedX, clampedY)) {
         me.x = clampedX;
@@ -15833,13 +15863,13 @@ export function initB2KSGameEngine() {
       }
       if (!isVehicleBlocked(clampedX, me.y)) {
         me.x = clampedX;
-        return { moved: true, hitSidewalk: isPointOnSidewalk(clampedX, clampedY, curActiveTheme, activeWorldLocsForDriving) };
+        return { moved: true, hitSidewalk: isPointOnSidewalk(clampedX, clampedY, curActiveTheme, activeWorldLocsForDriving, activeWorldDecorForDriving) };
       }
       if (!isVehicleBlocked(me.x, clampedY)) {
         me.y = clampedY;
-        return { moved: true, hitSidewalk: isPointOnSidewalk(clampedX, clampedY, curActiveTheme, activeWorldLocsForDriving) };
+        return { moved: true, hitSidewalk: isPointOnSidewalk(clampedX, clampedY, curActiveTheme, activeWorldLocsForDriving, activeWorldDecorForDriving) };
       }
-      return { moved: false, hitSidewalk: isPointOnSidewalk(clampedX, clampedY, curActiveTheme, activeWorldLocsForDriving) };
+      return { moved: false, hitSidewalk: isPointOnSidewalk(clampedX, clampedY, curActiveTheme, activeWorldLocsForDriving, activeWorldDecorForDriving) };
     };
 
     const warnSidewalkBlocked = () => {

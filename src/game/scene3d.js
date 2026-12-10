@@ -5229,12 +5229,15 @@ function syncActorVehicle3D(
  * Dựng các tòa nhà trang trí (không chức năng) làm đẹp khu phố theo phong cách XCity & tự đổi chỗ khi bố mẹ dời công trình
  */
 function buildDecorativeBuilding3D(THREE, mats, def, isNight) {
+  const variant = def.variant || 'apt_tall';
+  if (variant === 'parking_lot') {
+    return buildOutdoorLandmark3D(THREE, mats, 'parking_lot', (def.x || 0) * WORLD_SCALE, (def.y || 0) * WORLD_SCALE, isNight, def.rotY || 0);
+  }
   const g = new THREE.Group();
   g.position.set(def.x * WORLD_SCALE, 0, def.y * WORLD_SCALE);
   g.rotation.y = def.rotY || 0;
 
   const rng = createSeededRandom(def.seed || 101);
-  const variant = def.variant || 'apt_tall';
   const pal = def.palette || { wall: '#F8FAFC', accent: '#3B82F6', roof: '#475569' };
 
   const curb = makeBox(THREE, 9.8, 0.1, 7.0, mats.get('#94A3B8', { roughness: 0.85 }), false, true);
@@ -11751,9 +11754,9 @@ export async function createScene3D(canvasEl) {
       labelTargets.push({ x: portal.x * WORLD_SCALE, y: 6.4, z: portal.y * WORLD_SCALE, text: '🌀 Cánh Cửa Thần Kỳ (Khu phố khác)', kind: 'building' });
     }
 
-    // 5. PARKING LOT + Auto Connecting Asphalt Road to nearest street
-    if (byId.has('parking_lot')) {
-      const pLoc = getLoc('parking_lot', 2520, 1680);
+    // 5. PARKING LOT(S) + Auto Connecting Asphalt Roads to nearest street
+    const renderParkingLotAndSpurs3D = (pLoc, labelText) => {
+      if (!pLoc) return;
       occupiedBoxes.push({ x: pLoc.x, y: pLoc.y, hw: 165, hd: 115 });
       const spurRects = getParkingLotAccessRoadRects(pLoc, mapTheme);
       spurRects.forEach((sr) => {
@@ -11799,7 +11802,12 @@ export async function createScene3D(canvasEl) {
       const lotMesh = buildOutdoorLandmark3D(THREE, mats, 'parking_lot', pLoc.x * WORLD_SCALE, pLoc.y * WORLD_SCALE, lighting.isNight, pLoc.rotY || 0);
       grp.add(lotMesh);
       nightBuildingAnchors.push({ x: pLoc.x * WORLD_SCALE, y: 4.0, z: pLoc.y * WORLD_SCALE, color: '#38BDF8', intensity: 16 });
-      labelTargets.push({ x: pLoc.x * WORLD_SCALE, y: 4.5, z: (pLoc.y + 85) * WORLD_SCALE, text: '🅿️ Bãi Đỗ Xe (4 Ô)', kind: 'building' });
+      labelTargets.push({ x: pLoc.x * WORLD_SCALE, y: 4.5, z: (pLoc.y + 85) * WORLD_SCALE, text: labelText, kind: 'building' });
+    };
+
+    if (byId.has('parking_lot')) {
+      const pLoc = getLoc('parking_lot', 2520, 1680);
+      renderParkingLotAndSpurs3D(pLoc, '🅿️ Bãi Đỗ Xe (4 Ô)');
     }
 
     // Parent-Managed Decorative City Buildings & Architecture Library (with auto-fallback for legacy states)
@@ -11815,6 +11823,14 @@ export async function createScene3D(canvasEl) {
     const DECOR_PALETTES = Object.values(DECOR_PALETTE_MAP);
     if (Array.isArray(state.decorativeBuildings)) {
       state.decorativeBuildings.forEach((db, idx) => {
+        if (db.variant === 'parking_lot') {
+          const lotTitle = (db.name || 'Bãi Đỗ Xe').replace(/^🅿️\s*/, '').trim() || 'Bãi Đỗ Xe';
+          renderParkingLotAndSpurs3D(
+            { id: db.id, x: db.x, y: db.y, rotY: db.rotY || 0, hidden: false },
+            `🅿️ ${lotTitle} (4 Ô)`
+          );
+          return;
+        }
         const pal = DECOR_PALETTE_MAP[db.paletteId] || DECOR_PALETTES[idx % DECOR_PALETTES.length];
         const bDecor = buildDecorativeBuilding3D(
           THREE,

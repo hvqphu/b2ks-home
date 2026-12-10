@@ -1,6 +1,7 @@
 import { B2KSState, BuildingShape, DeployedGarageVehicle, Member, NavDestination, RemoteNeighborhoodActor, SoccerOnlineRoom, WeatherInfo } from '../types/b2ks';
 import {
   formatFamilyBrand,
+  getAllActiveParkingLots,
   getBuildingFootprint,
   getLocationEntrancePos,
   getLocationVisualCenter,
@@ -2397,10 +2398,9 @@ export function drawNeighborhoodWorld(
     });
   });
 
-  // Parking Lot Auto-Connecting Road Spur (2D fallback canvas)
-  const parkingLoc2D = byId.get('parking_lot');
-  if (parkingLoc2D && !parkingLoc2D.hidden) {
-    const spurs = getParkingLotAccessRoadRects(parkingLoc2D, mapTheme);
+  // Parking Lot Auto-Connecting Road Spurs (2D fallback canvas)
+  getAllActiveParkingLots(locs, state.decorativeBuildings).forEach((pLot2D) => {
+    const spurs = getParkingLotAccessRoadRects(pLot2D, mapTheme);
     spurs.forEach((sp) => {
       ctx.fillStyle = swCol;
       ctx.fillRect(sp.cx - sp.swWidth / 2, sp.cy - sp.swHeight / 2, sp.swWidth, sp.swHeight);
@@ -2409,7 +2409,7 @@ export function drawNeighborhoodWorld(
       ctx.fillStyle = roadCol;
       ctx.fillRect(sp.cx - sp.width / 2, sp.cy - sp.height / 2, sp.width, sp.height);
     });
-  }
+  });
 
   const flowerSpots: [number, number, string, FlowerKind][] = [
     [100, 325, '#F43F5E', 'tulip'], [255, 385, '#FACC15', 'sunflower'], [430, 395, '#EC4899', 'hibiscus'],
@@ -2679,11 +2679,11 @@ export function drawNeighborhoodWorld(
     ctx.restore();
   }
 
-  // 4B. Bãi Đỗ Xe 4 Ô
-  if (parkingLoc2D && !parkingLoc2D.hidden) {
+  // 4B. Bãi Đỗ Xe 4 Ô (Chính + các bãi phụ huynh thêm mới)
+  getAllActiveParkingLots(locs, state.decorativeBuildings).forEach((parkingLot2D) => {
     ctx.save();
-    ctx.translate(parkingLoc2D.x, parkingLoc2D.y);
-    ctx.rotate(-(parkingLoc2D.rotY || 0));
+    ctx.translate(parkingLot2D.x, parkingLot2D.y);
+    ctx.rotate(-(parkingLot2D.rotY || 0));
     ctx.fillStyle = '#334155';
     ctx.strokeStyle = '#94A3B8';
     ctx.lineWidth = 5;
@@ -2706,9 +2706,12 @@ export function drawNeighborhoodWorld(
     ctx.fillStyle = '#FFFFFF';
     ctx.font = 'bold 12px Fredoka, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('🅿️ BÃI ĐỖ XE (4 Ô)', 0, -76);
+    const badgeTxt = parkingLot2D.id === 'parking_lot'
+      ? '🅿️ BÃI ĐỖ XE (4 Ô)'
+      : `🅿️ ${(parkingLot2D.name || 'BÃI ĐỖ XE').slice(0, 16).toUpperCase()}`;
+    ctx.fillText(badgeTxt, 0, -76);
     ctx.restore();
-  }
+  });
 
   // Family House (always respects active mapTheme & buildingLayouts)
   if (byId.has('house')) {
@@ -3663,8 +3666,8 @@ export function drawNeighborhoodMinimap(
     ctx.fill();
   }
 
-  const mmParkingLoc = locations.find((l) => l.id === 'parking_lot' && !l.hidden);
-  const mmSpurs = mmParkingLoc ? getParkingLotAccessRoadRects(mmParkingLoc, mmTheme) : [];
+  const mmParkingLots = getAllActiveParkingLots(locations, state.decorativeBuildings);
+  const mmSpurs = mmParkingLots.flatMap((lot) => getParkingLotAccessRoadRects(lot, mmTheme));
   mmSpurs.forEach((sp) => {
     ctx.fillStyle = mmSwCol;
     ctx.fillRect(sp.cx - sp.swWidth / 2, sp.cy - sp.swHeight / 2, sp.swWidth, sp.swHeight);
@@ -3673,7 +3676,7 @@ export function drawNeighborhoodMinimap(
     ctx.fillStyle = mmRoadCol;
     ctx.fillRect(sp.cx - sp.width / 2, sp.cy - sp.height / 2, sp.width, sp.height);
   });
-  if (mmParkingLoc) {
+  mmParkingLots.forEach((mmParkingLoc) => {
     ctx.save();
     ctx.translate(mmParkingLoc.x, mmParkingLoc.y);
     ctx.rotate(-(mmParkingLoc.rotY || 0));
@@ -3699,11 +3702,12 @@ export function drawNeighborhoodMinimap(
       ctx.arc(sl.x, sl.y, 10, 0, Math.PI * 2);
       ctx.fill();
     });
-  }
+  });
 
   // Decorative building footprints on minimap (true 1:1 scale & rotY)
   if (Array.isArray(state.decorativeBuildings)) {
     state.decorativeBuildings.forEach((db) => {
+      if (db.variant === 'parking_lot') return;
       const fp = getBuildingFootprint(db.variant || 'apt_tall', 'decor');
       ctx.save();
       ctx.translate(db.x, db.y);
