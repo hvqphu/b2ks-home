@@ -121,8 +121,12 @@ import { getBaristaLevelInfo } from './coffeeShopData';
 import {
   GARAGE_MAX_SAVED_VEHICLES,
   GARAGE_PARTS_BY_ID,
+  VEHICLE_ENERGY_DRAIN_PER_SEC,
+  VEHICLE_ENERGY_FULL_SECONDS,
   getActiveMemberVehicle,
   getGarageRolloutStatus,
+  getVehicleChargeSpec,
+  getVehicleEnergyPct,
   getVehicleStats,
   isFlyingVehicle,
   isGarageConfigCompatible,
@@ -757,6 +761,9 @@ export function initB2KSGameEngine() {
   let flightJoyVec = { x: 0, y: 0 };
   let lastCeilingToastAt = 0;
   let lastSidewalkToastAt = 0;
+  let lastEnergyDrainToastAt = 0;
+  let lastChargingLockToastAt = 0;
+  let lastVehicleEnergySaveAt = 0;
   let lastFpHeaderTopPx = -1;
   let lastFpMinimapTopPx = -1;
   let drivingHitCount = 0;
@@ -766,6 +773,68 @@ export function initB2KSGameEngine() {
   const drivingHitLastAt = new Map<string, number>();
   const drivingHitPrevOverlap = new Set<string>();
   const drivingHitCurOverlapTmp = new Set<string>();
+
+  interface ActiveVehicleChargeSession {
+    vehicleId: string;
+    ownerMemberId: string;
+    startPct: number;
+    startedAtMs: number;
+    durationMs: number;
+    costStars: number;
+  }
+  const chargingVehicleSessions = new Map<string, ActiveVehicleChargeSession>();
+
+  function getMemberDisplayName(memberId: string): string {
+    const found = (state?.members || []).find((m) => m.id === memberId);
+    return found?.name || 'Thành viên';
+  }
+
+  function findVehicleOwnerRecord(vehicleId: string, preferredOwnerId?: string): { owner: Member; vehicle: GarageVehicleConfig } | null {
+    if (!state?.members?.length) return null;
+    if (preferredOwnerId) {
+      const pref = state.members.find((m) => m.id === preferredOwnerId);
+      const pv = pref?.garageVehicles?.find((v) => v.id === vehicleId);
+      if (pref && pv) return { owner: pref, vehicle: pv };
+    }
+    for (const m of state.members) {
+      const v = m.garageVehicles?.find((item) => item.id === vehicleId);
+      if (v) return { owner: m, vehicle: v };
+    }
+    return null;
+  }
+
+  function setVehicleEnergyPersistent(
+    owner: Member,
+    vehicleId: string,
+    nextEnergyPct: number,
+    bumpUpdatedAt = false
+  ): number {
+    const clamped = Math.max(0, Math.min(100, Number(nextEnergyPct) || 0));
+    const veh = (owner.garageVehicles || []).find((v) => v.id === vehicleId);
+    if (veh) {
+      veh.energyPct = clamped;
+    }
+    deployedVehicles.forEach((dv) => {
+      if (dv.vehicleId === vehicleId) {
+        dv.config.energyPct = clamped;
+      }
+    });
+    if (bumpUpdatedAt) {
+      owner.memberUpdatedAt = Math.max(Date.now(), (owner.memberUpdatedAt || 0) + 1);
+      dirtyMemberIds.add(owner.id);
+    }
+    return clamped;
+  }
+
+  function formatEnergyTimeShort(sec: number): string {
+    const s = Math.max(0, Math.round(sec));
+    if (s <= 0) return '0s';
+    const mins = Math.floor(s / 60);
+    const rem = s % 60;
+    if (mins >= 1 && rem === 0) return `${mins}p`;
+    if (mins >= 1) return `${mins}p${rem < 10 ? '0' : ''}${rem}s`;
+    return `${s}s`;
+  }
 
   function resetDrivingTelemetry(keepFlightState = false) {
     if (!keepFlightState) {
@@ -827,47 +896,88 @@ export function initB2KSGameEngine() {
     setDrivingViewModeRuntime('third_person');
   }
 
-  function syncParkedSlotVehiclesForCurrentUser(targetMember?: Member | null) {
+  function syncParkedSlotVehiclesForCurrentUser(_targetMember?: Member | null, preserveStreetOwned = false) {
+    const preservedStreet = preserveStreetOwned
+      ? deployedVehicles.filter((dv) => dv && !dv.parkedLotId)
+      : [];
     deployedVehicles = [];
     if (isVisitingWorld()) return;
-    const me = targetMember || (typeof state !== 'undefined' && state?.members?.length ? getCurrentUser() : null);
-    if (!me) return;
-    ensureMemberProps(me);
-    const savedSlots = me.parkedVehicleSlots || {};
-    const slotKeys = Object.keys(savedSlots);
-    if (slotKeys.length === 0) return;
+    if (typeof state === 'undefined' || !state?.members?.length) return;
 
     const resolvedLocs = resolveNeighborhoodLocations(state);
     const lotLoc = resolvedLocs.find((l) => l.id === 'parking_lot' && !l.hidden);
-    if (!lotLoc) return;
-    const lotSlots = getParkingLotSlots(lotLoc);
+    const lotSlots = lotLoc ? getParkingLotSlots(lotLoc) : [];
     const usedSlots = new Set<number>();
+    const perOwnerCount = new Map<string, number>();
 
-    for (const vehId of slotKeys) {
-      if (deployedVehicles.length >= MAX_DEPLOYED_VEHICLES) break;
-      const slotIdx = Number(savedSlots[vehId]);
-      if (!Number.isInteger(slotIdx) || slotIdx < 0 || slotIdx >= lotSlots.length || usedSlots.has(slotIdx)) {
-        delete me.parkedVehicleSlots![vehId];
-        continue;
-      }
-      const veh = (me.garageVehicles || []).find((v) => v.id === vehId);
-      if (!veh || !isGarageConfigCompatible(veh)) {
-        delete me.parkedVehicleSlots![vehId];
-        continue;
-      }
-      const slotInfo = lotSlots[slotIdx];
-      usedSlots.add(slotIdx);
+    // First re-attach any active street vehicles if requested (e.g. when switching local family character)
+    for (const stDv of preservedStreet) {
+      const owner = state.members.find((m) => m.id === stDv.ownerMemberId);
+      const veh = owner?.garageVehicles?.find((v) => v.id === stDv.vehicleId);
+      if (!owner || !veh || !isGarageConfigCompatible(veh)) continue;
+      const curCnt = perOwnerCount.get(owner.id) || 0;
+      if (curCnt >= MAX_DEPLOYED_VEHICLES) continue;
+      perOwnerCount.set(owner.id, curCnt + 1);
       deployedVehicles.push({
-        vehicleId: veh.id,
-        ownerMemberId: me.id,
+        ...stDv,
+        ownerName: owner.name,
         config: { ...veh },
-        x: slotInfo.x,
-        y: slotInfo.y,
-        yaw: slotInfo.yaw,
-        parkedLotId: lotLoc.id,
-        parkedSlotIndex: slotIdx,
-        deployedAt: Date.now()
+        parkedLotId: null,
+        parkedSlotIndex: null
       });
+    }
+
+    if (!lotLoc || lotSlots.length === 0) return;
+
+    const activeCurId = state.currentUserId;
+    const orderedMembers = [...state.members].sort((a, b) => {
+      if (a.id === activeCurId) return -1;
+      if (b.id === activeCurId) return 1;
+      return 0;
+    });
+
+    for (const m of orderedMembers) {
+      ensureMemberProps(m);
+      const savedSlots = m.parkedVehicleSlots || {};
+      const slotKeys = Object.keys(savedSlots);
+      for (const vehId of slotKeys) {
+        const curCnt = perOwnerCount.get(m.id) || 0;
+        if (curCnt >= MAX_DEPLOYED_VEHICLES) break;
+        if (deployedVehicles.some((dv) => dv.vehicleId === vehId)) continue;
+        const slotIdx = Number(savedSlots[vehId]);
+        if (!Number.isInteger(slotIdx) || slotIdx < 0 || slotIdx >= lotSlots.length || usedSlots.has(slotIdx)) {
+          delete m.parkedVehicleSlots![vehId];
+          continue;
+        }
+        const veh = (m.garageVehicles || []).find((v) => v.id === vehId);
+        if (!veh || !isGarageConfigCompatible(veh)) {
+          delete m.parkedVehicleSlots![vehId];
+          continue;
+        }
+        const slotInfo = lotSlots[slotIdx];
+        usedSlots.add(slotIdx);
+        perOwnerCount.set(m.id, curCnt + 1);
+        const sess = chargingVehicleSessions.get(veh.id);
+        deployedVehicles.push({
+          vehicleId: veh.id,
+          ownerMemberId: m.id,
+          ownerName: m.name,
+          config: { ...veh },
+          x: slotInfo.x,
+          y: slotInfo.y,
+          yaw: slotInfo.yaw,
+          parkedLotId: lotLoc.id,
+          parkedSlotIndex: slotIdx,
+          deployedAt: Date.now(),
+          isCharging: Boolean(sess),
+          chargeProgressPct: sess
+            ? Math.min(100, ((Date.now() - sess.startedAtMs) / Math.max(1, sess.durationMs)) * 100)
+            : undefined,
+          chargeRemainingSec: sess
+            ? Math.max(0, (sess.startedAtMs + sess.durationMs - Date.now()) / 1000)
+            : undefined
+        });
+      }
     }
   }
 
@@ -890,26 +1000,55 @@ export function initB2KSGameEngine() {
   function buildDrivingHudSnapshot(me: Member): DrivingHudSnapshot {
     const activeVeh = me.scene === 'neighborhood' ? getActiveMemberVehicle(me) : null;
     const isDriving = Boolean(me.scene === 'neighborhood' && me.isDrivingVehicle && activeVeh);
+    const myDeployed = deployedVehicles.filter((dv) => dv.ownerMemberId === me.id);
     const drivingDep = isDriving
-      ? deployedVehicles.find((dv) => dv.vehicleId === me.activeVehicleId && dv.ownerMemberId === me.id) || null
+      ? myDeployed.find((dv) => dv.vehicleId === me.activeVehicleId) || null
       : null;
     const nearestAny = !isDriving ? getNearestDeployedVehicleFor(me, false) : null;
     const nearestOwned = !isDriving ? getNearestDeployedVehicleFor(me, true) : null;
     const isNearOwned = Boolean(nearestOwned && nearestOwned.dist <= VEHICLE_BOARD_RADIUS);
-    const focusDep = drivingDep || (nearestOwned ? nearestOwned.vehicle : deployedVehicles[0] || null);
+    const isNearAny = Boolean(nearestAny && nearestAny.dist <= VEHICLE_BOARD_RADIUS);
+    const focusDep =
+      drivingDep ||
+      (nearestOwned && nearestOwned.dist <= VEHICLE_BOARD_RADIUS ? nearestOwned.vehicle : null) ||
+      (nearestAny && nearestAny.dist <= VEHICLE_BOARD_RADIUS ? nearestAny.vehicle : null) ||
+      myDeployed[0] ||
+      null;
     const sampleVeh = (isDriving ? activeVeh : null) || focusDep?.config || activeVeh || undefined;
     const isFlying = isFlyingVehicle(sampleVeh);
     const altNow = isDriving && isFlying ? flyingAltitude : 0;
+
+    const focusOwnerId = (isDriving ? me.id : focusDep?.ownerMemberId) || me.id;
+    const focusOwner = (state?.members || []).find((m) => m.id === focusOwnerId);
+    const authoritativeVeh = focusOwner?.garageVehicles?.find((v) => v.id === sampleVeh?.id) || sampleVeh;
+    const energyPct = getVehicleEnergyPct(authoritativeVeh);
+    const energyRemainingSec = Math.round((energyPct / 100) * VEHICLE_ENERGY_FULL_SECONDS);
+    const chargeSpec = getVehicleChargeSpec(authoritativeVeh, energyPct);
+    const activeSess = sampleVeh?.id ? chargingVehicleSessions.get(sampleVeh.id) : undefined;
+    const nowMs = Date.now();
+    const isCharging = Boolean(activeSess);
+    const chargeProgressPct = activeSess
+      ? Math.max(0, Math.min(100, ((nowMs - activeSess.startedAtMs) / Math.max(1, activeSess.durationMs)) * 100))
+      : 0;
+    const chargeRemainingSec = activeSess
+      ? Math.max(0, (activeSess.startedAtMs + activeSess.durationMs - nowMs) / 1000)
+      : 0;
+
+    const nearbyOwnerName = nearestAny?.vehicle
+      ? nearestAny.vehicle.ownerName || getMemberDisplayName(nearestAny.vehicle.ownerMemberId)
+      : '';
+
     return {
-      hasDeployedVehicle: deployedVehicles.length > 0,
-      deployedVehiclesCount: deployedVehicles.length,
+      hasDeployedVehicle: myDeployed.length > 0 || deployedVehicles.length > 0,
+      deployedVehiclesCount: myDeployed.length,
       maxDeployedVehicles: MAX_DEPLOYED_VEHICLES,
       deployedVehicleId: focusDep?.vehicleId ?? null,
-      deployedVehicleIds: deployedVehicles.map((dv) => dv.vehicleId),
+      deployedVehicleIds: myDeployed.map((dv) => dv.vehicleId),
       deployedVehicleName: (isDriving && activeVeh?.name) || focusDep?.config?.name || '',
-      nearbyVehicleId: nearestAny?.vehicle?.vehicleId ?? null,
-      nearbyVehicleName: nearestAny?.vehicle?.config?.name || '',
-      nearbyVehicleOwnerMatch: Boolean(nearestAny && nearestAny.vehicle.ownerMemberId === me.id),
+      nearbyVehicleId: isNearAny ? nearestAny?.vehicle?.vehicleId ?? null : null,
+      nearbyVehicleName: isNearAny ? nearestAny?.vehicle?.config?.name || '' : '',
+      nearbyVehicleOwnerMatch: Boolean(isNearAny && nearestAny?.vehicle?.ownerMemberId === me.id),
+      nearbyVehicleOwnerName: isNearAny ? nearbyOwnerName : '',
       isDriving,
       isNearDeployedVehicle: isDriving || isNearOwned,
       viewMode: isDriving ? drivingViewMode : 'third_person',
@@ -922,7 +1061,16 @@ export function initB2KSGameEngine() {
       maxAltitudeM: Math.round(MAX_FLY_ALTITUDE * 2),
       hitCount: isDriving ? drivingHitCount : 0,
       peopleHitCount: isDriving ? drivingPeopleHitCount : 0,
-      vehicleHitCount: isDriving ? drivingVehicleHitCount : 0
+      vehicleHitCount: isDriving ? drivingVehicleHitCount : 0,
+      energyPct,
+      energyRemainingSec,
+      isCharging,
+      chargeProgressPct,
+      chargeRemainingSec,
+      chargeCostStars: chargeSpec.costStars,
+      chargeDurationSec: chargeSpec.durationSec,
+      chargeFullCostStars: chargeSpec.fullCostStars,
+      chargeFullDurationSec: chargeSpec.fullDurationSec
     };
   }
 
@@ -956,20 +1104,31 @@ export function initB2KSGameEngine() {
       return { ok: false, msg: '⚠️ Xe chưa đúng cấu hình Scooter/Ô tô/Xe bay hợp lệ để mang ra đường!' };
     }
 
+    const myDeployedCount = deployedVehicles.filter((dv) => dv.ownerMemberId === me.id).length;
     const existingIdx = deployedVehicles.findIndex((dv) => dv.vehicleId === cleanVeh.id);
-    if (existingIdx === -1 && deployedVehicles.length >= MAX_DEPLOYED_VEHICLES) {
+    if (existingIdx === -1 && myDeployedCount >= MAX_DEPLOYED_VEHICLES) {
       AudioEngine.playError();
       return {
         ok: false,
-        msg: `🚗 Tối đa chỉ mang ${MAX_DEPLOYED_VEHICLES} xe ra đường cùng lúc! Hãy bấm "Cất xe" bớt 1 xe trước.`
+        msg: `🚗 Tối đa chỉ mang ${MAX_DEPLOYED_VEHICLES} xe của bạn ra đường cùng lúc! Hãy bấm "Cất xe" bớt 1 xe trước.`
       };
     }
 
     const resolvedLocs = resolveNeighborhoodLocations(state);
     const garageLoc = resolvedLocs.find((l) => l.id === 'mini_garage');
     const ent = garageLoc ? getLocationEntrancePos(garageLoc) : { x: 2560, y: 1960 };
-    const slotOffset = existingIdx === -1 && deployedVehicles.length === 1 ? 110 : 0;
-    const spawnPt = findNearestDrivableRoadPoint(ent.x + slotOffset, ent.y + 36, state.mapTheme, resolvedLocs);
+    const candidateOffsets = [0, 105, -105, 210, -210, 315, -315];
+    let spawnPt = findNearestDrivableRoadPoint(ent.x, ent.y + 36, state.mapTheme, resolvedLocs);
+    for (const off of candidateOffsets) {
+      const cand = findNearestDrivableRoadPoint(ent.x + off, ent.y + 36, state.mapTheme, resolvedLocs);
+      const occupied = deployedVehicles.some(
+        (dv) => dv.vehicleId !== cleanVeh.id && Math.hypot(dv.x - cand.x, dv.y - cand.y) < 76
+      );
+      if (!occupied) {
+        spawnPt = cand;
+        break;
+      }
+    }
 
     // If repositioning a vehicle the player is currently riding, step player out smoothly first
     if (me.isDrivingVehicle && me.activeVehicleId === cleanVeh.id) {
@@ -985,22 +1144,26 @@ export function initB2KSGameEngine() {
       delete me.parkedVehicleSlots[cleanVeh.id];
     }
 
+    const sess = chargingVehicleSessions.get(cleanVeh.id);
     const record: DeployedGarageVehicle = {
       vehicleId: cleanVeh.id,
       ownerMemberId: me.id,
+      ownerName: me.name,
       config: { ...cleanVeh },
       x: spawnPt.x,
       y: spawnPt.y,
       yaw: spawnPt.yaw,
       parkedLotId: null,
       parkedSlotIndex: null,
-      deployedAt: Date.now()
+      deployedAt: Date.now(),
+      isCharging: Boolean(sess)
     };
     if (existingIdx !== -1) {
       deployedVehicles[existingIdx] = record;
     } else {
       deployedVehicles.push(record);
     }
+    const nextMyCount = deployedVehicles.filter((dv) => dv.ownerMemberId === me.id).length;
 
     me.memberUpdatedAt = Math.max(Date.now(), (me.memberUpdatedAt || 0) + 1);
     dirtyMemberIds.add(me.id);
@@ -1012,7 +1175,7 @@ export function initB2KSGameEngine() {
     return {
       ok: true,
       vehicle: cleanVeh,
-      msg: `${isFlyingVehicle(cleanVeh) ? '🚀' : '🚗'} Đã mang "${cleanVeh.name}" ra đường trước cổng Mini Garage (${deployedVehicles.length}/${MAX_DEPLOYED_VEHICLES} xe ngoài đường)!`
+      msg: `${isFlyingVehicle(cleanVeh) ? '🚀' : '🚗'} Đã mang "${cleanVeh.name}" ra đường trước cổng Mini Garage (${nextMyCount}/${MAX_DEPLOYED_VEHICLES} xe của bạn ngoài đường)!`
     };
   }
 
@@ -1025,7 +1188,7 @@ export function initB2KSGameEngine() {
     ensureMemberProps(me);
 
     if (vehicleId) {
-      const idx = deployedVehicles.findIndex((dv) => dv.vehicleId === vehicleId);
+      const idx = deployedVehicles.findIndex((dv) => dv.vehicleId === vehicleId && dv.ownerMemberId === me.id);
       const targetName =
         deployedVehicles[idx]?.config?.name ||
         (me.garageVehicles || []).find((v) => v.id === vehicleId)?.name ||
@@ -1034,6 +1197,7 @@ export function initB2KSGameEngine() {
       if (idx !== -1) {
         deployedVehicles.splice(idx, 1);
       }
+      chargingVehicleSessions.delete(vehicleId);
       if (me.parkedVehicleSlots) {
         delete me.parkedVehicleSlots[vehicleId];
       }
@@ -1056,8 +1220,11 @@ export function initB2KSGameEngine() {
       };
     }
 
-    const hadAny = deployedVehicles.length > 0 || Boolean(me.isDrivingVehicle);
-    deployedVehicles = [];
+    const hadAny = deployedVehicles.some((dv) => dv.ownerMemberId === me.id) || Boolean(me.isDrivingVehicle);
+    deployedVehicles.forEach((dv) => {
+      if (dv.ownerMemberId === me.id) chargingVehicleSessions.delete(dv.vehicleId);
+    });
+    deployedVehicles = deployedVehicles.filter((dv) => dv.ownerMemberId !== me.id);
     me.parkedVehicleSlots = {};
     exitVehicleOnSceneOrMemberChange(me);
     me.memberUpdatedAt = Math.max(Date.now(), (me.memberUpdatedAt || 0) + 1);
@@ -1069,7 +1236,7 @@ export function initB2KSGameEngine() {
     notifySubscribers();
     return {
       ok: true,
-      msg: hadAny ? '🏠 Đã cất toàn bộ xe trở lại vào Mini Garage!' : '🏠 Tất cả xe đã ở trong Mini Garage.'
+      msg: hadAny ? '🏠 Đã cất toàn bộ xe của bạn trở lại vào Mini Garage!' : '🏠 Tất cả xe của bạn đã ở trong Mini Garage.'
     };
   }
 
@@ -1123,11 +1290,21 @@ export function initB2KSGameEngine() {
     const brakeBtn = document.getElementById('fp-brake-btn');
     const brakeTextEl = brakeBtn?.querySelector('.fp-pedal-text') as HTMLElement | null;
     const fpModeGroup = document.getElementById('fp-view-mode-group');
-    const exitBtn = document.getElementById('fp-exit-btn');
+    const fpEnergyBadge = document.getElementById('fp-energy-badge');
+    const fpEnergyPctEl = document.getElementById('fp-energy-pct');
 
     if (vehIconEl) vehIconEl.textContent = snap.isFlying ? '🚀' : snap.isScooter ? '🛵' : '🚗';
     if (vehNameEl) vehNameEl.textContent = snap.deployedVehicleName || 'Xe tự chế';
     if (speedEl) speedEl.textContent = String(snap.speedKmh);
+    if (fpEnergyPctEl) fpEnergyPctEl.textContent = `${Math.round(snap.energyPct ?? 100)}%`;
+    if (fpEnergyBadge) {
+      const pctRound = Math.round(snap.energyPct ?? 100);
+      fpEnergyBadge.classList.toggle('is-low', pctRound <= 20 && !snap.isCharging);
+      fpEnergyBadge.classList.toggle('is-charging', Boolean(snap.isCharging));
+      fpEnergyBadge.title = snap.isCharging
+        ? `⚡ Đang sạc (${Math.ceil(snap.chargeRemainingSec ?? 0)}s)`
+        : `Năng lượng còn ~${formatEnergyTimeShort(snap.energyRemainingSec ?? 900)}`;
+    }
     if (altBadgeEl) {
       altBadgeEl.style.display = snap.isFlying ? 'inline-flex' : 'none';
     }
@@ -1148,12 +1325,6 @@ export function initB2KSGameEngine() {
         }
         btn.classList.toggle('is-active', btnMode === snap.viewMode);
       });
-    }
-    if (exitBtn) {
-      exitBtn.classList.toggle('is-airborne', Boolean(snap.isAirborne));
-      exitBtn.title = snap.isAirborne
-        ? 'Đang ở trên không — hãy hạ sát mặt đất mới xuống xe được'
-        : 'Xuống xe (phím V)';
     }
     if (throttleLbl) {
       throttleLbl.innerHTML = `${snap.isScooter ? '🛵 Ga' : '🦶 Ga'} <b id="fp-throttle-pct">${Math.round(fpThrottlePct)}%</b>`;
@@ -1795,8 +1966,10 @@ export function initB2KSGameEngine() {
       syncParkedSlotVehiclesForCurrentUser(me);
       if (me.parkedVehicleSlots) delete me.parkedVehicleSlots[wasDrivingVeh.id];
       deployedVehicles = deployedVehicles.filter((dv) => dv.vehicleId !== wasDrivingVeh.id);
-      if (deployedVehicles.length >= MAX_DEPLOYED_VEHICLES) {
-        deployedVehicles = deployedVehicles.slice(0, MAX_DEPLOYED_VEHICLES - 1);
+      const myOnStreet = deployedVehicles.filter((dv) => dv.ownerMemberId === me.id);
+      if (myOnStreet.length >= MAX_DEPLOYED_VEHICLES) {
+        const dropId = myOnStreet[0].vehicleId;
+        deployedVehicles = deployedVehicles.filter((dv) => dv.vehicleId !== dropId);
       }
       deployedVehicles.push({
         vehicleId: wasDrivingVeh.id,
@@ -4926,21 +5099,89 @@ export function initB2KSGameEngine() {
     const honkBtn = document.getElementById('hud-honk-btn');
     const hitsPill = document.getElementById('hud-veh-hits-pill');
     const hitsCountEl = document.getElementById('hud-veh-hits-count');
-    const showVehicleBar =
-      isGameUnlocked &&
-      user.scene === 'neighborhood' &&
-      vSnap.hasDeployedVehicle &&
-      (vSnap.isDriving || vSnap.isNearDeployedVehicle);
+    const readonlyPill = document.getElementById('hud-veh-readonly-pill');
+    const energyRow = document.getElementById('hud-veh-energy-row');
+    const energyPill = document.getElementById('hud-energy-pill');
+    const energyFill = document.getElementById('hud-energy-fill');
+    const energyPctEl = document.getElementById('hud-energy-pct');
+    const energyTimeEl = document.getElementById('hud-energy-time');
+    const chargeBtn = document.getElementById('hud-charge-btn') as HTMLButtonElement | null;
+
+    const isNearSomeoneElseOnly = Boolean(
+      !vSnap.isDriving && vSnap.nearbyVehicleId && !vSnap.nearbyVehicleOwnerMatch
+    );
+    const showOwnedVehicleBar = Boolean(
+      isGameUnlocked && user.scene === 'neighborhood' && (vSnap.isDriving || vSnap.isNearDeployedVehicle)
+    );
+    const showVehicleBar = showOwnedVehicleBar || Boolean(isGameUnlocked && user.scene === 'neighborhood' && isNearSomeoneElseOnly);
     if (vehicleBar) {
       vehicleBar.style.display = showVehicleBar ? 'flex' : 'none';
     }
-    if (driveBtn && vSnap.hasDeployedVehicle) {
-      const vehEmoji = vSnap.isFlying ? '🚀' : vSnap.isScooter ? '🛵' : '🚗';
-      driveBtn.textContent = vSnap.isDriving
-        ? `🛑 Xuống xe (${vSnap.deployedVehicleName})`
-        : `${vehEmoji} Lên xe (${vSnap.deployedVehicleName})`;
-      driveBtn.classList.toggle('is-driving', vSnap.isDriving);
-      driveBtn.title = vSnap.isDriving ? 'Xuống xe để đi bộ (phím V)' : 'Lên xe tự chế để lái ngoài phố (phím V)';
+    if (readonlyPill) {
+      readonlyPill.style.display = isNearSomeoneElseOnly && !showOwnedVehicleBar ? 'inline-flex' : 'none';
+      if (isNearSomeoneElseOnly && !showOwnedVehicleBar) {
+        readonlyPill.textContent = `🔒 Xe của ${vSnap.nearbyVehicleOwnerName || 'thành viên khác'} · Chỉ xem (${Math.round(vSnap.energyPct ?? 100)}%)`;
+      }
+    }
+    if (driveBtn) {
+      driveBtn.style.display = showOwnedVehicleBar ? 'inline-flex' : 'none';
+      if (showOwnedVehicleBar) {
+        const vehEmoji = vSnap.isFlying ? '🚀' : vSnap.isScooter ? '🛵' : '🚗';
+        driveBtn.textContent = vSnap.isDriving
+          ? `🛑 Xuống xe (${vSnap.deployedVehicleName})`
+          : `${vehEmoji} Lên xe (${vSnap.deployedVehicleName})`;
+        driveBtn.classList.toggle('is-driving', vSnap.isDriving);
+        driveBtn.classList.toggle('is-airborne', Boolean(vSnap.isAirborne));
+        driveBtn.title = vSnap.isAirborne
+          ? 'Đang ở trên không — hãy hạ sát mặt đất mới xuống xe được'
+          : vSnap.isDriving
+            ? 'Xuống xe để đi bộ (phím V)'
+            : 'Lên xe tự chế để lái ngoài phố (phím V)';
+      }
+    }
+    if (energyRow) {
+      energyRow.style.display = showOwnedVehicleBar ? 'flex' : 'none';
+      if (showOwnedVehicleBar) {
+        const pct = Math.max(0, Math.min(100, Number(vSnap.energyPct ?? 100)));
+        const pctInt = Math.round(pct);
+        const isChargingNow = Boolean(vSnap.isCharging);
+        const isFull = !isChargingNow && pct >= 99.5;
+        if (energyFill) {
+          energyFill.style.width = `${pct.toFixed(1)}%`;
+          energyFill.classList.toggle('is-low', pctInt <= 20 && !isChargingNow);
+          energyFill.classList.toggle('is-mid', pctInt > 20 && pctInt <= 45 && !isChargingNow);
+          energyFill.classList.toggle('is-charging', isChargingNow);
+        }
+        if (energyPctEl) energyPctEl.textContent = `${pctInt}%`;
+        if (energyTimeEl) {
+          energyTimeEl.textContent = isChargingNow
+            ? `⚡ ${Math.ceil(vSnap.chargeRemainingSec ?? 0)}s`
+            : formatEnergyTimeShort(vSnap.energyRemainingSec ?? 900);
+        }
+        if (energyPill) {
+          energyPill.classList.toggle('is-charging', isChargingNow);
+          energyPill.title = isChargingNow
+            ? `Đang sạc từ máy bay năng lượng — còn ${Math.ceil(vSnap.chargeRemainingSec ?? 0)}s`
+            : `Năng lượng còn ${pctInt}% (~${formatEnergyTimeShort(vSnap.energyRemainingSec ?? 900)} chạy xe)`;
+        }
+        if (chargeBtn) {
+          chargeBtn.classList.toggle('is-charging', isChargingNow);
+          chargeBtn.classList.toggle('is-full', isFull);
+          chargeBtn.disabled = isChargingNow || isFull;
+          if (isChargingNow) {
+            chargeBtn.textContent = `⚡ Đang sạc (${Math.ceil(vSnap.chargeRemainingSec ?? 0)}s)`;
+            chargeBtn.title = 'Máy bay năng lượng đang sạc — xe tạm dừng di chuyển cho đến khi đầy 100%';
+          } else if (isFull) {
+            chargeBtn.textContent = '✅ Pin 100%';
+            chargeBtn.title = 'Xe đang đầy 100% năng lượng (15 phút chạy)';
+          } else {
+            const cost = vSnap.chargeCostStars ?? 1;
+            const dur = Math.ceil(vSnap.chargeDurationSec ?? 1);
+            chargeBtn.textContent = `⚡ Sạc ${cost}⭐`;
+            chargeBtn.title = `Gọi máy bay năng lượng bay tới sạc đầy 100% (tốn ${cost}⭐ · ${dur}s; sạc 0→100%: 2B ${vSnap.chargeFullCostStars === 5 ? '5⭐/5s' : ''}${vSnap.isFlying ? 'Xe bay 25⭐/25s' : vSnap.isScooter ? '2B 5⭐/5s' : '4B 10⭐/10s'})`;
+          }
+        }
+      }
     }
     if (subRow) {
       subRow.style.display = isGameUnlocked && vSnap.isDriving ? 'flex' : 'none';
@@ -4968,7 +5209,7 @@ export function initB2KSGameEngine() {
     syncFpCockpitLiveUI(user);
 
     const petSummary = getMemberPetBonuses(user);
-    const sig = `${brand}|${visiting ? visitingWorld?.visitSlug : ''}|${user.id}|${user.name}|${user.role}|${user.age || ''}|${user.outfit}|${user.points}|${lighting.label}|${currentWeather?.condition || ''}|${currentWeather?.tempC || ''}|${currentWeather?.locationLabel || ''}|${locText}|${deviceConfig.isLockedToMember}|${unreadCount}|${pendingTasksCount}|${overdueTasksCount}|${pendingCWCount}|${petSummary.pet?.id || ''}|${petSummary.pet?.stage || 0}|${activeNavTargetId || ''}|${showAdminAnnBtn}|${globalAdminAnnouncement.updatedAt}|${hasUnreadAnn}|${vSnap.deployedVehicleId || ''}|${vSnap.isDriving}|${vSnap.isNearDeployedVehicle}|${vSnap.viewMode}|${vSnap.hitCount ?? 0}`;
+    const sig = `${brand}|${visiting ? visitingWorld?.visitSlug : ''}|${user.id}|${user.name}|${user.role}|${user.age || ''}|${user.outfit}|${user.points}|${lighting.label}|${currentWeather?.condition || ''}|${currentWeather?.tempC || ''}|${currentWeather?.locationLabel || ''}|${locText}|${deviceConfig.isLockedToMember}|${unreadCount}|${pendingTasksCount}|${overdueTasksCount}|${pendingCWCount}|${petSummary.pet?.id || ''}|${petSummary.pet?.stage || 0}|${activeNavTargetId || ''}|${showAdminAnnBtn}|${globalAdminAnnouncement.updatedAt}|${hasUnreadAnn}|${vSnap.deployedVehicleId || ''}|${vSnap.nearbyVehicleId || ''}|${vSnap.nearbyVehicleOwnerMatch}|${vSnap.isDriving}|${vSnap.isNearDeployedVehicle}|${vSnap.isAirborne}|${vSnap.viewMode}|${vSnap.hitCount ?? 0}|${Math.round(vSnap.energyPct ?? 100)}|${vSnap.isCharging}|${Math.ceil(vSnap.chargeRemainingSec ?? 0)}`;
     if (sig === lastHudSignature) return;
     lastHudSignature = sig;
 
@@ -7922,7 +8163,7 @@ export function initB2KSGameEngine() {
     state.currentUserId = memberId;
     const nextCur = getCurrentUser();
     if (nextCur) nextCur.isDrivingVehicle = false;
-    syncParkedSlotVehiclesForCurrentUser(nextCur);
+    syncParkedSlotVehiclesForCurrentUser(nextCur, true);
     if (!isActiveDemoNeighborhood()) {
       deviceConfig.currentMemberId = memberId;
       saveDeviceConfig();
@@ -10739,15 +10980,23 @@ export function initB2KSGameEngine() {
         list[existingIdx].addonId === rawVehicle.addonId;
 
       if (isEditingExistingSameParts) {
-        const cleanUpdate = normalizeGarageVehicleConfig(rawVehicle);
+        const prevEnergy = getVehicleEnergyPct(list[existingIdx]);
+        const cleanUpdate = normalizeGarageVehicleConfig({
+          ...rawVehicle,
+          energyPct: rawVehicle.energyPct ?? prevEnergy
+        });
         if (!cleanUpdate) return { ok: false, msg: 'Cấu hình xe chưa hợp lệ!' };
+        cleanUpdate.energyPct = prevEnergy;
         list[existingIdx] = cleanUpdate;
         me.garageVehicles = list;
         me.activeVehicleId = cleanUpdate.id;
         me.memberUpdatedAt = Math.max(Date.now(), (me.memberUpdatedAt || 0) + 1);
         dirtyMemberIds.add(me.id);
         deployedVehicles.forEach((dv) => {
-          if (dv.vehicleId === cleanUpdate.id) dv.config = { ...cleanUpdate };
+          if (dv.vehicleId === cleanUpdate.id) {
+            dv.config = { ...cleanUpdate };
+            dv.ownerName = me.name;
+          }
         });
         AudioEngine.playSuccess();
         updateHUD();
@@ -10822,6 +11071,7 @@ export function initB2KSGameEngine() {
       const next = before.filter((v) => v.id !== vehicleId);
       me.garageVehicles = next;
       deployedVehicles = deployedVehicles.filter((dv) => dv.vehicleId !== vehicleId);
+      chargingVehicleSessions.delete(vehicleId);
       if (me.parkedVehicleSlots) delete me.parkedVehicleSlots[vehicleId];
       if (me.activeVehicleId === vehicleId) {
         me.activeVehicleId = next[0]?.id ?? null;
@@ -10899,42 +11149,56 @@ export function initB2KSGameEngine() {
         let depRecRef: DeployedGarageVehicle | null = null;
         if (curVeh) {
           let depRec = deployedVehicles.find((dv) => dv.vehicleId === curVeh.id);
+          // Check if stopped inside a Parking Lot (4 slots), BLOCK parking over another vehicle's bay
+          const matchedSlot = findParkingSlotAtPoint(me.x, me.y, activeLocs);
+          const parkingLot = activeLocs.find((l) => l.id === 'parking_lot' && !l.hidden);
+          if (matchedSlot && parkingLot) {
+            const blockerInBay = deployedVehicles.find(
+              (dv) =>
+                dv.vehicleId !== curVeh.id &&
+                dv.parkedLotId === parkingLot.id &&
+                dv.parkedSlotIndex === matchedSlot.slotIndex
+            );
+            if (blockerInBay) {
+              AudioEngine.playError();
+              const blockerOwner = blockerInBay.ownerName || getMemberDisplayName(blockerInBay.ownerMemberId);
+              showToast(`⛔ ${matchedSlot.label} đã có xe của ${blockerOwner} đỗ rồi! Hãy lái sang ô trống khác.`);
+              return { ok: false, driving: true, msg: 'Vị trí đỗ đã có xe khác!' };
+            }
+          } else {
+            const overlapVehicle = deployedVehicles.find(
+              (dv) =>
+                dv.vehicleId !== curVeh.id &&
+                (dv.altitude || 0) <= GROUND_EXIT_MAX_ALTITUDE &&
+                Math.hypot(me.x - dv.x, me.y - dv.y) < 56
+            );
+            if (overlapVehicle) {
+              AudioEngine.playError();
+              const blockerOwner = overlapVehicle.ownerName || getMemberDisplayName(overlapVehicle.ownerMemberId);
+              showToast(`⛔ Vị trí này đang có xe của ${blockerOwner} đỗ! Hãy nhích sang chỗ trống bên cạnh.`);
+              return { ok: false, driving: true, msg: 'Không thể đỗ đè lên xe khác!' };
+            }
+          }
+
           if (!depRec) {
             depRec = {
               vehicleId: curVeh.id,
               ownerMemberId: me.id,
+              ownerName: me.name,
               config: { ...curVeh },
               x: me.x,
               y: me.y,
               yaw: parkYaw,
               altitude: 0,
-              deployedAt: Date.now()
+              deployedAt: Date.now(),
+              isCharging: chargingVehicleSessions.has(curVeh.id)
             };
             deployedVehicles.push(depRec);
           }
           depRecRef = depRec;
           depRec.altitude = 0;
-
-          // Check if stopped inside a Parking Lot (4 slots), avoiding slot already occupied by another car
-          let matchedSlot = findParkingSlotAtPoint(me.x, me.y, activeLocs);
-          const parkingLot = activeLocs.find((l) => l.id === 'parking_lot' && !l.hidden);
-          if (matchedSlot && parkingLot) {
-            const isTaken = deployedVehicles.some(
-              (dv) =>
-                dv.vehicleId !== curVeh.id &&
-                dv.parkedLotId === parkingLot.id &&
-                dv.parkedSlotIndex === matchedSlot!.slotIndex
-            );
-            if (isTaken) {
-              const altSlot = getParkingLotSlots(parkingLot).find(
-                (s) =>
-                  !deployedVehicles.some(
-                    (dv) => dv.vehicleId !== curVeh.id && dv.parkedLotId === parkingLot.id && dv.parkedSlotIndex === s.slotIndex
-                  )
-              );
-              matchedSlot = altSlot || null;
-            }
-          }
+          depRec.ownerName = me.name;
+          depRec.config = { ...curVeh };
 
           if (matchedSlot && parkingLot && !isVisitingWorld()) {
             depRec.x = matchedSlot.x;
@@ -10944,7 +11208,9 @@ export function initB2KSGameEngine() {
             depRec.parkedSlotIndex = matchedSlot.slotIndex;
             if (!me.parkedVehicleSlots) me.parkedVehicleSlots = {};
             me.parkedVehicleSlots[curVeh.id] = matchedSlot.slotIndex;
-            parkedSlotMsg = `🅿️ Đã đỗ "${curVeh.name}" vào ${matchedSlot.label} Bãi Đỗ Xe (sẽ giữ nguyên vị trí khi thoát game)!`;
+            me.memberUpdatedAt = Math.max(Date.now(), (me.memberUpdatedAt || 0) + 1);
+            dirtyMemberIds.add(me.id);
+            parkedSlotMsg = `🅿️ Đã đỗ "${curVeh.name}" vào ${matchedSlot.label} Bãi Đỗ Xe (giữ nguyên vị trí & mức năng lượng khi thoát game)!`;
           } else {
             depRec.x = me.x;
             depRec.y = me.y;
@@ -10976,7 +11242,7 @@ export function initB2KSGameEngine() {
           );
         } else {
           AudioEngine.playClick();
-          showToast(parkedSlotMsg || `🚶 Đã xuống xe "${curVeh?.name || 'tự chế'}" (xe đang đỗ trên đường).`);
+          showToast(parkedSlotMsg || `🚶 Đã xuống xe "${curVeh?.name || 'tự chế'}" (năng lượng được lưu lại).`);
         }
       } else {
         const nearestAny = getNearestDeployedVehicleFor(me, false);
@@ -10987,8 +11253,9 @@ export function initB2KSGameEngine() {
         }
         if (nearestAny.vehicle.ownerMemberId !== me.id) {
           AudioEngine.playError();
-          showToast('🔒 Chỉ chủ xe mới có thể lên lái chiếc xe này!');
-          return { ok: false, driving: false, msg: 'Chỉ chủ xe mới được lên xe này!' };
+          const ownerLabel = nearestAny.vehicle.ownerName || getMemberDisplayName(nearestAny.vehicle.ownerMemberId);
+          showToast(`🔒 Xe của ${ownerLabel} — chỉ chủ xe mới có thể lên lái chiếc xe này!`);
+          return { ok: false, driving: false, msg: `Chỉ ${ownerLabel} mới được lên xe này!` };
         }
         const targetDv = nearestAny.vehicle;
         const isFlyingTarget = isFlyingVehicle(targetDv.config);
@@ -11010,14 +11277,19 @@ export function initB2KSGameEngine() {
         me.isDrivingVehicle = true;
         setDrivingViewModeRuntime('third_person');
         AudioEngine.playHorn();
-        if (isFlyingTarget) {
+        const activeSess = chargingVehicleSessions.get(targetDv.vehicleId);
+        const livePct = Math.round(getVehicleEnergyPct(targetDv.config));
+        if (activeSess) {
+          const remSec = Math.max(1, Math.ceil((activeSess.startedAtMs + activeSess.durationMs - Date.now()) / 1000));
+          showToast(`⚡ Đã lên "${targetDv.config.name}" — máy bay đang sạc năng lượng (còn ${remSec}s), tạm khóa di chuyển!`);
+        } else if (isFlyingTarget) {
           showToast(
-            `🚀 Đã lên "${targetDv.config.name}"! Bay lên: Space/E · Hạ xuống: Shift/Q · Tới/Lui: W/S (↑/↓) · Rẽ: A/D (←/→) · C: 3P/1P.`
+            `🚀 Đã lên "${targetDv.config.name}" (🔋 ${livePct}%)! Bay lên: Space/E · Hạ xuống: Shift/Q · Tới/Lui: W/S · Rẽ: A/D · C: 3P/1P.`
           );
         } else {
           const icon = isScooterVehicle(targetDv.config) ? '🛵' : '🚗';
           showToast(
-            `${icon} Đã lên "${targetDv.config.name}" (+${getVehicleStats(targetDv.config).speedBonus} tốc độ)! Rẽ: A/D · Ga/Lùi: W/S · C: Đổi 3P/1P/3D · V: Xuống xe.`
+            `${icon} Đã lên "${targetDv.config.name}" (🔋 ${livePct}%)! Rẽ: A/D · Ga/Lùi: W/S · C: Đổi 3P/1P/3D · V: Xuống xe.`
           );
         }
       }
@@ -11105,6 +11377,96 @@ export function initB2KSGameEngine() {
         AudioEngine.playHorn();
         triggerSpeechBubble(me, 'Beep beep! 🚗', false);
       }
+    },
+    chargeActiveVehicle: (targetVehicleId?: string | null) => {
+      const me = getCurrentUser();
+      ensureMemberProps(me);
+      if (me.scene !== 'neighborhood') {
+        AudioEngine.playError();
+        return { ok: false, msg: '🚧 Hãy ra ngoài khu phố để sạc năng lượng cho xe!' };
+      }
+      const vSnap = buildDrivingHudSnapshot(me);
+      const chosenId = targetVehicleId || (me.isDrivingVehicle ? me.activeVehicleId : vSnap.deployedVehicleId);
+      if (!chosenId) {
+        AudioEngine.playError();
+        showToast('🚗 Hãy lại gần hoặc mang xe ra đường trước khi sạc!');
+        return { ok: false, msg: 'Không tìm thấy xe cần sạc!' };
+      }
+      const dep = deployedVehicles.find((dv) => dv.vehicleId === chosenId);
+      if (dep && dep.ownerMemberId !== me.id) {
+        AudioEngine.playError();
+        showToast('🔒 Bạn chỉ có thể sạc cho xe của chính mình!');
+        return { ok: false, msg: 'Không thể sạc xe của thành viên khác!' };
+      }
+      const veh = (me.garageVehicles || []).find((v) => v.id === chosenId);
+      if (!veh) {
+        AudioEngine.playError();
+        return { ok: false, msg: 'Không tìm thấy mẫu xe trong bộ sưu tập!' };
+      }
+      if (!dep && !me.isDrivingVehicle) {
+        AudioEngine.playError();
+        showToast('🚗 Hãy mang xe ra ngoài đường trước khi gọi máy bay sạc!');
+        return { ok: false, msg: 'Hãy mang xe ra ngoài đường trước khi sạc!' };
+      }
+      if (chargingVehicleSessions.has(veh.id)) {
+        const msg = '⚡ Máy bay năng lượng đang kết nối sạc cho chiếc xe này rồi!';
+        showToast(msg);
+        return { ok: false, msg };
+      }
+      const curPct = getVehicleEnergyPct(veh);
+      if (curPct >= 99.5) {
+        setVehicleEnergyPersistent(me, veh.id, 100, true);
+        lastHudSignature = '';
+        updateHUD();
+        notifySubscribers();
+        return { ok: false, msg: '🔋 Xe đang đầy 100% năng lượng!' };
+      }
+      const spec = getVehicleChargeSpec(veh, curPct);
+      if (me.points < spec.costStars) {
+        AudioEngine.playError();
+        const msg = `⚠️ Cần ${spec.costStars}⭐ để sạc đầy "${veh.name}" (hiện có ${me.points}⭐)!`;
+        showToast(msg);
+        return { ok: false, msg };
+      }
+
+      me.points = Math.max(0, me.points - spec.costStars);
+      me.pointsUpdatedAt = Date.now();
+      me.memberUpdatedAt = Math.max(Date.now(), (me.memberUpdatedAt || 0) + 1);
+      dirtyMemberIds.add(me.id);
+
+      // Stop vehicle motion while energy aircraft docks & charges
+      if (me.isDrivingVehicle && me.activeVehicleId === veh.id) {
+        fpSpeedPx = 0;
+        fpThrottlePct = 0;
+        fpGasHold = false;
+        fpBrakeHold = false;
+        controller3d?.clearTapTarget?.();
+      }
+
+      chargingVehicleSessions.set(veh.id, {
+        vehicleId: veh.id,
+        ownerMemberId: me.id,
+        startPct: curPct,
+        startedAtMs: Date.now(),
+        durationMs: Math.round(spec.durationSec * 1000),
+        costStars: spec.costStars
+      });
+      if (dep) {
+        dep.isCharging = true;
+        dep.chargeProgressPct = 0;
+        dep.chargeRemainingSec = spec.durationSec;
+      }
+
+      AudioEngine.playTone(740, 'sine', 0.16, 0.08);
+      setTimeout(() => AudioEngine.playTone(980, 'triangle', 0.18, 0.06), 110);
+      const durLabel = spec.durationSec >= 1 ? `${Math.ceil(spec.durationSec)}s` : `${spec.durationSec.toFixed(1)}s`;
+      const msg = `✈️⚡ Máy bay năng lượng đang bay tới sạc "${veh.name}" (-${spec.costStars}⭐ · ${durLabel}). Xe tạm khóa di chuyển trong lúc sạc!`;
+      showToast(msg);
+      lastHudSignature = '';
+      updateHUD();
+      saveGame(true);
+      notifySubscribers();
+      return { ok: true, msg };
     },
     getGlobalEnglishBank: () => globalEnglishBank,
     importEnglishBankQuestions: (incoming: EnglishQuestion[], mode: 'merge' | 'replace' = 'merge') => {
@@ -14730,6 +15092,7 @@ export function initB2KSGameEngine() {
       }
 
       if (anyStateChanged) {
+        syncParkedSlotVehiclesForCurrentUser(getCurrentUser(), true);
         snapshotSavedPointsMap();
         snapshotPushedMemberTimestamps();
         snapshotSyncedFieldSigs();
@@ -15379,6 +15742,76 @@ export function initB2KSGameEngine() {
       exitVehicleOnSceneOrMemberChange(null);
     }
 
+    // Advance active vehicle charging sessions & sync energy back into members + deployedVehicles
+    const nowChargeMs = Date.now();
+    if (chargingVehicleSessions.size > 0) {
+      let anyChargeCompleted = false;
+      chargingVehicleSessions.forEach((sess, vehId) => {
+        const ownerRec = findVehicleOwnerRecord(vehId, sess.ownerMemberId);
+        if (!ownerRec) {
+          chargingVehicleSessions.delete(vehId);
+          return;
+        }
+        const elapsed = Math.max(0, nowChargeMs - sess.startedAtMs);
+        const ratio = Math.min(1, elapsed / Math.max(1, sess.durationMs));
+        const newPct = sess.startPct + (100 - sess.startPct) * ratio;
+        const depRec = deployedVehicles.find((dv) => dv.vehicleId === vehId);
+
+        if (ratio >= 1) {
+          setVehicleEnergyPersistent(ownerRec.owner, vehId, 100, true);
+          chargingVehicleSessions.delete(vehId);
+          if (depRec) {
+            depRec.isCharging = false;
+            depRec.chargeProgressPct = 100;
+            depRec.chargeRemainingSec = 0;
+          }
+          anyChargeCompleted = true;
+          AudioEngine.playSuccess();
+          showToast(`⚡✅ "${ownerRec.vehicle.name}" đã sạc đầy 100% năng lượng! Có thể chạy tiếp 15 phút.`);
+        } else {
+          setVehicleEnergyPersistent(ownerRec.owner, vehId, newPct, false);
+          if (depRec) {
+            depRec.isCharging = true;
+            depRec.chargeProgressPct = Math.round(ratio * 100);
+            depRec.chargeRemainingSec = Math.max(0, (sess.startedAtMs + sess.durationMs - nowChargeMs) / 1000);
+          }
+        }
+      });
+      if (anyChargeCompleted) {
+        lastHudSignature = '';
+        updateHUD();
+        saveGame(true);
+        notifySubscribers();
+      } else if (nowPerf - lastHudLoopUpdateAt >= 250) {
+        updateHUD();
+      }
+    }
+
+    const activeVehEnergyPct = activeVehSpeed ? getVehicleEnergyPct(activeVehSpeed) : 100;
+    const isActiveVehCharging = Boolean(activeVehSpeed && chargingVehicleSessions.has(activeVehSpeed.id));
+    const isActiveVehOutOfEnergy = Boolean(activeVehSpeed && activeVehEnergyPct <= 0.005);
+
+    const warnChargingLocked = () => {
+      const nowW = Date.now();
+      if (nowW - lastChargingLockToastAt > 2400) {
+        lastChargingLockToastAt = nowW;
+        AudioEngine.playError();
+        const sess = activeVehSpeed ? chargingVehicleSessions.get(activeVehSpeed.id) : undefined;
+        const remS = sess ? Math.max(1, Math.ceil((sess.startedAtMs + sess.durationMs - nowW) / 1000)) : 1;
+        showToast(`⚡ Xe đang sạc từ máy bay năng lượng (còn ${remS}s) — không thể di chuyển! Bạn vẫn có thể bấm Xuống xe.`);
+      }
+    };
+
+    const warnEmptyEnergy = () => {
+      const nowW = Date.now();
+      if (nowW - lastEnergyDrainToastAt > 2600) {
+        lastEnergyDrainToastAt = nowW;
+        AudioEngine.playError();
+        const cost = activeVehSpeed ? getVehicleChargeSpec(activeVehSpeed, 0).fullCostStars : 10;
+        showToast(`🔋 Xe đã hết năng lượng (0%)! Hãy bấm ⚡ Sạc (${cost}⭐) để tiếp tục di chuyển.`);
+      }
+    };
+
     const vehBonus = activeVehSpeed ? getVehicleStats(activeVehSpeed).speedBonus : 0;
     const speed = 3.6 + myPetBonus.speedBonus + vehBonus;
     const houseMetrics = getHouseLayoutMetrics();
@@ -15430,48 +15863,65 @@ export function initB2KSGameEngine() {
       const keyVert = (isFlightClimbKeyDown() ? 1 : 0) + (isFlightDescendKeyDown() ? -1 : 0);
       const joyVert = Math.abs(flightJoyVec.y) > 0.08 ? -flightJoyVec.y : 0;
       const rawVert = Math.max(-1, Math.min(1, keyVert || joyVert));
-      const climbRate = 4.8;
-      if (rawVert !== 0) {
-        const nextAlt = flyingAltitude + rawVert * climbRate * deltaSec;
-        if (nextAlt >= MAX_FLY_ALTITUDE) {
-          flyingAltitude = MAX_FLY_ALTITUDE;
-          const nowCeil = Date.now();
-          if (nowCeil - lastCeilingToastAt > 2800 && rawVert > 0.12) {
-            lastCeilingToastAt = nowCeil;
-            showToast(`🛫 Đã đạt giới hạn độ cao tối đa (${Math.round(MAX_FLY_ALTITUDE * 2)}m)!`);
-          }
-        } else {
-          flyingAltitude = Math.max(0, nextAlt);
-        }
-      }
-
       const brakePressed = Boolean(fpBrakeHold || isBrakeKeyDown());
       const gasPressed = Boolean(fpGasHold || isGasKeyDown());
-      const maxFlyPx = speed * 1.15;
-      let targetSpeed = 0;
-      if (gasPressed && !brakePressed) {
-        targetSpeed = maxFlyPx;
-      } else if (brakePressed) {
-        targetSpeed = fpSpeedPx > 0.35 ? 0 : -0.48 * maxFlyPx;
+
+      if (isActiveVehCharging) {
+        if (gasPressed || brakePressed || Math.abs(rawVert) > 0.12) warnChargingLocked();
+        fpSpeedPx = 0;
+        isMeMoving = false;
+      } else if (isActiveVehOutOfEnergy) {
+        if (gasPressed || brakePressed || rawVert > 0.12) warnEmptyEnergy();
+        fpSpeedPx = 0;
+        // Allow gentle landing descent even if battery hits 0% mid-flight so player isn't trapped in sky
+        if (rawVert < -0.1 && flyingAltitude > 0) {
+          flyingAltitude = Math.max(0, flyingAltitude + rawVert * 4.8 * deltaSec);
+        }
+        isMeMoving = false;
+      } else {
+        const climbRate = 4.8;
+        if (rawVert !== 0) {
+          const nextAlt = flyingAltitude + rawVert * climbRate * deltaSec;
+          if (nextAlt >= MAX_FLY_ALTITUDE) {
+            flyingAltitude = MAX_FLY_ALTITUDE;
+            const nowCeil = Date.now();
+            if (nowCeil - lastCeilingToastAt > 2800 && rawVert > 0.12) {
+              lastCeilingToastAt = nowCeil;
+              showToast(`🛫 Đã đạt giới hạn độ cao tối đa (${Math.round(MAX_FLY_ALTITUDE * 2)}m)!`);
+            }
+          } else {
+            flyingAltitude = Math.max(0, nextAlt);
+          }
+        }
+
+        const maxFlyPx = speed * 1.15;
+        let targetSpeed = 0;
+        if (gasPressed && !brakePressed) {
+          targetSpeed = maxFlyPx;
+        } else if (brakePressed) {
+          targetSpeed = fpSpeedPx > 0.35 ? 0 : -0.48 * maxFlyPx;
+        }
+        const accelRate = brakePressed ? 7.5 : gasPressed ? 3.8 : 2.2;
+        fpSpeedPx += (targetSpeed - fpSpeedPx) * Math.min(1, deltaSec * accelRate);
+        if (Math.abs(fpSpeedPx) < 0.03 && targetSpeed === 0) fpSpeedPx = 0;
+
+        fpHeadingYaw -= fpSteerSmoothed * 2.15 * deltaSec;
+
+        const dt60 = Math.max(0.2, Math.min(2.5, deltaSec * 60));
+        const fSin = Math.sin(fpHeadingYaw);
+        const fCos = Math.cos(fpHeadingYaw);
+        if (Math.abs(fSin) > Math.abs(fCos)) me.dir = fSin < 0 ? 'left' : 'right';
+        else me.dir = fCos < 0 ? 'up' : 'down';
+
+        if (Math.abs(fpSpeedPx) > 0.04) {
+          const nextX = Math.max(40, Math.min(STREET_WORLD.width - 40, me.x + fSin * fpSpeedPx * dt60));
+          const nextY = Math.max(265, Math.min(STREET_WORLD.height - 40, me.y + fCos * fpSpeedPx * dt60));
+          me.x = nextX;
+          me.y = nextY;
+        }
+        isMeMoving = Math.abs(fpSpeedPx) > 0.1 || Math.abs(rawVert) > 0.08;
       }
-      const accelRate = brakePressed ? 7.5 : gasPressed ? 3.8 : 2.2;
-      fpSpeedPx += (targetSpeed - fpSpeedPx) * Math.min(1, deltaSec * accelRate);
-      if (Math.abs(fpSpeedPx) < 0.03 && targetSpeed === 0) fpSpeedPx = 0;
 
-      fpHeadingYaw -= fpSteerSmoothed * 2.15 * deltaSec;
-
-      const dt60 = Math.max(0.2, Math.min(2.5, deltaSec * 60));
-      const fSin = Math.sin(fpHeadingYaw);
-      const fCos = Math.cos(fpHeadingYaw);
-      if (Math.abs(fSin) > Math.abs(fCos)) me.dir = fSin < 0 ? 'left' : 'right';
-      else me.dir = fCos < 0 ? 'up' : 'down';
-
-      if (Math.abs(fpSpeedPx) > 0.04) {
-        const nextX = Math.max(40, Math.min(STREET_WORLD.width - 40, me.x + fSin * fpSpeedPx * dt60));
-        const nextY = Math.max(265, Math.min(STREET_WORLD.height - 40, me.y + fCos * fpSpeedPx * dt60));
-        me.x = nextX;
-        me.y = nextY;
-      }
       const flySurf = getNeighborhoodSurfaceAt(me.x, me.y, curActiveTheme);
       const minBridgeFlyAlt = flySurf.onBridge ? Math.max(0, flySurf.baseSurfaceY - 0.175) : 0;
       const minWaterFlyAlt = isPointInBlockedWater(me.x, me.y, curActiveTheme) ? 0.85 : 0;
@@ -15481,17 +15931,17 @@ export function initB2KSGameEngine() {
       }
       me.altitude = flyingAltitude;
 
-      const targetRoll = -fpSteerSmoothed * 0.24;
-      const targetPitch = rawVert * 0.22 - (fpSpeedPx / Math.max(1, maxFlyPx)) * 0.08;
+      const maxFlyRef = speed * 1.15;
+      const targetRoll = isActiveVehCharging ? 0 : -fpSteerSmoothed * 0.24;
+      const targetPitch = isActiveVehCharging ? 0 : rawVert * 0.22 - (fpSpeedPx / Math.max(1, maxFlyRef)) * 0.08;
       fpRollRad += (targetRoll - fpRollRad) * Math.min(1, deltaSec * 8);
       fpPitchRad += (targetPitch - fpPitchRad) * Math.min(1, deltaSec * 8);
 
       playerWorldAngle = Math.PI / 2 - fpHeadingYaw;
       smoothPlayerWorldAngle = playerWorldAngle;
-      isMeMoving = Math.abs(fpSpeedPx) > 0.1 || Math.abs(rawVert) > 0.08;
       lastWasMeMoving = isMeMoving;
       if (isMeMoving) lastUserActivityAt = nowPerf;
-      drivingSteerTelemetry = fpSteerSmoothed;
+      drivingSteerTelemetry = isActiveVehCharging ? 0 : fpSteerSmoothed;
       syncFpCockpitLiveUI(me);
     } else if (isGroundDrivingNow) {
       flyingAltitude = 0;
@@ -15505,42 +15955,55 @@ export function initB2KSGameEngine() {
 
       const brakePressed = Boolean(fpBrakeHold || isBrakeKeyDown());
       const gasPressed = Boolean(fpGasHold || isGasKeyDown());
-      const maxDrivePx = speed;
-      let targetSpeed = (fpThrottlePct / 100) * maxDrivePx;
-      if (gasPressed && !brakePressed) {
-        targetSpeed = Math.max(targetSpeed, 0.94 * maxDrivePx);
-      }
-      if (brakePressed) {
-        targetSpeed = fpSpeedPx > 0.35 ? 0 : -0.45 * maxDrivePx;
-      }
-      const accelRate = brakePressed ? 10.5 : gasPressed || targetSpeed > fpSpeedPx ? 4.4 : 2.6;
-      fpSpeedPx += (targetSpeed - fpSpeedPx) * Math.min(1, deltaSec * accelRate);
-      if (Math.abs(fpSpeedPx) < 0.03 && targetSpeed === 0) fpSpeedPx = 0;
+      const hasThrottleIntent = Boolean(gasPressed || brakePressed || fpThrottlePct > 2);
 
-      const steerDirSign = fpSpeedPx < -0.15 ? -fpSteerSmoothed : fpSteerSmoothed;
-      const turnSpeedFactor =
-        Math.abs(fpSpeedPx) > 0.15 ? 0.45 + 0.55 * Math.min(1, Math.abs(fpSpeedPx) / Math.max(1, maxDrivePx)) : 0.25;
-      fpHeadingYaw -= steerDirSign * 2.15 * turnSpeedFactor * deltaSec;
-
-      const dt60 = Math.max(0.2, Math.min(2.5, deltaSec * 60));
-      const fSin = Math.sin(fpHeadingYaw);
-      const fCos = Math.cos(fpHeadingYaw);
-      if (Math.abs(fSin) > Math.abs(fCos)) me.dir = fSin < 0 ? 'left' : 'right';
-      else me.dir = fCos < 0 ? 'up' : 'down';
-
-      if (Math.abs(fpSpeedPx) > 0.05) {
-        const res = tryAdvanceDrivingStep(me.x + fSin * fpSpeedPx * dt60, me.y + fCos * fpSpeedPx * dt60);
-        if (!res.moved) {
-          fpSpeedPx *= 0.15;
-          if (res.hitSidewalk) warnSidewalkBlocked();
+      if (isActiveVehCharging) {
+        if (gasPressed || brakePressed) warnChargingLocked();
+        fpSpeedPx = 0;
+        isMeMoving = false;
+      } else if (isActiveVehOutOfEnergy) {
+        if (gasPressed || brakePressed) warnEmptyEnergy();
+        if (fpThrottlePct > 0) fpThrottlePct = 0;
+        fpSpeedPx = 0;
+        isMeMoving = false;
+      } else {
+        const maxDrivePx = speed;
+        let targetSpeed = (fpThrottlePct / 100) * maxDrivePx;
+        if (gasPressed && !brakePressed) {
+          targetSpeed = Math.max(targetSpeed, 0.94 * maxDrivePx);
         }
+        if (brakePressed) {
+          targetSpeed = fpSpeedPx > 0.35 ? 0 : -0.45 * maxDrivePx;
+        }
+        const accelRate = brakePressed ? 10.5 : gasPressed || targetSpeed > fpSpeedPx ? 4.4 : 2.6;
+        fpSpeedPx += (targetSpeed - fpSpeedPx) * Math.min(1, deltaSec * accelRate);
+        if (Math.abs(fpSpeedPx) < 0.03 && targetSpeed === 0) fpSpeedPx = 0;
+
+        const steerDirSign = fpSpeedPx < -0.15 ? -fpSteerSmoothed : fpSteerSmoothed;
+        const turnSpeedFactor =
+          Math.abs(fpSpeedPx) > 0.15 ? 0.45 + 0.55 * Math.min(1, Math.abs(fpSpeedPx) / Math.max(1, maxDrivePx)) : 0.25;
+        fpHeadingYaw -= steerDirSign * 2.15 * turnSpeedFactor * deltaSec;
+
+        const dt60 = Math.max(0.2, Math.min(2.5, deltaSec * 60));
+        const fSin = Math.sin(fpHeadingYaw);
+        const fCos = Math.cos(fpHeadingYaw);
+        if (Math.abs(fSin) > Math.abs(fCos)) me.dir = fSin < 0 ? 'left' : 'right';
+        else me.dir = fCos < 0 ? 'up' : 'down';
+
+        if (Math.abs(fpSpeedPx) > 0.05) {
+          const res = tryAdvanceDrivingStep(me.x + fSin * fpSpeedPx * dt60, me.y + fCos * fpSpeedPx * dt60);
+          if (!res.moved) {
+            fpSpeedPx *= 0.15;
+            if (res.hitSidewalk) warnSidewalkBlocked();
+          }
+        }
+        isMeMoving = Math.abs(fpSpeedPx) > 0.12 && (hasThrottleIntent || Math.abs(fpSpeedPx) > 0.25);
       }
       playerWorldAngle = Math.PI / 2 - fpHeadingYaw;
       smoothPlayerWorldAngle = playerWorldAngle;
-      isMeMoving = Math.abs(fpSpeedPx) > 0.12;
       lastWasMeMoving = isMeMoving;
       if (isMeMoving) lastUserActivityAt = nowPerf;
-      drivingSteerTelemetry = fpSteerSmoothed;
+      drivingSteerTelemetry = isActiveVehCharging ? 0 : fpSteerSmoothed;
       syncFpCockpitLiveUI(me);
     } else {
       flyingAltitude = 0;
@@ -15560,10 +16023,27 @@ export function initB2KSGameEngine() {
               houseHeight: houseMetrics.houseHeight
             })
           : { dx: 0, dy: 0, moving: false, viaTap: false };
-      const dx = inputVec.dx;
-      const dy = inputVec.dy;
+      let dx = inputVec.dx;
+      let dy = inputVec.dy;
+      let wantMove3d = isGameUnlocked && inputVec.moving && (dx !== 0 || dy !== 0);
 
-      isMeMoving = isGameUnlocked && inputVec.moving && (dx !== 0 || dy !== 0);
+      if (isDrivingNow && wantMove3d) {
+        if (isActiveVehCharging) {
+          warnChargingLocked();
+          controller3d?.clearTapTarget();
+          dx = 0;
+          dy = 0;
+          wantMove3d = false;
+        } else if (isActiveVehOutOfEnergy) {
+          warnEmptyEnergy();
+          controller3d?.clearTapTarget();
+          dx = 0;
+          dy = 0;
+          wantMove3d = false;
+        }
+      }
+
+      isMeMoving = wantMove3d;
       lastWasMeMoving = isMeMoving;
       if (isMeMoving) {
         lastUserActivityAt = nowPerf;
@@ -15647,13 +16127,48 @@ export function initB2KSGameEngine() {
       }
     }
 
-    if (isDrivingNow && me.activeVehicleId) {
+    if (isDrivingNow && me.activeVehicleId && activeVehSpeed) {
       const activeDep = deployedVehicles.find((dv) => dv.vehicleId === me.activeVehicleId);
       if (activeDep) {
         activeDep.x = me.x;
         activeDep.y = me.y;
         activeDep.yaw = isGroundDrivingNow || isFlyingDrivingNow ? fpHeadingYaw : Math.PI / 2 - smoothPlayerWorldAngle;
         activeDep.altitude = isFlyingDrivingNow ? flyingAltitude : 0;
+        activeDep.config = { ...activeVehSpeed };
+      }
+
+      // Consume energy ONLY when actively driving/moving via controls & not charging
+      if (isMeMoving && !isActiveVehCharging && getVehicleEnergyPct(activeVehSpeed) > 0) {
+        const curPct = getVehicleEnergyPct(activeVehSpeed);
+        const nextPct = Math.max(0, curPct - deltaSec * VEHICLE_ENERGY_DRAIN_PER_SEC);
+        setVehicleEnergyPersistent(me, activeVehSpeed.id, nextPct, false);
+        const nowSaveTs = Date.now();
+        if (nextPct <= 0) {
+          fpSpeedPx = 0;
+          fpThrottlePct = 0;
+          setVehicleEnergyPersistent(me, activeVehSpeed.id, 0, true);
+          AudioEngine.playError();
+          showToast(`🔋 "${activeVehSpeed.name}" đã cạn 0% năng lượng! Hãy bấm ⚡ Sạc để tiếp tục đi.`);
+          lastHudSignature = '';
+          updateHUD();
+          saveGame(true);
+          notifySubscribers();
+          lastVehicleEnergySaveAt = nowSaveTs;
+        } else if (nowSaveTs - lastVehicleEnergySaveAt >= 3000) {
+          lastVehicleEnergySaveAt = nowSaveTs;
+          me.memberUpdatedAt = Math.max(nowSaveTs, (me.memberUpdatedAt || 0) + 1);
+          dirtyMemberIds.add(me.id);
+          persistDurableMemberArchive();
+          if (!isActiveDemoNeighborhood()) {
+            const { englishQuestions: _omitVe, ...vePayload } = state;
+            try {
+              localStorage.setItem(getFamilyStorageKey(), JSON.stringify(vePayload));
+            } catch {
+              // ignore quota error
+            }
+          }
+          updateHUD();
+        }
       }
     }
 
@@ -16064,6 +16579,46 @@ export function initB2KSGameEngine() {
       .sort((a, b) => b.points - a.points)
       .map(mapMemberToLeaderRow);
 
+    const chargingRenderList: Array<{
+      vehicleId: string;
+      x: number;
+      y: number;
+      yaw: number;
+      altitude: number;
+      config: GarageVehicleConfig;
+      progressPct: number;
+      remainingSec: number;
+    }> = [];
+    if (me.scene === 'neighborhood' && chargingVehicleSessions.size > 0) {
+      chargingVehicleSessions.forEach((sess, vid) => {
+        const dep = deployedVehicles.find((dv) => dv.vehicleId === vid);
+        const isMeDrivingThis = Boolean(isDrivingNow && me.activeVehicleId === vid);
+        const vx = isMeDrivingThis ? me.x : dep?.x;
+        const vy = isMeDrivingThis ? me.y : dep?.y;
+        if (!Number.isFinite(vx) || !Number.isFinite(vy)) return;
+        const vyaw = isMeDrivingThis
+          ? isGroundDrivingNow || isFlyingDrivingNow
+            ? fpHeadingYaw
+            : Math.PI / 2 - smoothPlayerWorldAngle
+          : dep?.yaw ?? 0;
+        const valt = isMeDrivingThis ? (isFlyingDrivingNow ? flyingAltitude : 0) : dep?.altitude ?? 0;
+        const cfg = isMeDrivingThis && activeVehSpeed ? activeVehSpeed : dep?.config;
+        if (!cfg) return;
+        const progressPct = Math.max(0, Math.min(100, ((nowMs - sess.startedAtMs) / Math.max(1, sess.durationMs)) * 100));
+        const remainingSec = Math.max(0, (sess.startedAtMs + sess.durationMs - nowMs) / 1000);
+        chargingRenderList.push({
+          vehicleId: vid,
+          x: vx as number,
+          y: vy as number,
+          yaw: vyaw,
+          altitude: valt,
+          config: cfg,
+          progressPct,
+          remainingSec
+        });
+      });
+    }
+
     controller3d?.render({
       deltaSec,
       nowMs,
@@ -16088,6 +16643,7 @@ export function initB2KSGameEngine() {
       visitingSlug: visiting && visitingWorld ? visitingWorld.visitSlug : null,
       remoteActors,
       deployedVehicles: me.scene === 'neighborhood' ? deployedVehicles : [],
+      chargingVehicles: chargingRenderList,
       drivingViewMode: isDrivingNow ? drivingViewMode : 'third_person',
       drivingTelemetry: {
         headingYaw: isDrivingNow ? (isGroundDrivingNow || isFlyingDrivingNow ? fpHeadingYaw : Math.PI / 2 - smoothPlayerWorldAngle) : undefined,

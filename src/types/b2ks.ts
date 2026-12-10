@@ -621,12 +621,14 @@ export interface GarageVehicleConfig {
   lengthScale: number;
   heightScale: number;
   wheelScale: number;
+  energyPct?: number;
   createdAt: number;
 }
 
 export interface DeployedGarageVehicle {
   vehicleId: string;
   ownerMemberId: string;
+  ownerName?: string;
   config: GarageVehicleConfig;
   x: number;
   y: number;
@@ -635,6 +637,9 @@ export interface DeployedGarageVehicle {
   deployedAt: number;
   parkedLotId?: string | null;
   parkedSlotIndex?: number | null;
+  isCharging?: boolean;
+  chargeProgressPct?: number;
+  chargeRemainingSec?: number;
   speechBubble?: { text: string; expiresAt: number } | null;
 }
 
@@ -649,7 +654,17 @@ export interface DrivingHudSnapshot {
   deployedVehicleName: string;
   nearbyVehicleId?: string | null;
   nearbyVehicleName?: string;
+  nearbyVehicleOwnerName?: string;
   nearbyVehicleOwnerMatch?: boolean;
+  energyPct: number;
+  energyRemainingSec: number;
+  isCharging: boolean;
+  chargeProgressPct: number;
+  chargeRemainingSec: number;
+  chargeCostStars: number;
+  chargeDurationSec: number;
+  chargeFullCostStars: number;
+  chargeFullDurationSec: number;
   isDriving: boolean;
   isNearDeployedVehicle: boolean;
   viewMode: DrivingViewMode;
@@ -1350,6 +1365,7 @@ export interface B2KSBridge {
   setDrivingGasHold?: (holding: boolean) => void;
   setDrivingBrakeHold?: (holding: boolean) => void;
   toggleDrivingVehicle?: () => { ok: boolean; driving: boolean; msg: string };
+  chargeActiveVehicle?: (vehicleId?: string | null) => { ok: boolean; msg: string };
   honkVehicleHorn?: () => void;
   subscribe: (fn: () => void) => () => void;
 }

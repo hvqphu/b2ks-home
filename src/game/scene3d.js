@@ -210,7 +210,43 @@ export function createProceduralTextures(THREE, maxAnisotropy = 1) {
   woodTex.colorSpace = THREE.SRGBColorSpace;
   woodTex.anisotropy = maxAnisotropy;
 
-  return { grassTex, sidewalkTex, sidewalkVTex, shadowTex, woodTex };
+  // 5. Sleek Energy Charging Aircraft brand decal
+  const enCanvas = document.createElement('canvas');
+  enCanvas.width = 256;
+  enCanvas.height = 96;
+  const eCtx = enCanvas.getContext('2d');
+  const bgGrad = eCtx.createLinearGradient(0, 0, 256, 96);
+  bgGrad.addColorStop(0, '#0F172A');
+  bgGrad.addColorStop(0.55, '#064E3B');
+  bgGrad.addColorStop(1, '#0C4A6E');
+  eCtx.fillStyle = bgGrad;
+  eCtx.fillRect(0, 0, 256, 96);
+  eCtx.strokeStyle = '#22D3EE';
+  eCtx.lineWidth = 4;
+  eCtx.strokeRect(4, 4, 248, 88);
+  eCtx.fillStyle = '#FACC15';
+  eCtx.beginPath();
+  eCtx.moveTo(42, 16);
+  eCtx.lineTo(24, 52);
+  eCtx.lineTo(39, 52);
+  eCtx.lineTo(31, 80);
+  eCtx.lineTo(56, 42);
+  eCtx.lineTo(40, 42);
+  eCtx.closePath();
+  eCtx.fill();
+  eCtx.fillStyle = '#ECFEFF';
+  eCtx.font = 'bold 31px sans-serif';
+  eCtx.textAlign = 'left';
+  eCtx.textBaseline = 'middle';
+  eCtx.fillText('ENERGY', 66, 39);
+  eCtx.fillStyle = '#34D399';
+  eCtx.font = 'bold 17px sans-serif';
+  eCtx.fillText('E-CHARGE', 66, 70);
+  const energyBrandTex = new THREE.CanvasTexture(enCanvas);
+  energyBrandTex.colorSpace = THREE.SRGBColorSpace;
+  energyBrandTex.anisotropy = maxAnisotropy;
+
+  return { grassTex, sidewalkTex, sidewalkVTex, shadowTex, woodTex, energyBrandTex };
 }
 
 /**
@@ -7781,6 +7817,165 @@ function attachWingPair(THREE, actor, root, {
 }
 
 /**
+ * Dựng Máy bay Sạc Năng Lượng 3D hiện đại (nhìn thấy rõ cả trong xe 1P và ngoài xe 3P/3D)
+ */
+function buildChargingDrone3D(THREE, mats, textures) {
+  const root = new THREE.Group();
+  const craft = new THREE.Group();
+  root.add(craft);
+
+  const hullMat = mats.get('#F8FAFC', { roughness: 0.2, metalness: 0.35 });
+  const slateMat = mats.get('#0F172A', { roughness: 0.36, metalness: 0.55 });
+  const tealCoreMat = mats.get('#06B6D4', {
+    emissive: '#22D3EE',
+    emissiveIntensity: 1.45,
+    roughness: 0.16,
+    metalness: 0.2,
+  });
+  const emeraldGlowMat = mats.get('#10B981', {
+    emissive: '#34D399',
+    emissiveIntensity: 1.35,
+    roughness: 0.18,
+    metalness: 0.18,
+  });
+  const canopyMat = mats.get('#38BDF8', {
+    emissive: '#0EA5E9',
+    emissiveIntensity: 0.72,
+    roughness: 0.08,
+    metalness: 0.28,
+    transparent: true,
+    opacity: 0.86,
+  });
+  const rotorDiscMat = mats.get('#67E8F9', {
+    emissive: '#22D3EE',
+    emissiveIntensity: 1.2,
+    transparent: true,
+    opacity: 0.42,
+    side: THREE.DoubleSide,
+  });
+
+  // 1. Fuselage + lower slate battery bay
+  const body = makeBox(THREE, 0.78, 0.36, 1.48, hullMat, true, false);
+  body.position.set(0, 0.05, 0);
+  const nose = makeCone(THREE, 0.36, 0.52, 8, hullMat, true, false);
+  nose.rotation.x = Math.PI / 2;
+  nose.position.set(0, 0.03, 0.96);
+  const underPod = makeBox(THREE, 0.56, 0.16, 1.04, slateMat, true, false);
+  underPod.position.set(0, -0.16, -0.04);
+  const canopy = makeBox(THREE, 0.52, 0.22, 0.68, canopyMat, false, false);
+  canopy.position.set(0, 0.26, 0.24);
+  const dorsalBeacon = makeCyl(THREE, 0.12, 0.15, 0.08, 12, emeraldGlowMat, false, false);
+  dorsalBeacon.position.set(0, 0.28, -0.32);
+  craft.add(body, nose, underPod, canopy, dorsalBeacon);
+
+  // 2. Energy brand livery panels (left/right fuselage + top wing)
+  const brandMat = new THREE.MeshStandardMaterial({
+    map: textures.energyBrandTex,
+    emissive: '#0EA5E9',
+    emissiveMap: textures.energyBrandTex,
+    emissiveIntensity: 0.55,
+    roughness: 0.28,
+    metalness: 0.15,
+  });
+  const plateGeo = new THREE.PlaneGeometry(0.92, 0.32);
+  const leftPlate = new THREE.Mesh(plateGeo, brandMat);
+  leftPlate.position.set(-0.402, 0.06, -0.05);
+  leftPlate.rotation.y = -Math.PI / 2;
+  const rightPlate = new THREE.Mesh(plateGeo, brandMat);
+  rightPlate.position.set(0.402, 0.06, -0.05);
+  rightPlate.rotation.y = Math.PI / 2;
+  const topPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.26), brandMat);
+  topPlate.position.set(0, 0.382, 0.24);
+  topPlate.rotation.x = -Math.PI / 2;
+  craft.add(leftPlate, rightPlate, topPlate);
+
+  // 3. Swept modern wings + glowing energy wingtips + twin shrouded VTOL rotors
+  const rotors = [];
+  [-1, 1].forEach((side) => {
+    const wing = makeBox(THREE, 1.02, 0.07, 0.48, hullMat, true, false);
+    wing.position.set(side * 0.78, 0.06, -0.06);
+    wing.rotation.y = side * -0.22;
+    const stripe = makeBox(THREE, 0.88, 0.085, 0.09, emeraldGlowMat, false, false);
+    stripe.position.set(side * 0.82, 0.07, 0.02);
+    stripe.rotation.y = side * -0.22;
+    const shroud = makeCyl(THREE, 0.36, 0.38, 0.12, 18, slateMat, false, false);
+    shroud.position.set(side * 1.18, 0.09, -0.14);
+    const shroudRing = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.032, 8, 20), tealCoreMat);
+    shroudRing.rotation.x = Math.PI / 2;
+    shroudRing.position.set(side * 1.18, 0.15, -0.14);
+    const rotorHub = new THREE.Group();
+    rotorHub.position.set(side * 1.18, 0.11, -0.14);
+    const blade1 = makeBox(THREE, 0.58, 0.02, 0.07, tealCoreMat, false, false);
+    const blade2 = makeBox(THREE, 0.07, 0.02, 0.58, tealCoreMat, false, false);
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.32, 16), rotorDiscMat);
+    disc.rotation.x = -Math.PI / 2;
+    rotorHub.add(blade1, blade2, disc);
+    rotors.push(rotorHub);
+
+    // Rear tail stabilizer fins + thruster cones
+    const tailFin = makeBox(THREE, 0.07, 0.32, 0.34, slateMat, false, false);
+    tailFin.position.set(side * 0.28, 0.25, -0.62);
+    tailFin.rotation.z = side * -0.35;
+    const thruster = makeCone(THREE, 0.11, 0.26, 10, tealCoreMat, false, false);
+    thruster.rotation.x = -Math.PI / 2;
+    thruster.position.set(side * 0.2, 0.04, -0.84);
+    craft.add(wing, stripe, shroud, shroudRing, rotorHub, tailFin, thruster);
+  });
+
+  // 4. Underneath charging emitter nozzle & orb
+  const emitterCollar = makeCyl(THREE, 0.14, 0.1, 0.12, 12, slateMat, false, false);
+  emitterCollar.position.set(0, -0.26, 0.05);
+  const emitterOrb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), tealCoreMat);
+  emitterOrb.position.set(0, -0.34, 0.05);
+  craft.add(emitterCollar, emitterOrb);
+
+  // 5. Dynamic energy tether beam + traveling pulse rings + receiver port halo
+  const beamGroup = new THREE.Group();
+  const beamCoreMat = mats.get('#67E8F9', {
+    emissive: '#22D3EE',
+    emissiveIntensity: 2.0,
+    transparent: true,
+    opacity: 0.88,
+  });
+  const beamGlowMat = mats.get('#34D399', {
+    emissive: '#10B981',
+    emissiveIntensity: 1.4,
+    transparent: true,
+    opacity: 0.36,
+  });
+  const beamCore = makeCyl(THREE, 0.045, 0.045, 1, 10, beamCoreMat, false, false);
+  beamCore.position.y = 0.5;
+  const beamGlow = makeCyl(THREE, 0.12, 0.12, 1, 12, beamGlowMat, false, false);
+  beamGlow.position.y = 0.5;
+  beamGroup.add(beamCore, beamGlow);
+
+  const pulseRings = [0, 1, 2].map(() => {
+    const rMesh = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.026, 8, 16), emeraldGlowMat);
+    rMesh.rotation.x = Math.PI / 2;
+    beamGroup.add(rMesh);
+    return rMesh;
+  });
+
+  const portDisc = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.045, 8, 22), emeraldGlowMat);
+  portDisc.rotation.x = Math.PI / 2;
+
+  root.add(beamGroup, portDisc);
+  root.userData = {
+    craft,
+    rotors,
+    emitterOrb,
+    beamGroup,
+    beamCore,
+    beamGlow,
+    pulseRings,
+    portDisc,
+    brandMat,
+    plateGeo,
+  };
+  return root;
+}
+
+/**
  * Dựng Thú Cưng 3D Low-poly (10 loài đúng nguyên mẫu + trứng + tiến hóa cấp 1-4 + 6 phụ kiện)
  */
 export function buildPet3D(THREE, mats, shadowTex, pet, species, resolvedColors) {
@@ -9765,6 +9960,11 @@ export async function createScene3D(canvasEl) {
   const helperRobotMeshes = new Map();
   const robotBannerCache = new Map();
   const parkedVehicleEntries = new Map();
+  const chargingDroneEntries = new Map();
+  const _chargeFromTmp = new THREE.Vector3();
+  const _chargeToTmp = new THREE.Vector3();
+  const _chargeDirTmp = new THREE.Vector3();
+  const _chargeUpVec = new THREE.Vector3(0, 1, 0);
   const animatedProps = [];
   const labelTargets = []; // Objects to project into floating 2D HTML tags
 
@@ -12256,6 +12456,7 @@ export async function createScene3D(canvasEl) {
       remoteActors = [],
       deployedVehicle = null,
       deployedVehicles = null,
+      chargingVehicles = [],
       drivingViewMode = 'third_person',
       drivingTelemetry = null,
       tapTarget,
@@ -13146,12 +13347,21 @@ export async function createScene3D(canvasEl) {
         pvud.lightbarR.visible = false;
       }
       const baseLabelY = pvm.position.y + Math.max(2.35, (pvud.roofTopY || 1.4) + 0.78);
+      const isMine = dv.ownerMemberId === me.id;
+      const ownerDisplayName =
+        dv.ownerName ||
+        (Array.isArray(state?.members) ? state.members.find((mm) => mm && mm.id === dv.ownerMemberId)?.name : '') ||
+        '';
+      const slotSuffix = typeof dv.parkedSlotIndex === 'number' ? ` (Ô ${dv.parkedSlotIndex + 1})` : '';
+      const vehEmoji = pvud.isFlying ? '🚀' : pvud.isScooter ? '🛵' : '🚗';
       dynamicLabels.push({
         x: pvm.position.x,
         y: baseLabelY,
         z: pvm.position.z,
-        text: `${pvud.isFlying ? '🚀' : pvud.isScooter ? '🛵' : '🚗'} ${dv.config.name}${typeof dv.parkedSlotIndex === 'number' ? ` (Ô ${dv.parkedSlotIndex + 1})` : ''}`,
-        kind: dv.ownerMemberId === me.id ? 'name-me' : 'name',
+        text: isMine
+          ? `${vehEmoji} ${dv.config.name}${slotSuffix}`
+          : `🔒 ${ownerDisplayName ? `${ownerDisplayName}: ` : ''}${dv.config.name}${slotSuffix}`,
+        kind: isMine ? 'name-me' : 'name',
       });
       if (dv.speechBubble && nowMs < dv.speechBubble.expiresAt) {
         dynamicLabels.push({
@@ -13162,6 +13372,142 @@ export async function createScene3D(canvasEl) {
           kind: 'speech-veh',
         });
       }
+    });
+
+    // 4f. Sync Modern Energy Charging Aircrafts + Connecting Beams (visible both inside 1P & outside 3P/3D)
+    const activeChargingList = inNeighborhood && Array.isArray(chargingVehicles) ? chargingVehicles : [];
+    const activeChargingIds = new Set(activeChargingList.map((cv) => cv && cv.vehicleId).filter(Boolean));
+    chargingDroneEntries.forEach((cEntry, vid) => {
+      if (!activeChargingIds.has(vid)) {
+        actorsGroup.remove(cEntry.mesh);
+        if (cEntry.mesh.userData?.brandMat) cEntry.mesh.userData.brandMat.dispose();
+        if (cEntry.mesh.userData?.plateGeo) cEntry.mesh.userData.plateGeo.dispose();
+        chargingDroneEntries.delete(vid);
+      }
+    });
+    activeChargingList.forEach((cv) => {
+      if (!cv || !cv.vehicleId) return;
+      let cEntry = chargingDroneEntries.get(cv.vehicleId);
+      if (!cEntry) {
+        const dMesh = buildChargingDrone3D(THREE, mats, textures);
+        actorsGroup.add(dMesh);
+        cEntry = { mesh: dMesh, spawnedAt: nowMs };
+        chargingDroneEntries.set(cv.vehicleId, cEntry);
+      }
+      const dMesh = cEntry.mesh;
+      const dud = dMesh.userData;
+
+      // Locate live target vehicle transform (either driven by me or parked on map)
+      const meDrivingThis =
+        Boolean(me.isDrivingVehicle && me.activeVehicleId === cv.vehicleId) &&
+        memberMeshes.get(me.id)?.vehMesh;
+      const meDriverEntry = meDrivingThis ? memberMeshes.get(me.id) : null;
+      const parkedTarget = parkedVehicleEntries.get(cv.vehicleId)?.mesh || null;
+
+      let tx;
+      let ty;
+      let tz;
+      let tYaw;
+      let roofTopY = 1.45;
+      let isFly = Boolean(cv.isFlying);
+      let isScoot = false;
+
+      if (meDriverEntry && meDriverEntry.vehMesh) {
+        tx = meDriverEntry.mesh.position.x;
+        ty = meDriverEntry.mesh.position.y;
+        tz = meDriverEntry.mesh.position.z;
+        tYaw = meDriverEntry.mesh.userData.currentYaw || cv.yaw || 0;
+        roofTopY = meDriverEntry.vehMesh.userData.roofTopY || 1.45;
+        isFly = Boolean(meDriverEntry.vehMesh.userData.isFlying);
+        isScoot = Boolean(meDriverEntry.vehMesh.userData.isScooter);
+      } else if (parkedTarget) {
+        tx = parkedTarget.position.x;
+        ty = parkedTarget.position.y;
+        tz = parkedTarget.position.z;
+        tYaw = parkedTarget.rotation.y || cv.yaw || 0;
+        roofTopY = parkedTarget.userData.roofTopY || 1.45;
+        isFly = Boolean(parkedTarget.userData.isFlying);
+        isScoot = Boolean(parkedTarget.userData.isScooter);
+      } else {
+        const cvSurf = getNeighborhoodSurfaceAt(cv.x, cv.y, activeMapTheme, _surfTmp);
+        tx = cv.x * WORLD_SCALE;
+        ty = cvSurf.baseSurfaceY + (cv.altitude || 0);
+        tz = cv.y * WORLD_SCALE;
+        tYaw = cv.yaw || 0;
+      }
+
+      const fwdX = Math.sin(tYaw);
+      const fwdZ = Math.cos(tYaw);
+      const rightX = Math.cos(tYaw);
+      const rightZ = -Math.sin(tYaw);
+
+      // Smooth arrival fly-in glide during the first 0.75s
+      const arriveAge = Math.max(0, Math.min(1, (nowMs - cEntry.spawnedAt) / 750));
+      const arriveEase = 1 - Math.pow(1 - arriveAge, 3);
+      const flyInDistExtra = (1 - arriveEase) * 5.2;
+      const flyInAltExtra = (1 - arriveEase) * 3.6;
+
+      // Hover forward-above the vehicle nose so 1P windshield view sees aircraft + beam clearly, plus 3P/3D/foot views
+      const hoverFwd = (isScoot ? 2.85 : 3.25) + flyInDistExtra;
+      const hoverRight = 0.28 + Math.sin(nowMs * 0.0021) * 0.14;
+      const hoverY = Math.max(2.15, roofTopY + 0.92) + flyInAltExtra + Math.sin(nowMs * 0.0044) * 0.1;
+
+      const droneX = tx + fwdX * hoverFwd + rightX * hoverRight;
+      const droneY = ty + hoverY;
+      const droneZ = tz + fwdZ * hoverFwd + rightZ * hoverRight;
+
+      dud.craft.position.set(droneX, droneY, droneZ);
+      dud.craft.rotation.order = 'YXZ';
+      dud.craft.rotation.y = tYaw + Math.PI * 0.68 + Math.sin(nowMs * 0.0018) * 0.06;
+      dud.craft.rotation.z = Math.sin(nowMs * 0.003) * 0.04;
+      dud.craft.rotation.x = 0.06 + (1 - arriveEase) * 0.14;
+
+      if (Array.isArray(dud.rotors)) {
+        dud.rotors.forEach((rt, rIdx) => {
+          rt.rotation.y = nowMs * 0.026 * (rIdx % 2 === 0 ? 1 : -1);
+        });
+      }
+
+      // Charging receiver port on front hood / deck of target vehicle
+      const portFwd = isFly ? 1.05 : isScoot ? 0.42 : 0.96;
+      const portH = isFly ? 0.95 : isScoot ? 0.92 : 0.88;
+      const portX = tx + fwdX * portFwd;
+      const portY = ty + portH;
+      const portZ = tz + fwdZ * portFwd;
+
+      _chargeFromTmp.set(droneX, droneY - 0.34, droneZ);
+      _chargeToTmp.set(portX, portY, portZ);
+      _chargeDirTmp.subVectors(_chargeToTmp, _chargeFromTmp);
+      const beamLen = Math.max(0.25, _chargeDirTmp.length());
+      _chargeDirTmp.normalize();
+
+      dud.beamGroup.position.copy(_chargeFromTmp);
+      dud.beamGroup.quaternion.setFromUnitVectors(_chargeUpVec, _chargeDirTmp);
+      dud.beamCore.scale.set(1, beamLen, 1);
+      dud.beamCore.position.y = beamLen * 0.5;
+      dud.beamGlow.scale.set(1 + Math.sin(nowMs * 0.015) * 0.15, beamLen, 1 + Math.sin(nowMs * 0.015) * 0.15);
+      dud.beamGlow.position.y = beamLen * 0.5;
+
+      if (Array.isArray(dud.pulseRings)) {
+        dud.pulseRings.forEach((ring, rIdx) => {
+          const tPhase = ((nowMs * 0.0016 + rIdx / dud.pulseRings.length) % 1 + 1) % 1;
+          ring.position.y = tPhase * beamLen;
+          const sc = 0.72 + Math.sin(tPhase * Math.PI) * 0.45;
+          ring.scale.setScalar(sc);
+        });
+      }
+
+      dud.portDisc.position.set(portX, portY + 0.03, portZ);
+      dud.portDisc.rotation.z = nowMs * 0.005;
+      dud.portDisc.scale.setScalar(0.9 + Math.sin(nowMs * 0.012) * 0.16);
+
+      dynamicLabels.push({
+        x: droneX,
+        y: droneY + 0.82,
+        z: droneZ,
+        text: `⚡ Sạc ${Math.round(cv.progressPct ?? 0)}% · ${Math.max(1, Math.ceil(cv.remainingSec ?? 0))}s`,
+        kind: 'speech-veh',
+      });
     });
 
     // 5. Tap-to-move visual marker animation
@@ -13611,6 +13957,11 @@ export async function createScene3D(canvasEl) {
       });
       robotBannerCache.forEach((b) => b.tex.dispose());
       robotBannerCache.clear();
+      chargingDroneEntries.forEach((cEntry) => {
+        if (cEntry.mesh?.userData?.brandMat) cEntry.mesh.userData.brandMat.dispose();
+        if (cEntry.mesh?.userData?.plateGeo) cEntry.mesh.userData.plateGeo.dispose();
+      });
+      chargingDroneEntries.clear();
       _petGeoCache.forEach((g) => g.dispose());
       _petGeoCache.clear();
       renderer.dispose();

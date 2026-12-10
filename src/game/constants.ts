@@ -23,8 +23,8 @@ import {
 } from '../types/b2ks';
 import { GLOBAL_SUCCESS_ENGLISH_BANK } from './englishCurriculum';
 
-export const APP_VERSION = 'v3.2.0';
-export const APP_UPDATED_AT = '05/12/2026 — 18:00';
+export const APP_VERSION = 'v3.3.0';
+export const APP_UPDATED_AT = '10/12/2026 — 07:30';
 export const MAGIC_PORTAL_POS = { x: 2040, y: 1620 };
 export const MAX_PARENT_POINTS = 500;
 export const DAILY_PARENT_ALLOWANCE = 150;

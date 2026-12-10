@@ -484,13 +484,24 @@
 
         #hud-vehicle-bar {
             position: fixed;
-            bottom: 108px;
+            bottom: 186px;
             left: 12px;
-            z-index: 94;
+            z-index: 101;
             display: none;
-            flex-direction: column;
+            flex-direction: column-reverse;
             align-items: flex-start;
             gap: 6px;
+            pointer-events: none;
+        }
+        #hud-vehicle-bar > * {
+            pointer-events: auto;
+        }
+        @media (max-width: 720px), (max-height: 520px) {
+            #hud-vehicle-bar {
+                bottom: 152px;
+                left: 10px;
+                gap: 4px;
+            }
         }
 
         .hud-vehicle-btn {
@@ -503,7 +514,7 @@
             border: 2px solid #F59E0B;
             box-shadow: 0 3px 0 #0F172A;
             cursor: pointer;
-            max-width: 210px;
+            max-width: 220px;
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
@@ -516,6 +527,116 @@
             background: #B91C1C;
             border-color: #FEF08A;
             color: #FFFBEB;
+        }
+        .hud-vehicle-btn.is-airborne {
+            background: rgba(180, 83, 9, 0.92);
+            border-color: #FCD34D;
+            color: #FEF3C7;
+        }
+
+        .hud-veh-energy-row {
+            display: none;
+            align-items: center;
+            gap: 5px;
+            flex-wrap: wrap;
+        }
+        .hud-veh-energy-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 9px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.92);
+            color: #E2E8F0;
+            border: 2px solid #22D3EE;
+            box-shadow: 0 3px 0 #0F172A;
+            font-size: 11px;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+        }
+        .hud-veh-energy-pill.is-low {
+            border-color: #F87171;
+            color: #FECACA;
+        }
+        .hud-veh-energy-pill.is-charging {
+            border-color: #34D399;
+            color: #A7F3D0;
+        }
+        .veh-energy-track {
+            width: 44px;
+            height: 7px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.16);
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.25);
+        }
+        .veh-energy-fill {
+            height: 100%;
+            width: 100%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #10B981, #22D3EE);
+            transition: width 0.2s linear;
+        }
+        .veh-energy-fill.is-mid {
+            background: linear-gradient(90deg, #F59E0B, #FACC15);
+        }
+        .veh-energy-fill.is-low {
+            background: linear-gradient(90deg, #EF4444, #FB7185);
+        }
+        .hud-veh-charge-btn {
+            border-radius: 999px;
+            padding: 4px 10px;
+            font-size: 11px;
+            font-weight: 800;
+            background: linear-gradient(135deg, #059669, #0284C7);
+            color: #FFFFFF;
+            border: 2px solid #A7F3D0;
+            box-shadow: 0 3px 0 #0F172A;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            white-space: nowrap;
+        }
+        .hud-veh-charge-btn:disabled {
+            opacity: 0.65;
+            cursor: not-allowed;
+        }
+        .hud-veh-charge-btn.is-charging {
+            background: linear-gradient(135deg, #0F766E, #0369A1);
+            border-color: #22D3EE;
+            color: #ECFEFF;
+        }
+        .hud-veh-readonly-pill {
+            border-radius: 999px;
+            padding: 5px 11px;
+            font-size: 11.5px;
+            font-weight: 800;
+            background: rgba(30, 41, 59, 0.94);
+            color: #FDE68A;
+            border: 2px solid #94A3B8;
+            box-shadow: 0 3px 0 #0F172A;
+            display: none;
+            align-items: center;
+            gap: 5px;
+            white-space: nowrap;
+        }
+        .fp-energy-badge {
+            background: rgba(6, 78, 59, 0.9);
+            color: #A7F3D0;
+            border: 1.5px solid #34D399;
+            border-radius: 999px;
+            padding: 1px 8px;
+            font-size: 11px;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+        }
+        .fp-energy-badge.is-low {
+            background: rgba(153, 27, 27, 0.92);
+            color: #FEE2E2;
+            border-color: #F87171;
         }
 
         .hud-vehicle-honk-btn {
@@ -1918,7 +2039,7 @@
             display: none !important;
         }
         body.fp-driving-active #mobile-controls,
-        body.fp-driving-active #hud-vehicle-bar,
+        body.fp-driving-active #hud-driving-subrow,
         body.fp-driving-active #hud-bottom-dock,
         body.fp-driving-active #zoom-controls {
             display: none !important;
@@ -2088,11 +2209,24 @@
         </button>
     </div>
 
-    <!-- MINI GARAGE DRIVING CONTROLS (Outdoors near deployed vehicle or while driving) -->
+    <!-- MINI GARAGE DRIVING CONTROLS (Same fixed screen position across foot, 3D, 3P, 1P & Flight) -->
     <div id="hud-vehicle-bar">
         <button type="button" class="hud-vehicle-btn" id="hud-drive-btn" onclick="window.B2KS?.toggleDrivingVehicle?.()" title="Lên/xuống xe tự chế (phím V)">
             🚗 Lên xe
         </button>
+        <div id="hud-veh-readonly-pill" class="hud-veh-readonly-pill">
+            🔒 Xe của thành viên khác — Chỉ xem
+        </div>
+        <div id="hud-veh-energy-row" class="hud-veh-energy-row">
+            <span class="hud-veh-energy-pill" id="hud-energy-pill" title="Năng lượng còn lại (Đầy 100% di chuyển được 15 phút)">
+                🔋 <span class="veh-energy-track"><span class="veh-energy-fill" id="hud-energy-fill"></span></span>
+                <b id="hud-energy-pct">100%</b>
+                <span id="hud-energy-time">(15p)</span>
+            </span>
+            <button type="button" class="hud-veh-charge-btn" id="hud-charge-btn" onclick="window.B2KS?.chargeActiveVehicle?.()" title="Gọi máy bay năng lượng bay tới sạc đầy pin 100%">
+                ⚡ Sạc 10⭐
+            </button>
+        </div>
         <div id="hud-driving-subrow" style="display:none; gap:6px; flex-wrap:wrap; align-items:center;">
             <div class="driving-mode-switch" id="hud-view-mode-group" role="group" aria-label="Chế độ lái xe (phím C)">
                 <span class="driving-mode-ico">🎥</span>
@@ -2116,6 +2250,7 @@
                 <span id="fp-veh-icon">🚗</span>
                 <span id="fp-veh-name">Xe tự chế</span>
                 <span class="fp-speed-badge"><b id="fp-speed-kmh">0</b> km/h</span>
+                <span class="fp-energy-badge" id="fp-energy-badge" title="Mức năng lượng xe">🔋 <b id="fp-energy-pct">100%</b></span>
                 <span class="fp-alt-badge" id="fp-alt-badge" style="display:none;" title="Độ cao bay hiện tại / Tối đa">🛫 <b id="fp-alt-m">0</b>/26m</span>
                 <span class="fp-hits-badge" id="fp-veh-hits-badge" title="Số lần đụng người khác hoặc xe khác">💥 <b id="fp-veh-hits-count">0</b></span>
             </div>
@@ -2127,7 +2262,6 @@
                     <button type="button" class="fp-mode-opt" data-view-mode="first_person" onclick="window.B2KS?.toggleDrivingViewMode?.('first_person')" title="Chế độ 1P: Góc nhìn thứ nhất (phím C)">1P</button>
                     <button type="button" class="fp-mode-opt" data-view-mode="free_3d" id="fp-mode-3d-btn" onclick="window.B2KS?.toggleDrivingViewMode?.('free_3d')" title="Chế độ 3D: Lái tự do / chạm màn hình (phím C)">3D</button>
                 </div>
-                <button type="button" class="fp-quick-btn fp-quick-exit" id="fp-exit-btn" onclick="window.B2KS?.toggleDrivingVehicle?.()" title="Xuống xe (phím V)">🛑 Xuống xe</button>
             </div>
         </div>
 
@@ -2223,9 +2357,9 @@
                 <div>
                     <h2 id="guide-title-brand" style="margin:0;">🏡 B2KS Daily Routines — Khu Phố Gia Đình</h2>
                     <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:4px; font-size:12px; color:#475569; font-weight:700;">
-                        <span>Phiên bản: <b id="guide-app-version" style="color:#0369A1;">v3.1.0</b></span>
+                        <span>Phiên bản: <b id="guide-app-version" style="color:#0369A1;">v3.3.0</b></span>
                         <span aria-hidden="true">·</span>
-                        <span>Cập nhật mới nhất: <b id="guide-updated-at" style="color:#0F766E;">03/12/2026 — 08:30</b></span>
+                        <span>Cập nhật mới nhất: <b id="guide-updated-at" style="color:#0F766E;">10/12/2026 — 07:30</b></span>
                     </div>
                 </div>
                 <button class="btn btn-primary btn-sm" onclick="closeModal('guide-modal'); startAudioOnce();">Bắt đầu chơi ▶</button>
@@ -2234,6 +2368,7 @@
             <!-- Categorized Tabs -->
             <div id="guide-cat-tabs" style="display:flex; flex-wrap:wrap; gap:6px; padding:8px; background:#E2E8F0; border:2px solid var(--dark); border-radius:10px; margin-bottom:12px;">
                 <button type="button" class="btn btn-sm guide-tab-btn" data-guide-tab="all" onclick="switchGuideTab('all')" style="background:#0F766E; color:#FFF;">📚 Tất cả hạng mục</button>
+                <button type="button" class="btn btn-sm guide-tab-btn" data-guide-tab="updates" onclick="switchGuideTab('updates')" style="background:#FFF; color:#1E293B;">🆕 Mới cập nhật</button>
                 <button type="button" class="btn btn-sm guide-tab-btn" data-guide-tab="controls" onclick="switchGuideTab('controls')" style="background:#FFF; color:#1E293B;">🕹️ Điều khiển &amp; 3D</button>
                 <button type="button" class="btn btn-sm guide-tab-btn" data-guide-tab="map" onclick="switchGuideTab('map')" style="background:#FFF; color:#1E293B;">🗺️ Khu phố &amp; Phòng riêng</button>
                 <button type="button" class="btn btn-sm guide-tab-btn" data-guide-tab="tasks" onclick="switchGuideTab('tasks')" style="background:#FFF; color:#1E293B;">📋 Nhiệm vụ &amp; Đổi quà</button>
@@ -2243,6 +2378,23 @@
             </div>
 
             <div style="font-size: 13.5px; line-height: 1.55; display:flex; flex-direction:column; gap:10px;">
+                <section class="guide-section" data-guide-cat="updates" style="background:linear-gradient(180deg,#ECFEFF 0%,#F0FDF4 100%); border:2.5px solid #0EA5E9; border-radius:10px; padding:10px 12px;">
+                    <h3 style="margin:0 0 6px; font-size:14.5px; color:#0369A1;">🆕 Cập Nhật Mới Nhất (v3.3.0 — 10/12/2026)</h3>
+                    <ul style="margin:0; padding-left:18px;">
+                        <li><b>🔋 Năng lượng xe &amp; Máy bay Sạc 3D:</b> Mọi loại xe có mức năng lượng <b>0–100%</b> (đầy <b>100%</b> chạy liên tục được <b>15 phút</b>, chỉ tiêu hao khi xe di chuyển qua ga / tới / phanh-lùi và tự lưu bền vững). Khi bấm <b>⚡ Sạc</b>, một <b>máy bay sạc năng lượng hiện đại</b> sẽ bay tới kết nối chùm tia với xe (nhìn thấy rõ cả từ trong xe <b>1P</b> lẫn ngoài xe):
+                            <ul style="margin:3px 0; padding-left:18px;">
+                                <li><b>🛵 Xe 2 bánh (Scooter):</b> Sạc 0–100% tốn <b>5⭐</b> (thời gian <b>5 giây</b>).</li>
+                                <li><b>🚗 Xe 4 bánh (Ô tô):</b> Sạc 0–100% tốn <b>10⭐</b> (thời gian <b>10 giây</b>).</li>
+                                <li><b>🚀 Xe bay:</b> Sạc 0–100% tốn <b>25⭐</b> (thời gian <b>25 giây</b>).</li>
+                                <li>Trong lúc đang sạc vẫn có thể <b>Lên xe / Xuống xe</b> (trừ Xe bay đang trên không), nhưng xe tạm khóa di chuyển cho tới khi sạc xong.</li>
+                            </ul>
+                        </li>
+                        <li><b>📍 Cố định nút Lên xe / Xuống xe:</b> Nút <b>Lên xe / Xuống xe</b> luôn nằm tại <b>cùng một vị trí cố định</b> ở mọi góc nhìn (<i>Đi bộ, 3D, 3P, 1P, Xe bay</i>) để bé dễ làm quen.</li>
+                        <li><b>🅿️ Garage &amp; Bãi Đỗ Xe chung của gia đình:</b> Nhìn thấy xe đang đỗ của các thành viên khác ngay tại Garage / Bãi đỗ (chỉ xem, không lái được xe của người khác) và không thể đỗ trùng vào vị trí đã có xe đỗ trước đó.</li>
+                        <li><b>☕ Coffee Shop — Thử việc Barista 2D (Góc nhìn thứ nhất):</b> Phục vụ khách NPC qua bong bóng hội thoại: tick đúng món, <b>tự nhập tổng tiền &amp; tiền thối</b> (máy kiểm tra sai/đúng), pha chế đồ uống &amp; giao ra bàn nhận sao thưởng.</li>
+                    </ul>
+                </section>
+
                 <section class="guide-section" data-guide-cat="controls" style="background:#F8FAFC; border:2px solid #CBD5E1; border-radius:10px; padding:10px 12px;">
                     <h3 style="margin:0 0 6px; font-size:14.5px; color:#0F172A;">🕹️ 1. Di Chuyển, Camera 3D &amp; Thời Tiết</h3>
                     <ul style="margin:0; padding-left:18px;">

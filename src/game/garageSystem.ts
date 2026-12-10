@@ -716,6 +716,46 @@ export function createStarterVehicleConfig(name = 'Xe Gia Đình Đầu Tiên'):
   };
 }
 
+export const VEHICLE_ENERGY_FULL_SECONDS = 15 * 60; // 100% energy = 15 minutes active driving
+export const VEHICLE_ENERGY_DRAIN_PER_SEC = 100 / VEHICLE_ENERGY_FULL_SECONDS;
+
+export function getVehicleEnergyPct(vehicle: Partial<GarageVehicleConfig> | null | undefined): number {
+  if (!vehicle || typeof vehicle !== 'object') return 100;
+  const raw = vehicle.energyPct;
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return 100;
+  return Math.max(0, Math.min(100, raw));
+}
+
+export function getVehicleChargeSpec(
+  vehicle: Partial<GarageVehicleConfig> | null | undefined,
+  currentEnergyPct?: number
+): {
+  vehicleKind: 'scooter' | 'car' | 'flying';
+  fullCostStars: number;
+  fullDurationSec: number;
+  costStars: number;
+  durationSec: number;
+} {
+  const isFly = isFlyingVehicle(vehicle);
+  const isScoot = !isFly && isScooterVehicle(vehicle);
+  const fullCostStars = isFly ? 25 : isScoot ? 5 : 10;
+  const fullDurationSec = isFly ? 25 : isScoot ? 5 : 10;
+  const energy =
+    typeof currentEnergyPct === 'number' && Number.isFinite(currentEnergyPct)
+      ? Math.max(0, Math.min(100, currentEnergyPct))
+      : getVehicleEnergyPct(vehicle);
+  const missingRatio = Math.max(0, 100 - energy) / 100;
+  const costStars = energy >= 99.9 ? 0 : Math.max(1, Math.round(fullCostStars * missingRatio));
+  const durationSec = energy >= 99.9 ? 0 : Math.max(0.8, Number((fullDurationSec * missingRatio).toFixed(2)));
+  return {
+    vehicleKind: isFly ? 'flying' : isScoot ? 'scooter' : 'car',
+    fullCostStars,
+    fullDurationSec,
+    costStars,
+    durationSec
+  };
+}
+
 export function normalizeGarageVehicleConfig(raw: unknown): GarageVehicleConfig | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Partial<GarageVehicleConfig>;
@@ -770,6 +810,10 @@ export function normalizeGarageVehicleConfig(raw: unknown): GarageVehicleConfig 
 
   const primaryColor = validHex(r.primaryColor, '#EF4444');
   const accentColor = validHex(r.accentColor, '#F59E0B');
+  const energyPct =
+    typeof r.energyPct === 'number' && Number.isFinite(r.energyPct)
+      ? Math.max(0, Math.min(100, Number(r.energyPct.toFixed(3))))
+      : 100;
   return {
     id: String(r.id || `veh_${Date.now()}`),
     name: String(r.name || 'Xe Tự Chế').trim().slice(0, 32) || 'Xe Tự Chế',
@@ -789,6 +833,7 @@ export function normalizeGarageVehicleConfig(raw: unknown): GarageVehicleConfig 
     lengthScale: clampVehicleScale(r.lengthScale, 0.8, 1.45, 1.0),
     heightScale: clampVehicleScale(r.heightScale, 0.8, 1.4, 1.0),
     wheelScale: clampVehicleScale(r.wheelScale, 0.75, 1.5, 1.0),
+    energyPct,
     createdAt: Number(r.createdAt) || Date.now()
   };
 }
@@ -825,6 +870,7 @@ export function reconcileGarageVehicleLists(
       if (pv && isBareFallbackFourWheelCar(rawInc) && (isFlyingVehicle(pv) || isScooterVehicle(pv))) {
         return normalizeGarageVehicleConfig({
           ...rawInc,
+          energyPct: typeof rawInc.energyPct === 'number' ? rawInc.energyPct : pv.energyPct,
           vehicleType: isFlyingVehicle(pv) ? 'flying' : 'scooter',
           chassisId: pv.chassisId,
           bodyId: pv.bodyId,

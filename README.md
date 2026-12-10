@@ -6,6 +6,24 @@ Webgame nhập vai (RPG) dành cho gia đình (Bố, Mẹ và các con) kết h�
 
 ---
 
+## ✨ Cập nhật mới nhất (v3.3.0 — 10/12/2026)
+
+- **🔋 Cơ chế Năng lượng & Máy bay Sạc 3D cho mọi loại xe**:
+  - Mọi loại xe lưu giữ bền vững mức năng lượng **0–100%** (không bị reset khi lên/xuống xe hay thoát game). Đầy **100%** di chuyển được **15 phút** (`900 giây`); năng lượng **chỉ tiêu hao** khi xe di chuyển qua ga / đi tới / phanh-lùi / điều khiển 3D.
+  - Giao diện lái xe hiển thị thanh pin %, thời gian chạy còn lại và nút **⚡ Sạc** với chi phí từ 0–100%:
+    - **🛵 Xe 2 bánh (Scooter):** `5⭐` (`5 giây`).
+    - **🚗 Xe 4 bánh (Ô tô):** `10⭐` (`10 giây`).
+    - **🚀 Xe bay:** `25⭐` (`25 giây`).
+  - Khi bấm **⚡ Sạc**, một **máy bay năng lượng hiện đại** sẽ bay tới phía trước phía trên xe và phóng tia kết nối nạp pin — **nhìn thấy rõ cả từ trong khoang lái (1P) lẫn bên ngoài (3P, 3D, đi bộ)**. Trong lúc đang sạc vẫn có thể **Lên/Xuống xe** (trừ Xe bay đang ở trên không), nhưng xe tạm khóa không di chuyển cho tới khi sạc xong.
+- **📍 Cố định nút `Lên xe / Xuống xe` cùng một vị trí**: Nút lên/xuống xe luôn cố định tại cùng tọa độ màn hình giữa lúc đứng gần xe, lái `3D`, `3P`, `1P` và `Xe bay` để người chơi dễ thao tác quen tay.
+- **🅿️ Garage & Bãi Đỗ Xe chung của gia đình**:
+  - Thấy được xe đang đỗ của các thành viên khác ngay tại khu vực Garage / Bãi đỗ (chỉ xem, không thể lên lái xe của người khác).
+  - Không thể đỗ chồng vào ô (`Ô 1..Ô 4`) hoặc vị trí đã có xe khác đỗ trước đó.
+- **☕ Coffee Shop — Thử việc Barista 2D (Góc nhìn thứ nhất)**:
+  - Nâng cấp công trình **Coffee Shop** ngoài khu phố cho mọi thành viên thử việc nhân viên quán cà phê qua 4 bước: **Nhận Order** từ bong bóng hội thoại NPC, **Thu ngân tự nhập tổng tiền & tiền thối** (máy kiểm tra sai/đúng, không tự điền sẵn), **Pha chế** và **Deliver** ra bàn.
+
+---
+
 ## 1. Tính năng nổi bật
 
 - **Cổng đăng nhập theo Tên Gia Đình & Mật Khẩu riêng (Bảo mật tạo khu phố)**:
@@ -32,12 +50,14 @@ Webgame nhập vai (RPG) dành cho gia đình (Bố, Mẹ và các con) kết h�
   - **Cơ chế Độ No & Thưởng**: Khi dắt thú cưng đi cùng ngoài bản đồ, Độ No giảm nhẹ theo từng loài. Chỉ khi **đang dắt đi cùng** và **Độ No > 0%**, thú cưng mới kích hoạt **buff tăng tốc độ di chuyển** và **cộng thêm sao thưởng** (khi làm việc nhà, chấm bài tập, hoàn thành nhiệm vụ đồng đội, đọc xong truyện tranh). Nếu Độ No về `0%`, thú cưng hiện cảnh báo **❗ ĐÓI!** và tạm tắt toàn bộ buff cho tới khi được cho ăn.
 - **Giải trí, Chế Tạo Xe & Xã hội gia đình**:
   - **Sân Bóng Đá (Miễn phí 0⭐)** (vs AI, 1v1 Online, Khán giả), **Khu Arcade Online** (bao gồm **♟️ Cờ Vua** hỗ trợ **Chơi với Máy 3 độ khó Dễ/Trung bình/Khó miễn phí 0⭐** và **2 Người Online 1⭐**, Cờ Caro XO, Đố Vui Giành Chuông, Đấu Trường Vũ Trụ), **Nhà Thờ Tin Lành (Đố Kinh Thánh 200 câu NIV & 1925 — mỗi câu hỏi đúng 1 lần sẽ lưu theo khu phố và không hỏi lại, giới hạn tối đa 10 câu có thưởng sao/ngày để chống cày điểm)**, **Siêu Thị**, **Fashion Boutique**, **Salon Tóc** (hỗ trợ tùy chỉnh cả **khuôn mặt nhân vật** trong menu 🎨 Tùy chỉnh).
-  - **🔧 Mini Garage (Mở cho mọi thành viên) & 🅿️ Bãi Đỗ Xe 4 Ô**:
+  - **🔧 Mini Garage (Mở cho mọi thành viên) & 🅿️ Bãi Đỗ Xe 4 Ô chung gia đình**:
     - Mọi thành viên trong gia đình đều có thể mua phụ tùng & tự chế tạo xe: trang thiết kế khởi tạo trống để tự chọn lắp từng bộ phận cho 3 hệ xe độc lập (**🛵 Scooter 2 bánh**, **🚗 Ô tô 4 bánh** tối thiểu `100⭐` và **🚀 Xe bay không trung** tối tân không bánh xe với 2 cánh nhỏ & động cơ đẩy, giá cao gấp ~2 lần từ `380⭐`), không cho phép trộn phụ tùng khác hệ, hiển thị **xám mờ** trên bản 2D/3D với các phụ tùng chưa mua, hỗ trợ màu sơn từng bộ phận và 3 thanh trượt kích thước. Khi lắp & sở hữu đủ bộ phận bắt buộc (`4` món cho Scooter/Ô tô; `3` món Khung, Thân, Động cơ cho Xe bay) sẽ mở nút **🏭 Xuất xưởng** (đồng thời tiêu hao linh kiện đã dùng).
-    - Nút **Mang xe ra đường / Cất xe** nằm trực tiếp trên từng xe trong **Bộ sưu tập xe**, cho phép mỗi người đưa tối đa **2 xe** ra đường cùng lúc; **chỉ chủ xe mới được phép lên lái xe của mình**, tự ẩn thú cưng và hiển thị bộ đếm số lần va chạm (đụng quá 5 lần khi xuống xe sẽ hiện bóng hội thoại nhắc *"Bạn hãy học lái xe thêm nha!"*).
-    - **🚀 Xe bay không trung**: Chỉ hỗ trợ 2 góc nhìn **Thứ 1 (1P)** và **Thứ 3 sau lưng trên cao (3P)** (đổi bằng phím **`C`**); trên cảm ứng dùng **Joystick tròn bên trái** (lên, xuống, rẽ trái, rẽ phải) và 2 nút **Bay tới / Bay lui** bên phải, trên **bàn phím máy tính** dùng **`Space / E / R / PageUp`** (bay lên), **`Shift / Q / F / PageDown`** (hạ xuống), **`W / ↑`** (bay tới), **`S / ↓`** (bay lui), **`A / D`** hoặc **`← / →`** (rẽ trái/phải). Giới hạn độ cao tối đa **`26m`** (tương đương nóc tòa nhà cao nhất), **không thể xuống xe khi đang bay trên không trung** (phải hạ sát mặt đất rồi bấm **`V`** mới xuống xe được) và vẫn áp dụng đầy đủ quy tắc **đỗ bãi 4 ô** cũng như đi qua **🌀 Cánh Cửa Thần Kỳ** sang khu phố khác.
-    - **🅿️ Bãi Đỗ Xe (4 slot `Ô 1..Ô 4`)**: Tự động tạo đoạn đường nối từ bãi đỗ ra con đường gần nhất; xe đỗ đúng ô trong bãi khi thoát sẽ tự nằm lại đúng ô đó khi vào lại game (xe ngoài đường mặc định cất về Garage).
-    - **3 Chế độ lái (3P, 1P, 3D) cho Scooter 2 bánh / Ô tô 4 bánh (và 2 chế độ 3P, 1P cho Xe bay)**: Dùng cụm chuyển **`🎥 3P | 1P | 3D`** hoặc nhấn phím **`C`** để đổi qua lại giữa **3P** (camera bám sau xe hơi cao), **1P** (góc nhìn thứ nhất trong khoang lái) và **3D** (camera toàn cảnh ISO/XCity kéo xoay tự do, chạm đường chạy tới & điều khiển bằng Joystick ảo); riêng **3P** và **1P** dùng chung cơ chế lái chuyên nghiệp với 2 nút rẽ **Trái/Phải (`A / D`, `← / →`)**, thanh chỉnh **Ga %**, **Đạp ga / Vặn ga (`W / ↑`)** và **Phanh / Lùi (`S / ↓`)**.
+    - Nút **Mang xe ra đường / Cất xe** và **Sạc nhanh** nằm trực tiếp trên từng xe trong **Bộ sưu tập xe**, cho phép mỗi người đưa tối đa **2 xe** ra đường cùng lúc; thấy được xe đang đỗ của các thành viên khác ở phần **Xe Gia Đình Đang Đỗ** & ngoài Bãi đỗ (**chỉ xem — chỉ chủ xe mới được phép lên lái xe của mình**), tự ẩn thú cưng và hiển thị bộ đếm số lần va chạm (đụng quá 5 lần khi xuống xe sẽ hiện bóng hội thoại nhắc *"Bạn hãy học lái xe thêm nha!"*).
+    - **🔋 Năng lượng & Máy bay Sạc 3D**: Mỗi xe đầy `100%` chạy được `15 phút` và lưu bền vững theo xe; sạc 0–100% tốn `5⭐/5s` (2 bánh), `10⭐/10s` (4 bánh), `25⭐/25s` (Xe bay) với máy bay năng lượng bay tới nạp trực tiếp thấy rõ cả bên trong lẫn bên ngoài xe.
+    - **🚀 Xe bay không trung**: Chỉ hỗ trợ 2 góc nhìn **Thứ 1 (1P)** và **Thứ 3 sau lưng trên cao (3P)** (đổi bằng phím **`C`**); trên cảm ứng dùng **Joystick tròn bên trái** (lên, xuống, rẽ trái, rẽ phải) và 2 nút **Bay tới / Bay lui** bên phải, trên **bàn phím máy tính** dùng **`Space / E / R / PageUp`** (bay lên), **`Shift / Q / F / PageDown`** (hạ xuống), **`W / ↑`** (bay tới), **`S / ↓`** (bay lui), **`A / D`** hoặc **`← / →`** (rẽ trái/phải). Giới hạn độ cao tối đa **`26m`** (tương đương nóc tòa nhà cao nhất), **không thể xuống xe khi đang bay trên không trung** (phải hạ sát mặt đất rồi bấm **`V`** hoặc nút **Xuống xe** cố định mới xuống xe được) và vẫn áp dụng đầy đủ quy tắc **đỗ bãi 4 ô** cũng như đi qua **🌀 Cánh Cửa Thần Kỳ** sang khu phố khác.
+    - **🅿️ Bãi Đỗ Xe (4 slot `Ô 1..Ô 4`)**: Tự động tạo đoạn đường nối từ bãi đỗ ra con đường gần nhất; hiển thị xe của tất cả thành viên đang đỗ, **chặn đỗ trùng ô/vị trí đã có xe**, khi thoát game xe giữ nguyên vị trí & % pin khi vào lại game.
+    - **3 Chế độ lái (3P, 1P, 3D) cho Scooter 2 bánh / Ô tô 4 bánh (và 2 chế độ 3P, 1P cho Xe bay)**: Dùng cụm chuyển **`🎥 3P | 1P | 3D`** hoặc nhấn phím **`C`** để đổi qua lại giữa **3P** (camera bám sau xe hơi cao), **1P** (góc nhìn thứ nhất trong khoang lái) và **3D** (camera toàn cảnh ISO/XCity kéo xoay tự do, chạm đường chạy tới & điều khiển bằng Joystick ảo); riêng **3P** và **1P** dùng chung cơ chế lái chuyên nghiệp với 2 nút rẽ **Trái/Phải (`A / D`, `← / →`)**, thanh chỉnh **Ga %**, **Đạp ga / Vặn ga (`W / ↑`)** và **Phanh / Lùi (`S / ↓`)**, đồng bộ nút **Lên xe / Xuống xe** tại một vị trí cố định trên màn hình.
+  - **☕ Coffee Shop (Thử việc Barista 2D)**: Công trình chức năng ngoài khu phố cho phép mọi thành viên gia đình thử việc nhận order từ khách NPC qua bong bóng hội thoại, tính tiền & thối tiền thủ công để máy chấm đúng/sai, pha chế đồ uống và giao món nhận sao thưởng.
   - **Chợ Trời toàn hệ thống**: Gắn **Bảng LED thông báo trực tiếp** tên người bán, **đồng bộ gian hàng & mua bán chung giữa tất cả các khu phố** cho cả **vật phẩm** lẫn **Xe tự chế**.
   - **LEADER BOARD luân phiên đa khu phố** (hiển thị theo từng trang mỗi gia đình trừ DEMO) và **Điện thoại Smartphone**.
 - **🌀 Cánh Cửa Thần Kỳ & 🌍 Nhắn tin Xuyên Khu Phố an toàn**:
